@@ -77,14 +77,16 @@ test('drafts save with conflict detection and lock when submitted', async () => 
 });
 
 test('approver publishes; changed subsections get the approver and date', async () => {
-  const r = await A('POST', `/api/docs/${docId}/publish`, { note: 'First release' });
+  const blocked = await A('POST', `/api/docs/${docId}/publish`, { note: 'First release' });
+  assert.equal(blocked.status, 409); assert.equal(blocked.body.open.length, 3);
+  const r = await A('POST', `/api/docs/${docId}/publish`, { note: 'First release', approve_rest: true });
   assert.equal(r.status, 200); assert.equal(r.body.version, 1); assert.equal(r.body.changed, 3);
   const pub = (await V('GET', `/api/docs/${docId}`)).body;
   assert.equal(pub.view, 'published'); assert.equal(pub.content.secs[0].subs[0].by, 'Ada Admin');
   // second publish with one change stamps one subsection
   const d = (await E('GET', `/api/docs/${docId}`)).body; d.content.secs[0].subs[0].title = 'Media policy';
   await E('PUT', `/api/docs/${docId}/draft`, { content: d.content, rev: d.rev });
-  assert.equal((await A('POST', `/api/docs/${docId}/publish`)).body.changed, 1);
+  assert.equal((await A('POST', `/api/docs/${docId}/publish`, { approve_rest: true })).body.changed, 1);
 });
 
 test('department-only parts become placeholders for outsiders; numbering survives', async () => {
@@ -98,7 +100,8 @@ test('department-only parts become placeholders for outsiders; numbering survive
   assert.ok(!JSON.stringify(out.content).includes('Hidden rule'));
   assert.ok(!JSON.stringify(out.content).includes('Secret tactics'));
   assert.deepEqual(out.memos.map(m => m.no), ['Memo 1']);
-  assert.equal((await O('GET', `/api/docs/${docId}/versions`)).status, 403);
+  const ov = await O('GET', `/api/docs/${docId}/versions`);
+  assert.equal(ov.status, 200); assert.equal(ov.body[0].note, undefined); // readers see history, not internal notes
 });
 
 test('department-visibility documents stay inside the department', async () => {
@@ -160,4 +163,52 @@ test('password changes and deactivation end access', async () => {
   await A('PUT', `/api/admin/users/${ids.viewer}`, { active: false });
   assert.equal((await V('GET', '/api/me')).status, 401);
   assert.equal((await A('PUT', `/api/admin/users/1`, { active: false })).status, 400);
+});
+
+test('section sign-off gates publishing and resets when a section is edited again', async () => {
+  const d = (await E('GET', `/api/docs/${docId}`)).body;
+  d.content.secs[0].subs[0].blocks[0].text = 'Public rule, second edit';
+  d.content.secs[0].subs[0].note = 'Clearer wording';
+  d.content.secs[0].subs.push({ id: 'u9', title: 'New subsection', by: '', date: '', blocks: [{ id: 'b9', type: 'p', text: 'Brand new', items: [] }] });
+  const sv = await E('PUT', `/api/docs/${docId}/draft`, { content: d.content, rev: d.rev });
+  const rv = (await A('GET', `/api/docs/${docId}`)).body.review;
+  assert.deepEqual(rv.map(c => c.kind).sort(), ['added', 'changed']);
+  assert.equal((await E('POST', `/api/docs/${docId}/review`, { sub_id: 'u1' })).status, 403);
+  assert.equal((await A('POST', `/api/docs/${docId}/review`, { sub_id: 'u1' })).status, 200);
+  assert.equal((await A('POST', `/api/docs/${docId}/publish`)).body.open.length, 1);
+  // editing u1 again invalidates its sign-off
+  const d2 = (await E('GET', `/api/docs/${docId}`)).body;
+  d2.content.secs[0].subs[0].blocks[0].text += '!';
+  await E('PUT', `/api/docs/${docId}/draft`, { content: d2.content, rev: d2.rev });
+  assert.equal((await A('GET', `/api/docs/${docId}`)).body.review.filter(c => c.approved).length, 0);
+  await A('POST', `/api/docs/${docId}/review`, { sub_id: 'u1' });
+  await A('POST', `/api/docs/${docId}/review`, { sub_id: 'u9' });
+  assert.equal((await A('POST', `/api/docs/${docId}/publish`, { effective_on: '2020-01-01' })).status, 400);
+  const fut = new Date(Date.now() + 10 * 864e5).toISOString().slice(0, 10);
+  const pub = await A('POST', `/api/docs/${docId}/publish`, { effective_on: fut });
+  assert.equal(pub.status, 200, JSON.stringify(pub.body)); assert.equal(pub.body.version, 3);
+  // scheduled: readers still get version 2; members see the upcoming one
+  const rr = await O('GET', `/api/docs/${docId}`); const reader = rr.body; assert.equal(rr.status, 200, JSON.stringify(rr.body));
+  assert.equal(reader.version, 2); assert.equal(reader.doc.upcoming, undefined);
+  const member = (await E('GET', `/api/docs/${docId}`)).body;
+  assert.equal(member.view, 'draft'); assert.equal(member.doc.published_version, 2); assert.equal(member.doc.upcoming.version, 3);
+  assert.equal((await O('GET', `/api/docs/${docId}?version=3`)).status, 404);
+  const v3 = (await A('GET', `/api/docs/${docId}?version=3`)).body.content;
+  assert.equal(v3.secs[0].subs[0].by, 'Ada Admin'); assert.equal(v3.secs[0].subs[0].date, fut);
+  assert.equal(v3.secs[0].subs[0].note, 'Clearer wording');
+  const draft = (await E('GET', `/api/docs/${docId}`)).body;
+  assert.equal(draft.content.secs[0].subs[0].note, undefined); // reasons reset for the next round
+  assert.equal(draft.review.length, 0);
+});
+
+test('changes since a version and the history of one paragraph', async () => {
+  const ch = (await A('GET', `/api/docs/${docId}/changes?since=1&upto=3`)).body;
+  assert.equal(ch.since, 1); assert.ok(ch.base.secs);
+  assert.deepEqual(ch.notes.map(n => n.note), ['Clearer wording']);
+  const tr = (await A('GET', `/api/docs/${docId}/trace/b1`)).body;
+  assert.deepEqual(tr.map(t => [t.version, t.change]), [[1, 'added'], [3, 'revised']]);
+  assert.equal(tr[1].note, 'Clearer wording'); assert.ok(tr[1].was.startsWith('Public rule'));
+  // outsiders: only versions in effect, and nothing from restricted parts
+  assert.equal((await O('GET', `/api/docs/${docId}/changes?since=1&upto=3`)).body.notes.length, 0);
+  assert.deepEqual((await O('GET', `/api/docs/${docId}/trace/b2`)).body, []);
 });

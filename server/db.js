@@ -134,6 +134,11 @@ const migrations = [
       t.index(['dept_id', 'id']);
     });
   },
+  async function reviewsAndEffectiveDates(k) {
+    // Section-by-section sign-off during review, and versions that take effect on a set date.
+    await k.schema.alterTable('docs', t => { t.text('reviews').nullable(); });
+    await k.schema.alterTable('doc_versions', t => { t.string('effective_on', 10).nullable(); });
+  },
 ];
 
 async function migrate() {

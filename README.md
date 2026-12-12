@@ -3,7 +3,12 @@
 
 ## What it does
 - **Outline editing:** sections → subsections → numbered paragraphs → lettered and numbered lists (A, 1, a…). Drag the ⠿ handles or use ↑ ↓; everything renumbers.
-- **Drafts and approval:** editors change a draft that saves to the server as they type. They send it for approval, which locks it. An approver publishes it or sends it back with a note. Publishing stamps the approver's name and the date on every subsection that changed, and keeps a numbered version history.
+- **Drafts and approval:** editors change a draft that saves to the server as they type. They send it for approval, which locks it. Approvers sign off changed subsections one at a time while they review; a sign-off is cleared automatically if that subsection is edited again. Nothing goes public until every change is signed off. Then the whole draft is issued at once as a new version, either now or on a chosen effective date (until then, readers keep the current version). Each changed subsection gets the name of whoever signed it off and the effective date.
+- **Marking what changed:**
+  - Changed words are shaded light gray with a bar in the margin. If more of a paragraph changed than the cut-off in Header template (default 50%), the whole paragraph is shaded.
+  - A **summary of changes** at the front lists what was added, revised, removed and moved, with an optional reason per subsection. Paragraphs that were only renumbered aren't listed.
+  - Readers can compare against any earlier version ("Mark changes since…").
+  - Clicking a paragraph number shows every version where it changed, with the old and new wording.
 - **Who can read what:**
   - Published SOPs are readable by everyone with an account.
   - A document can be set to "department only."
@@ -73,6 +78,5 @@ Opening `public/index.html` straight from disk (without the server) runs the ori
 ## Roadmap
 - County single sign-on (Entra ID / AD) and AD-group role mapping
 - Optional union review step before publishing
-- "What changed" comparison between versions
 - Email notices for approvals, memo reviews and access requests
 - Sharing a department document with specific people

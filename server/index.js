@@ -7,6 +7,7 @@ const multer = require('multer');
 const { db, migrate, DATA_DIR } = require('./db');
 const auth = require('./auth');
 const { RANK, makeCtx, rankIn, docAccess, filterRestricted, filterMemos, today } = require('./access');
+const changes = require('./changes');
 
 const PORT = Number(process.env.PORT || 7228);
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
@@ -51,10 +52,38 @@ function checkContent(c) {
   delete clean.memos;
   return clean;
 }
+// A version takes effect on its effective date (or right away if it has none).
+// published_version = the version in effect today; latest_version = the newest approved one.
+function versionState(d, rows) {
+  const t = today();
+  const mine = rows.filter(r => r.doc_id === d.id);
+  const live = mine.filter(r => !r.effective_on || r.effective_on <= t).map(r => r.version);
+  const latest = mine.length ? Math.max(...mine.map(r => r.version)) : null;
+  d.latest_version = latest;
+  d.published_version = live.length ? Math.max(...live) : null;
+  const up = latest && latest !== d.published_version ? mine.find(r => r.version === latest) : null;
+  d.upcoming = up ? { version: up.version, effective_on: up.effective_on } : null;
+  return d;
+}
 async function getDoc(id) {
   const d = await db('docs').where({ id: Number(id) }).first();
   if (!d) fail(404, 'Document not found.');
-  return d;
+  return versionState(d, await db('doc_versions').where({ doc_id: d.id }).select('doc_id', 'version', 'effective_on'));
+}
+const reviewsOf = d => { try { return JSON.parse(d.reviews || '{}') || {}; } catch (e) { return {}; } };
+async function versionContent(docId, v) {
+  const row = await db('doc_versions').where({ doc_id: docId, version: v }).first();
+  return row ? JSON.parse(row.content) : null;
+}
+// Changed subsections in the draft compared with the newest approved version, with sign-off status.
+async function reviewState(doc, draft) {
+  const base = doc.latest_version ? await versionContent(doc.id, doc.latest_version) : { secs: [] };
+  const rv = reviewsOf(doc);
+  const list = changes.changedSubs(base, draft).map(c => {
+    const r = rv[c.id];
+    return { ...c, approved: !!(r && r.sig === c.sig), approved_by: r && r.sig === c.sig ? r.name : null };
+  });
+  return { base, list };
 }
 async function ctxDoc(req, id) {
   need(req);
@@ -156,9 +185,12 @@ app.get('/api/docs', wrap(async (req, res) => {
   const rows = await db('docs').join('departments', 'docs.dept_id', 'departments.id')
     .select('docs.id', 'docs.dept_id', 'docs.title', 'docs.type', 'docs.visibility', 'docs.draft_state', 'docs.published_version', 'docs.updated_at', 'departments.code as dept_code', 'departments.name as dept_name')
     .orderBy(['departments.code', 'docs.title']);
+  const vrows = rows.length ? await db('doc_versions').whereIn('doc_id', rows.map(r => r.id)).select('doc_id', 'version', 'effective_on') : [];
+  rows.forEach(d => versionState(d, vrows));
   const out = [];
   for (const d of rows) {
     const a = docAccess(ctx, d);
+    if (!a.member) { delete d.upcoming; delete d.latest_version; }
     if (a.any) out.push({ ...d, can: { edit: a.edit, approve: a.approve, manage: a.manage, readDraft: a.readDraft, readPublished: a.readPublished } });
   }
   const memoCounts = {};
@@ -189,17 +221,20 @@ app.get('/api/docs/:id', wrap(async (req, res) => {
   const { doc, acc } = await ctxDoc(req, req.params.id);
   let view = req.query.view === 'published' || !acc.readDraft ? 'published' : 'draft';
   if (req.query.version) view = 'version';
-  let content, version = null, versionInfo = null;
-  if (view === 'draft') content = JSON.parse(doc.draft);
-  else {
+  let content, version = null, versionInfo = null, base = null, review = null;
+  if (view === 'draft') {
+    content = JSON.parse(doc.draft);
+    const rs = await reviewState(doc, content);
+    base = rs.base; review = rs.list;
+  } else {
     const v = view === 'version' ? Number(req.query.version) : doc.published_version;
-    if (!v) fail(404, 'This document hasn’t been published yet.');
-    if (view === 'version' && v !== doc.published_version && !acc.member) fail(403, 'Only department members can view older versions.');
+    if (!v) fail(404, 'This document hasn’t taken effect yet.');
+    if (v > (doc.published_version || 0) && !acc.member) fail(404, 'Version not found.');
     const row = await db('doc_versions').where({ doc_id: doc.id, version: v }).first();
     if (!row) fail(404, 'Version not found.');
     content = JSON.parse(row.content); version = v;
     const nm = await names([row.published_by]);
-    versionInfo = { version: v, published_at: row.published_at, published_by: nm[row.published_by] || '', note: row.note };
+    versionInfo = { version: v, published_at: row.published_at, effective_on: row.effective_on, published_by: nm[row.published_by] || '', note: row.note };
   }
   let memos = await memosOf(doc.id);
   let filtered = false;
@@ -211,10 +246,11 @@ app.get('/api/docs/:id', wrap(async (req, res) => {
   const nm = await names([doc.submitted_by, doc.updated_by]);
   res.json({
     doc: { id: doc.id, title: doc.title, type: doc.type, visibility: doc.visibility, dept_id: doc.dept_id, dept_code: dept.code, dept_name: dept.name, published_version: doc.published_version,
+      latest_version: acc.member ? doc.latest_version : undefined, upcoming: acc.member ? doc.upcoming : undefined,
       draft_state: acc.readDraft ? doc.draft_state : undefined, state_note: acc.readDraft ? doc.state_note : undefined,
       submitted_by: acc.readDraft ? nm[doc.submitted_by] || null : undefined, submitted_at: acc.readDraft ? doc.submitted_at : undefined,
       updated_at: acc.readDraft ? doc.updated_at : undefined, updated_by: acc.readDraft ? nm[doc.updated_by] || null : undefined },
-    view, version, versionInfo, rev: view === 'draft' ? doc.draft_rev : null,
+    view, version, versionInfo, rev: view === 'draft' ? doc.draft_rev : null, base, review,
     can: { edit: acc.edit && view === 'draft' && doc.draft_state === 'editing', approve: acc.approve, manage: acc.manage, readDraft: acc.readDraft, memos: acc.edit, decide: acc.approve, member: acc.member },
     filtered, content, memos,
   });
@@ -267,37 +303,94 @@ app.post('/api/docs/:id/return', wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
-// Publishing stamps the approver's name and today's date on every subsection that changed.
+// Section-by-section sign-off while a draft is reviewed. A sign-off stays valid only while the
+// subsection is unchanged: any later edit to it needs a fresh sign-off.
+app.post('/api/docs/:id/review', wrap(async (req, res) => {
+  const { doc, acc } = await ctxDoc(req, req.params.id);
+  if (!acc.approve) fail(403, 'Only approvers can sign off sections.');
+  const subId = str(req.body.sub_id, 40);
+  const { list } = await reviewState(doc, JSON.parse(doc.draft));
+  const c = list.find(x => x.id === subId);
+  if (!c) fail(404, 'That subsection has no changes to sign off.');
+  const rv = reviewsOf(doc);
+  if (req.body.approve === false) delete rv[subId];
+  else rv[subId] = { sig: c.sig, by: req.user.id, name: req.user.name, at: now() };
+  await db('docs').where({ id: doc.id }).update({ reviews: JSON.stringify(rv) });
+  await audit(req, doc.dept_id, req.body.approve === false ? 'review.undo' : 'review.approve', `doc:${doc.id}`, { sub: subId, title: c.title, kind: c.kind });
+  res.json({ ok: true });
+}));
+
+// Publishing issues the whole draft as one new version, once every changed subsection is signed off.
+// Each changed subsection gets the name of whoever signed it off and the effective date.
 app.post('/api/docs/:id/publish', wrap(async (req, res) => {
   const { doc, acc } = await ctxDoc(req, req.params.id);
   if (!acc.approve) fail(403, 'Only approvers can publish.');
   const draft = JSON.parse(doc.draft);
-  const prevRow = doc.published_version ? await db('doc_versions').where({ doc_id: doc.id, version: doc.published_version }).first() : null;
-  const prevSubs = {};
-  if (prevRow) JSON.parse(prevRow.content).secs.forEach(s => s.subs.forEach(u => { prevSubs[u.id] = u; }));
-  const sig = u => JSON.stringify([u.title, u.blocks, !!u.restricted]);
-  const changed = [];
-  const date = today();
+  const { list } = await reviewState(doc, draft);
+  const open = list.filter(c => !c.approved);
+  if (open.length && !req.body.approve_rest) return res.status(409).json({ error: `${open.length} changed subsection${open.length > 1 ? 's still need' : ' still needs'} sign-off.`, open: open.map(c => c.id) });
+  let eff = req.body.effective_on || null;
+  if (eff && (!isDate(eff) || eff < today())) fail(400, 'The effective date can’t be in the past.');
+  if (eff === today()) eff = null;
+  const rv = reviewsOf(doc);
+  const date = eff || today();
+  const byId = Object.fromEntries(list.map(c => [c.id, c]));
   draft.secs.forEach(s => s.subs.forEach(u => {
-    const p = prevSubs[u.id];
-    if (!p || sig(p) !== sig(u)) { u.by = req.user.name; u.date = date; changed.push(u.id); }
+    const c = byId[u.id];
+    if (c && c.kind !== 'removed') { u.by = c.approved ? rv[u.id].name : req.user.name; u.date = date; }
   }));
-  const version = (doc.published_version || 0) + 1;
+  const version = (doc.latest_version || 0) + 1;
   const note = str(req.body.note, 2000);
+  const next = JSON.parse(JSON.stringify(draft));
+  next.secs.forEach(s => s.subs.forEach(u => { delete u.note; })); // reasons belong to the version just issued
   await db.transaction(async trx => {
-    await trx('doc_versions').insert({ doc_id: doc.id, version, content: JSON.stringify(draft), note: note || null, submitted_by: doc.submitted_by, published_by: req.user.id, published_at: now() });
-    await trx('docs').where({ id: doc.id }).update({ draft: JSON.stringify(draft), draft_rev: doc.draft_rev + 1, draft_state: 'editing', state_note: null, published_version: version, submitted_by: null, submitted_at: null });
+    await trx('doc_versions').insert({ doc_id: doc.id, version, content: JSON.stringify(draft), note: note || null, submitted_by: doc.submitted_by, published_by: req.user.id, published_at: now(), effective_on: eff });
+    await trx('docs').where({ id: doc.id }).update({ draft: JSON.stringify(next), draft_rev: doc.draft_rev + 1, draft_state: 'editing', state_note: null, published_version: version, submitted_by: null, submitted_at: null, reviews: null });
   });
-  await audit(req, doc.dept_id, 'doc.publish', `doc:${doc.id}`, { version, changed: changed.length, note });
-  res.json({ version, changed: changed.length });
+  await audit(req, doc.dept_id, 'doc.publish', `doc:${doc.id}`, { version, changed: list.length, effective_on: eff, note });
+  res.json({ version, changed: list.length, effective_on: eff });
 }));
 
 app.get('/api/docs/:id/versions', wrap(async (req, res) => {
   const { doc, acc } = await ctxDoc(req, req.params.id);
-  if (!acc.member) fail(403, 'Only department members can see version history.');
-  const rows = await db('doc_versions').where({ doc_id: doc.id }).orderBy('version', 'desc').select('version', 'note', 'published_by', 'submitted_by', 'published_at');
+  if (!acc.member && !acc.readPublished) fail(403, 'You can’t see this document’s history.');
+  let q = db('doc_versions').where({ doc_id: doc.id }).orderBy('version', 'desc').select('version', 'note', 'published_by', 'submitted_by', 'published_at', 'effective_on');
+  if (!acc.member) q = q.andWhere('version', '<=', doc.published_version || 0);
+  const rows = await q;
   const nm = await names(rows.flatMap(r => [r.published_by, r.submitted_by]));
-  res.json(rows.map(r => ({ version: r.version, note: r.note, published_at: r.published_at, published_by: nm[r.published_by] || '', submitted_by: nm[r.submitted_by] || '' })));
+  res.json(rows.map(r => ({ version: r.version, note: acc.member ? r.note : undefined, published_at: r.published_at, effective_on: r.effective_on, current: r.version === doc.published_version, published_by: nm[r.published_by] || '', submitted_by: acc.member ? nm[r.submitted_by] || '' : undefined })));
+}));
+
+// Versions this reader may compare, oldest first, with restricted parts removed when needed.
+async function readableVersions(doc, acc, upto) {
+  const max = acc.member ? doc.latest_version || 0 : doc.published_version || 0;
+  const rows = await db('doc_versions').where({ doc_id: doc.id }).andWhere('version', '<=', Math.min(upto || max, max)).orderBy('version');
+  const nm = await names(rows.map(r => r.published_by));
+  return rows.map(r => {
+    let content = JSON.parse(r.content);
+    if (!acc.seeRestricted) content = filterRestricted(content).content;
+    return { version: r.version, content, effective_on: r.effective_on, published_at: r.published_at, by: nm[r.published_by] || '' };
+  });
+}
+
+// Everything needed to mark changes since an older version: that version's text, and the
+// reasons recorded in each version after it.
+app.get('/api/docs/:id/changes', wrap(async (req, res) => {
+  const { doc, acc } = await ctxDoc(req, req.params.id);
+  const since = Number(req.query.since), upto = Number(req.query.upto) || undefined;
+  const vs = await readableVersions(doc, acc, upto);
+  const base = vs.find(v => v.version === since);
+  if (!base) fail(404, 'Version not found.');
+  const notes = [];
+  vs.filter(v => v.version > since).forEach(v => v.content.secs.forEach(s => s.subs.forEach(u => { if (u.note) notes.push({ version: v.version, sub: u.id, note: u.note }); })));
+  res.json({ since, base: base.content, base_date: base.effective_on || base.published_at.slice(0, 10), notes });
+}));
+
+// When did this paragraph change? Its history across every version the reader can see.
+app.get('/api/docs/:id/trace/:node', wrap(async (req, res) => {
+  const { doc, acc } = await ctxDoc(req, req.params.id);
+  const vs = await readableVersions(doc, acc);
+  res.json(changes.trace(vs, str(req.params.node, 40)));
 }));
 
 /* ---------------- memos ---------------- */

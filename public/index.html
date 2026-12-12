@@ -164,6 +164,9 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .flash{animation:fl 1.6s}@keyframes fl{0%,40%{background:#ffe600}100%{background:transparent}}
 #cite input{width:100%;font-size:16px;padding:6px 8px;margin-bottom:4px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink)}#cite .lst2{max-height:300px;overflow:auto}
 .dchip{flex:none;font-size:11px;font-weight:700;background:#7a2e00;color:#fff;border-radius:4px;padding:0 5px;line-height:18px;align-self:center}
+.cchip{flex:none;font-size:11px;font-weight:700;background:#3a3a3a;color:#fff;border-radius:4px;padding:0 5px;line-height:18px;align-self:center}
+.reason{display:grid;gap:4px;width:100%;padding:6px 0 0 30px;font-size:14px;color:var(--mut)}.reason[hidden]{display:none}.reason input{font-size:16px;padding:6px 8px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink)}
+.hdiff{margin:4px 0;padding:6px 8px;background:var(--card);border-radius:5px}
 .dep{display:inline-flex;gap:6px;align-items:center;font-size:14px;color:var(--mut);white-space:nowrap}.dep input[type=checkbox]{width:18px;height:18px}.badge[hidden]{display:none}
 .mdot{flex:none;font-size:11px;font-weight:700;background:#c77700;color:#fff;border-radius:4px;padding:0 5px;line-height:18px;align-self:center}
 #cite{position:fixed;z-index:60;display:none;background:var(--bg);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.2);padding:6px;min-width:240px;max-width:340px}
@@ -191,6 +194,14 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .page .mb{margin:0 0 10px}.pp .mb{margin:0 0 6px}
 .xref{color:#0b4f8a;text-decoration:underline;font-weight:600}@media print{.xref{color:inherit;text-decoration:none}}
 .cite{font-size:.72em;vertical-align:super;line-height:0;margin-left:1px}.badcite{color:#b00020;font-weight:700}
+.chg{position:relative}.chg::before{content:"";position:absolute;left:calc(-1 * var(--ind,0em) - 18px);top:2px;bottom:2px;width:3px;background:#3a3a3a}
+.chg.all,mark.chw{background:#e3e3e3;color:inherit;box-decoration-break:clone;-webkit-box-decoration-break:clone}mark.chw{padding:0 1px}
+.hx{cursor:pointer}.hx:hover{text-decoration:underline dotted}
+.sumc h2{font-size:22px;margin:0 0 4px}.sumc .lede2{color:#555;margin:0 0 16px}
+.sc{list-style:none;padding:0;margin:0}.sc li{padding:10px 0;border-top:1px solid #ddd}.sc .k{font-size:12px;font-weight:700;background:#eee;border-radius:8px;padding:1px 7px;margin-left:4px}
+.sc .ln{margin-left:1em;font-size:14px}.sc .ln span{font-weight:600}.sc .why{margin:4px 0 0 1em;font-size:14px;font-style:italic;color:#444}
+.rvs{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:-30px 0 14px;padding:6px 10px;border-radius:6px;background:#fff1d6;color:#3a2600;font:14px "Hanken Grotesk",sans-serif}
+.rvs.ok{background:#dcefe2;color:#1d5a33}.rvs button{min-height:30px;padding:2px 10px;font-size:14px}.sc .rvs{margin:6px 0 0 1em}
 .page.phd{padding:14px 24px;color:#555;font-style:italic;font-size:15px}.page.phd b{font-style:normal;margin-right:8px;color:#151515}
 .deptonly{font:700 12px "Hanken Grotesk",sans-serif;letter-spacing:.02em;color:#7a2e00;margin:-28px 0 10px}
 .wc h2{font-size:22px;margin:0 0 4px}.wc>p{color:#555;margin:0 0 18px}.wc ol{list-style:none;padding:0;margin:0}.wc li{display:grid;grid-template-columns:3em minmax(0,1fr);margin-bottom:12px}.wc .u{font-size:13px;color:#555}
@@ -202,6 +213,8 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .hd{margin:0 0 26px;color:#151515}
 .hd img{max-height:64px;max-width:120px;object-fit:contain}
 .hd.classic{position:relative;background:linear-gradient(#e9e9e9,#dcdcdc);border:1px solid #c9c9c9;padding:12px 18px 14px;text-align:center;font-weight:700;box-shadow:2px 2px 0 #c9c9c9}
+.hd.classic.lg{padding-left:92px;padding-right:20px}.hd.classic.lg .l4{margin-left:-74px}
+.hd.classic .l1{flex-wrap:wrap;row-gap:2px}.hd.classic .l1 span:first-child{white-space:nowrap}
 .hd.classic .l1{display:flex;gap:14px;justify-content:center;align-items:center;font-size:16px}
 .hd.classic .l2,.hd.classic .l3{margin-top:8px;font-size:16px}
 .hd.classic .l4{display:flex;justify-content:space-between;gap:16px;margin-top:12px;text-align:left;font-size:16px;flex-wrap:wrap}
@@ -221,6 +234,7 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
   <div id="pvbar">
     <label for="pvSel">Show</label>
     <select id="pvSel"></select>
+    <span id="cmpWrap" hidden><label for="cmpSel">Mark changes</label> <select id="cmpSel"></select></span>
     <span id="pvnote">Each subsection starts a new printed page.</span>
   </div>
   <div id="pages" class="doc"></div>
@@ -242,12 +256,14 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 #jsonBox{width:100%;height:240px;font:13px/1.4 ui-monospace,Menlo,monospace;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
 #dataMsg{font-size:14px;color:var(--mut);margin-right:auto;align-self:center}
 @media print{
-  #bar,#app,#pvbar,.ov,.cp{display:none!important}
+  #bar,#app,#pvbar,.ov,.cp,#docbar,#notice,#shell,#cite{display:none!important}
+  body{overflow:visible}
   body{background:#fff}
   #pv{display:block!important;padding:0;background:#fff}
-  .page{box-shadow:none;margin:0;max-width:none;padding:0;break-after:page}
+  .page{box-shadow:none;margin:0;max-width:none;padding:0 0 0 28px;break-after:page}
   .hd{break-inside:avoid}.pp,.lst li{break-inside:avoid}
-  .page.phd{break-after:auto;padding:6px 0}.deptonly{margin:0 0 6px}
+  .page.phd{break-after:auto;padding:6px 0}.rvs,.sc .rvs{display:none!important}
+  .chg.all,mark.chw{background:#e3e3e3!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.chg::before{-webkit-print-color-adjust:exact;print-color-adjust:exact}.deptonly{margin:0 0 6px}
   @page{size:letter;margin:.6in .7in}
 }
 </style>
@@ -267,6 +283,7 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
       <label>Accent color (modern)<input type="color" data-m="accent" id="f_accent"></label>
       <label>Logo (PNG or JPG)<input type="file" accept="image/png,image/jpeg,image/webp" id="f_logo"></label>
       <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_appr" data-m="appr"> Show approval line</span></label>
+      <label>Shade the whole paragraph when more than this much of it changed (%)<input type="number" min="0" max="100" step="5" data-m="chgAll" id="f_chg"></label>
     </div>
     <div class="hpv" id="hpv"></div>
     <div class="dfoot"><button id="logoRm">Remove logo</button><button class="pri" data-close>Done</button></div>
@@ -485,7 +502,7 @@ const subNum=(si,ui)=>secNum(si)+'.'+(ui+1);
 function renderOutline(){
   $('#outline').innerHTML=S.secs.map((s,si)=>`<div class="osec${s.id===sel?' on':''}" data-k="sec" data-id="${s.id}">
     <div class="orow" data-act="selsec" data-id="${s.id}"><span class="grip" draggable="true" data-k="sec" data-id="${s.id}" title="Drag to move">⠿</span><span>${roman(secNum(si))}</span><span>${esc(s.title)||'<i>Untitled</i>'}</span>${s.restricted?'<span class="dchip" title="Department only">Dept</span>':''}</div>
-    ${s.subs.map((u,ui)=>`<div class="osub" data-k="sub" data-id="${u.id}" data-act="selsub"><span class="grip" draggable="true" data-k="sub" data-id="${u.id}" title="Drag to move">⠿</span><span class="n">${subNum(si,ui)}</span><span>${esc(u.title)||'<i>Untitled</i>'}</span>${u.restricted?'<span class="dchip" title="Department only">Dept</span>':''}${S.memos.some(m=>live(m)&&(m.targets.includes(u.id)||u.blocks.some(b=>m.targets.includes(b.id))))?'<span class="mdot" title="A memo applies">Memo</span>':''}</div>`).join('')}
+    ${s.subs.map((u,ui)=>`<div class="osub" data-k="sub" data-id="${u.id}" data-act="selsub"><span class="grip" draggable="true" data-k="sub" data-id="${u.id}" title="Drag to move">⠿</span><span class="n">${subNum(si,ui)}</span><span>${esc(u.title)||'<i>Untitled</i>'}</span>${u.restricted?'<span class="dchip" title="Department only">Dept</span>':''}${SRV&&SRV.baseSig&&SRV.view==='draft'?(b=>!b?'<span class="cchip" title="New in this draft">New</span>':b!==JSON.stringify([u.title,u.blocks,!!u.restricted])?'<span class="cchip" title="Changed in this draft">Changed</span>':'')(SRV.baseSig.get(u.id)):''}${S.memos.some(m=>live(m)&&(m.targets.includes(u.id)||u.blocks.some(b=>m.targets.includes(b.id))))?'<span class="mdot" title="A memo applies">Memo</span>':''}</div>`).join('')}
   </div>`).join('');
 }
 const tools=(id,extra='')=>`<div class="tools">${extra}<button data-act="up" data-id="${id}" title="Move up" aria-label="Move up">↑</button><button data-act="down" data-id="${id}" title="Move down" aria-label="Move down">↓</button><button data-act="del" data-id="${id}" title="Delete" aria-label="Delete">✕</button></div>`;
@@ -504,10 +521,11 @@ function renderMain(){refMap();
     ${s.subs.map((u,ui)=>{let pn=0;return`<article class="sub" data-k="sub" data-id="${u.id}" id="a-${u.id}">
       <div class="subhead"><span class="grip" draggable="true" data-k="sub" data-id="${u.id}">⠿</span><span class="num">${subNum(si,ui)}</span>
         <input class="ttl" data-f="title" data-id="${u.id}" value="${esc(u.title)}" placeholder="Subsection title" aria-label="Subsection title">
-        ${tools(u.id,`<button data-act="copy" data-id="${u.id}" title="Copy as plain text">Copy text</button>`)}
+        ${tools(u.id,`${SRV?`<button data-act="reason" data-id="${u.id}" title="Say why this subsection changed">Reason</button>`:''}<button data-act="copy" data-id="${u.id}" title="Copy as plain text">Copy text</button>`)}
         <div class="meta">${SRV?`<span>${u.by?`Approved by ${esc(u.by)}, ${esc(fmtDate(u.date))}`:'Not approved yet'}. Filled in when an approver publishes a change to this subsection.</span>`
           :`<label>Approved by <input data-f="by" data-id="${u.id}" value="${esc(u.by)}" placeholder="Name"></label><label>Date <input type="date" data-f="date" data-id="${u.id}" value="${esc(u.date)}"></label>`}
           <label class="dep" title="Only this department can read it. Others see a numbered placeholder."><input type="checkbox" data-f="restricted" data-id="${u.id}"${u.restricted||s.restricted?' checked':''}${s.restricted?' disabled':''}> Department only${s.restricted?' (whole section is)':''}</label></div>
+        ${SRV?`<label class="reason" id="rs-${u.id}"${u.note?'':' hidden'}>Reason for this change (optional; shown in the summary of changes)<input data-f="note" data-id="${u.id}" value="${esc(u.note||'')}" maxlength="300" placeholder="Leave blank if it speaks for itself"></label>`:''}
       </div>${banner(u.id,'section')}
       <div class="blocks">${u.blocks.map(b=>{const n=b.type==='p'?`${subNum(si,ui)}.${++pn}`:b.type==='h'?'Head':'Text';
         return`<div class="blk ${b.type}" data-k="blk" data-id="${b.id}"><div class="row"><span class="grip" draggable="true" data-k="blk" data-id="${b.id}">⠿</span><span class="num${b.type==='p'?'':' u'}">${n}</span>
@@ -529,11 +547,99 @@ function header(si,s,ui,u){
   if(m.layout==='modern')return`<div class="hd modern" style="--ac:${esc(m.accent||'#1d4f7a')}"><div class="top">${logo}<div><div class="org">${esc(m.org)}</div><div class="docn">${esc(m.doc)}</div></div><div class="sec"><b>Section ${R}</b>${esc(s.title)}</div></div>
     <div class="band"><span class="n">${N}</span><span class="t">${esc(u.title)}</span></div>${m.appr?`<div class="mt"><span>Approved: <span class="sig">${esc(u.by)}</span></span><span>Effective: ${esc(d)}</span></div>`:''}</div>`;
   if(m.layout==='minimal')return`<div class="hd minimal">${logo||'<span></span>'}<div><div class="k">Section ${R} · ${esc(s.title)}</div><div class="t">${N} ${esc(u.title)}</div></div><div class="r">${esc(m.org)} ${esc(m.doc)}${m.appr?`<br>Approved: ${esc(u.by)||'________'}<br>${esc(d)}`:''}</div></div>`;
-  return`<div class="hd classic">${logo?`<div style="position:absolute;left:14px;top:10px">${logo}</div>`:''}<div class="l1"><span>Section ${R}</span><span>${esc(m.org)} ${esc(m.doc)}</span></div><div class="l2">${esc(s.title)}</div><div class="l3">${N}&nbsp;&nbsp; ${esc(u.title)}</div>
+  return`<div class="hd classic${logo?' lg':''}">${logo?`<div style="position:absolute;left:14px;top:10px">${logo}</div>`:''}<div class="l1"><span>Section ${R}</span><span>${esc(m.org)} ${esc(m.doc)}</span></div><div class="l2">${esc(s.title)}</div><div class="l3">${N}&nbsp;&nbsp; ${esc(u.title)}</div>
     ${m.appr?`<div class="l4"><span>Approved: <span class="sig">${esc(u.by)}</span></span><span>Date: ${esc(d)}</span></div>`:''}</div>`;
 }
-const listHTML=(items,d)=>items.length?`<ol class="lst">${items.map((it,i)=>`<li id="r-${it.id}"><span>${marker(d,i)}</span><span>${fmt(it.text)}</span>${listHTML(it.items,d+1)}</li>`).join('')}</ol>`:'';
-function bodyHTML(si,ui,u){let pn=0;return banner(u.id,'section')+u.blocks.map(b=>b.type==='p'?`<div class="pp" id="r-${b.id}"><span class="pn">${subNum(si,ui)}.${++pn}</span><div>${banner(b.id,'paragraph')}<p>${fmt(b.text)}</p>${listHTML(b.items,0)}</div></div>`:b.type==='h'?`<div class="ph">${fmt(b.text)}</div>`:`<div class="pt"><p>${fmt(b.text)}</p>${listHTML(b.items,0)}</div>`).join('')}
+/* ----- marking changes: word-level shading, whole paragraph past a cut-off, margin bars ----- */
+let CMP=null; // {idx:Map(id->{text,label}), base, title, notesFor(subId)->[text]}
+const tok=t=>t.match(/\[[#@][^\]]*\]|\s+|[A-Za-z0-9'’]+|[^\sA-Za-z0-9]/g)||[];
+function wdiff(a,b){
+  const A=tok(a),B=tok(b),n=A.length,m=B.length,word=t=>/\S/.test(t);
+  const nwB=B.filter(word).length,nwA=A.filter(word).length;
+  if(n*m>600000)return{raw:'\u0001'+b+'\u0002',ins:nwB,ratio:1};
+  const L=Array.from({length:n+1},()=>new Uint16Array(m+1));
+  for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)L[i][j]=A[i]===B[j]?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);
+  const keep=new Array(m).fill(false);let i=0,j=0;
+  while(i<n&&j<m){if(A[i]===B[j]){keep[j]=true;i++;j++}else if(L[i+1][j]>=L[i][j+1])i++;else j++}
+  const kept=B.filter((t,k)=>word(t)&&keep[k]).length,ins=nwB-kept,del=nwA-kept;
+  let raw='',open=false;
+  for(let k=0;k<m;k++){const t=B[k],isIns=!keep[k]&&word(t);
+    if(isIns&&!open){raw+='\u0001';open=true}
+    else if(!isIns&&open&&(word(t)||!(k+1<m&&!keep[k+1]&&word(B[k+1])))){raw+='\u0002';open=false}
+    raw+=t}
+  if(open)raw+='\u0002';
+  return{raw,ins,ratio:(ins+del)/Math.max(1,nwA,nwB)};
+}
+const marked=raw=>fmt(raw).replace(/\u0001/g,'<mark class="chw">').replace(/\u0002/g,'</mark>');
+function mk(id,text){
+  if(!CMP)return{cls:'',html:fmt(text)};
+  const o=CMP.idx.get(id);
+  if(!o)return{cls:'chg all',html:fmt(text)};
+  if(o.text===text)return{cls:'',html:fmt(text)};
+  const d=wdiff(o.text,text),cut=(S.meta.chgAll??50)/100;
+  if(!d.ins)return{cls:'chg',html:fmt(text)};
+  if(d.ratio>cut)return{cls:'chg all',html:fmt(text)};
+  return{cls:'chg',html:marked(d.raw)};
+}
+const hx=(id,what)=>SRV?` hx" data-hist="${id}" title="When did this ${what} change?`:'';
+const listHTML=(items,d,off=0)=>items.length?`<ol class="lst">${items.map((it,i)=>{const m=mk(it.id,it.text);return`<li id="r-${it.id}"><span class="${hx(it.id,'item')}">${marker(d,i)}</span><span class="${m.cls}" style="--ind:${(off+3.2+3.2*d).toFixed(1)}em">${m.html}</span>${listHTML(it.items,d+1,off)}</li>`}).join('')}</ol>`:'';
+function bodyHTML(si,ui,u){let pn=0;return banner(u.id,'section')+u.blocks.map(b=>{const m=mk(b.id,b.text);
+  if(b.type==='p')return`<div class="pp" id="r-${b.id}"><span class="pn${hx(b.id,'paragraph')}">${subNum(si,ui)}.${++pn}</span><div>${banner(b.id,'paragraph')}<p class="${m.cls}" style="--ind:4.2em">${m.html}</p>${listHTML(b.items,0,4.2)}</div></div>`;
+  if(b.type==='h')return`<div class="ph" id="r-${b.id}"><span class="${m.cls}" style="--ind:4.2em;display:block">${m.html}</span></div>`;
+  return`<div class="pt" id="r-${b.id}"><p class="${m.cls}" style="--ind:0em">${m.html}</p>${listHTML(b.items,0,0)}</div>`}).join('')}
+
+/* ----- summary of changes ----- */
+function cmpIndex(c){
+  const subs=new Map(),nodes=new Map(),start=+((c.meta||{}).start)||1;
+  (c.secs||[]).forEach((s,si)=>(s.subs||[]).forEach((u,ui)=>{const sl=`${start+si}.${ui+1}`;
+    subs.set(u.id,{id:u.id,label:sl,title:u.title||'',sec:s.id,restricted:!!(u.restricted||s.restricted),sig:JSON.stringify([u.title,u.blocks]),blocks:(u.blocks||[]).map(b=>b.id),u});
+    let pn=0;(u.blocks||[]).forEach(b=>{const bl=b.type==='p'?`${sl}.${++pn}`:`${sl} ${b.type==='h'?'heading':'text'}`;
+      nodes.set(b.id,{label:bl,text:b.text||'',sub:u.id,items:JSON.stringify(b.items||[])});
+      const w=(its,d,pre,par)=>(its||[]).forEach((it,i)=>{const mm=marker(d,i).slice(0,-1),l=pre?pre+'.'+mm:mm;nodes.set(it.id,{label:bl+' '+l,text:it.text||'',sub:u.id,par});w(it.items,d+1,l,it.id)});
+      w(b.items,0,'',b.id)})}));
+  return{subs,nodes};
+}
+// Positions that moved out of order (not part of the longest run kept in order).
+function outOfOrder(seq){const n=seq.length,len=new Array(n).fill(1),prev=new Array(n).fill(-1);let best=-1;
+  for(let i=0;i<n;i++){for(let j=0;j<i;j++)if(seq[j]<seq[i]&&len[j]+1>len[i]){len[i]=len[j]+1;prev[i]=j}if(best<0||len[i]>len[best])best=i}
+  const keepSet=new Set();for(let k=best;k>=0;k=prev[k])keepSet.add(k);return seq.map((x,i)=>!keepSet.has(i))}
+function changeList(base,cur){
+  const B=cmpIndex(base),C=cmpIndex(cur),out=[];
+  const movedSub=new Set();
+  (cur.secs||[]).forEach(s=>{const common=s.subs.filter(u=>B.subs.has(u.id)&&B.subs.get(u.id).sec===s.id);
+    const order=[...B.subs.keys()];const flags=outOfOrder(common.map(u=>order.indexOf(u.id)));common.forEach((u,i)=>{if(flags[i])movedSub.add(u.id)});
+    s.subs.forEach(u=>{const b=B.subs.get(u.id);if(b&&b.sec!==s.id)movedSub.add(u.id)})});
+  (cur.secs||[]).forEach(s=>s.subs.forEach(u=>{
+    const c=C.subs.get(u.id),b=B.subs.get(u.id),e={id:u.id,label:c.label,title:u.title,kind:'',lines:{}};
+    const add=(k,v)=>(e.lines[k]=e.lines[k]||[]).push(v);
+    if(!b){e.kind='added';out.push(e);return}
+    if(b.title!==c.title)add('Retitled',`was “${esc(b.title)}”`);
+    if(b.restricted!==c.restricted)add('Visibility',c.restricted?'now department only':'now open to all readers');
+    if(movedSub.has(u.id))add('Moved',`was ${b.label}`);
+    const common=u.blocks.filter(x=>b.blocks.includes(x.id)),flags=outOfOrder(common.map(x=>b.blocks.indexOf(x.id)));
+    u.blocks.forEach(x=>{const n=C.nodes.get(x.id),o=B.nodes.get(x.id);
+      if(!o)add('Added',n.label);
+      else{const txt=o.text!==n.text,lst=o.items!==n.items,mv=o.sub!==u.id||flags[common.indexOf(x)];
+        if(txt||lst)add('Revised',n.label+(txt?'':' (list)'));
+        if(mv)add('Moved',`${n.label} (was ${o.label})`)}});
+    b.blocks.forEach(id=>{if(!C.nodes.has(id))add('Removed',`former ${B.nodes.get(id).label}`)});
+    if(Object.keys(e.lines).length){e.kind='changed';out.push(e)}
+  }));
+  B.subs.forEach((b,id)=>{if(!C.subs.has(id))out.push({id,label:`former ${b.label}`,title:b.title,kind:'removed',lines:{}})});
+  return out;
+}
+function summaryHTML(){
+  if(!CMP)return'';
+  const list=changeList(CMP.base,S),rv=SRV&&SRV.view==='draft'&&SRV.review?Object.fromEntries(SRV.review.map(r=>[r.id,r])):{};
+  const ord=['Added','Revised','Removed','Moved','Retitled','Visibility'];
+  return`<section class="page sumc" id="r-summary"><h2>Summary of changes</h2><p class="lede2">${esc(CMP.title)}. Changed text is shaded, with a bar in the margin; removed text is listed here.</p>
+  ${list.length?`<ol class="sc">${list.map(e=>{const why=CMP.notesFor(e.id);const r=rv[e.id];
+    return`<li><div><b>${e.label}</b> ${esc(e.title)} ${e.kind==='added'?'<span class="k">New subsection</span>':e.kind==='removed'?'<span class="k">Removed</span>':''}</div>
+    ${ord.filter(k=>e.lines[k]).map(k=>`<div class="ln"><span>${k}:</span> ${e.lines[k].join(', ')}</div>`).join('')}
+    ${why.length?`<div class="why">Reason: ${why.map(esc).join(' · ')}</div>`:''}${e.kind==='removed'&&r?signoff(r):''}</li>`}).join('')}</ol>`:'<p>No changes.</p>'}</section>`;
+}
+function signoff(r){if(!SRV||SRV.view!=='draft')return'';
+  return`<div class="rvs${r.approved?' ok':''}">${r.approved?`Signed off by ${esc(r.approved_by)}`:'Needs sign-off before this version can be published'}${SRV.can.approve?(r.approved?`<button data-rv="${r.id}" data-on="0">Undo sign-off</button>`:`<button class="pri" data-rv="${r.id}" data-on="1">Sign off</button>`):''}</div>`}
 function renderPreview(){refMap();
   const v=$('#pvSel').value||'all';
   $('#pvSel').innerHTML=`<option value="all">Whole manual</option>`+S.secs.map((s,si)=>`<option value="${s.id}">Section ${roman(secNum(si))}: ${s.placeholder?'Restricted':esc(s.title)}</option>`).join('');
@@ -542,8 +648,8 @@ function renderPreview(){refMap();
   const n=new Set(CI.order),rest=S.refs.filter(r=>!n.has(r.key)),cited=CI.order.map(k=>S.refs.find(r=>r.key===k)).filter(Boolean);
   const refLine=r=>[`<i>${esc(r.title)}</i>`,esc(r.by),esc(r.ver),r.url?`<a href="${esc(r.url)}">${esc(r.url)}</a>`:''].filter(Boolean).join('. ');
   const wc=S.refs.length?`<section class="page wc"><h2>Works cited</h2><p>Numbers match the bracketed citations in the text.</p><ol>${cited.map(r=>`<li><b>[${CI.order.indexOf(r.key)+1}]</b><div>${refLine(r)}<div class="u">Cited in ${CI.used[r.key].join(', ')}</div></div></li>`).join('')}</ol>${rest.length?`<p style="margin-top:16px">Also referenced</p><ol>${rest.map(r=>`<li><b>·</b><div>${refLine(r)}</div></li>`).join('')}</ol>`:''}</section>`:'';
-  $('#pages').innerHTML=S.secs.map((s,si)=>f!=='all'&&f!==s.id?'':s.subs.map((u,ui)=>u.placeholder?`<section class="page phd" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<b>${subNum(si,ui)}</b> Restricted to ${esc(SRV?SRV.doc.dept_code:'department')} staff.</section>`
-    :`<section class="page" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<button class="cp" data-act="copy" data-id="${u.id}">Copy text</button>${s.restricted||u.restricted?'<div class="deptonly">Department only</div>':''}${header(si,s,ui,u)}${bodyHTML(si,ui,u)}</section>`).join('')).join('')+(f==='all'?wc:'');
+  $('#pages').innerHTML=(f==='all'?summaryHTML():'')+S.secs.map((s,si)=>f!=='all'&&f!==s.id?'':s.subs.map((u,ui)=>u.placeholder?`<section class="page phd" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<b>${subNum(si,ui)}</b> Restricted to ${esc(SRV?SRV.doc.dept_code:'department')} staff.</section>`
+    :`<section class="page" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<button class="cp" data-act="copy" data-id="${u.id}">Copy text</button>${(r=>r?signoff(r):'')(SRV&&SRV.view==='draft'&&SRV.review&&SRV.review.find(x=>x.id===u.id))}${s.restricted||u.restricted?'<div class="deptonly">Department only</div>':''}${header(si,s,ui,u)}${bodyHTML(si,ui,u)}</section>`).join('')).join('')+(f==='all'?wc:'');
 }
 function plain(id){
   const L=locate(id),s=L.owner,si=S.secs.indexOf(s),ui=L.i,u=L.n;let pn=0;
@@ -557,7 +663,8 @@ function renderAll(){if(SRV&&window.srvBar)srvBar();renderOutline();if(mode==='e
   const k=need().length;$('#mBadge').hidden=!k;$('#mBadge').textContent=k;
   $('#notice').classList.toggle('on',!!k&&!snooze&&CAND());$('#noticeTxt').textContent=k?`${k} memo${k>1?'s need':' needs'} a decision: adopt, extend or rescind.`:'';
   if($('#ovMemos').classList.contains('open'))renderMemos()}
-function setMode(m){if(RO())m='prev';mode=m;$('#mEdit').setAttribute('aria-pressed',m==='edit');$('#mPrev').setAttribute('aria-pressed',m==='prev');$('#app').style.display=m==='edit'?'':'none';$('#pv').style.display=m==='prev'?'block':'none';renderAll()}
+function setMode(m){if(RO())m='prev';const was=mode;mode=m;
+  if(SRV&&SRV.view==='draft'&&m==='prev'&&was!=='prev'&&window.srvBar)flushSave().then(refreshReview);$('#mEdit').setAttribute('aria-pressed',m==='edit');$('#mPrev').setAttribute('aria-pressed',m==='prev');$('#app').style.display=m==='edit'?'':'none';$('#pv').style.display=m==='prev'?'block':'none';renderAll()}
 
 /* ---------- actions ---------- */
 const newItem=()=>({id:uid(),text:'',items:[]});
@@ -568,6 +675,7 @@ function act(a,id,el){
   if(a==='cite'){openCite(id,el);return}
   if(a==='link'){openLink(id,el);return}
   if(a==='goto'){goTo(id);return}
+  if(a==='reason'){const r=document.getElementById('rs-'+id);if(r){r.hidden=false;r.querySelector('input').focus()}return}
   if(a==='copy'){const t=plain(id);navigator.clipboard?.writeText(t).then(()=>flash(el,'Copied'),()=>flash(el,'Copy blocked'));return}
   snap();const L=id?locate(id):null;
   switch(a){
@@ -660,14 +768,14 @@ document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('.o
 document.querySelectorAll('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.target===o)o.classList.remove('open')}));
 
 function drawHead(){
-  const m=S.meta;$('#f_org').value=m.org||'';$('#f_doc').value=m.doc||'';$('#f_start').value=m.start||1;$('#f_accent').value=m.accent||'#1d4f7a';$('#f_appr').checked=!!m.appr;
+  const m=S.meta;$('#f_org').value=m.org||'';$('#f_doc').value=m.doc||'';$('#f_start').value=m.start||1;$('#f_accent').value=m.accent||'#1d4f7a';$('#f_appr').checked=!!m.appr;$('#f_chg').value=m.chgAll??50;
   document.querySelectorAll('#lays button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lay===(m.layout||'classic')));
   const si=Math.max(0,S.secs.findIndex(s=>s.id===sel)),s=S.secs[si],u=s?.subs[0];
   $('#hpv').innerHTML=u?header(si,s,0,u):'<p>Add a subsection to see the header.</p>';
 }
 $('#bHead').onclick=()=>{drawHead();$('#ovHead').classList.add('open')};
 $('#lays').onclick=e=>{const b=e.target.closest('[data-lay]');if(!b)return;snap();S.meta.layout=b.dataset.lay;drawHead();renderAll();save()};
-$('#ovHead').addEventListener('input',e=>{const k=e.target.dataset.m;if(!k)return;snap();S.meta[k]=k==='appr'?e.target.checked:k==='start'?Math.max(1,parseInt(e.target.value)||1):e.target.value;
+$('#ovHead').addEventListener('input',e=>{const k=e.target.dataset.m;if(!k)return;snap();S.meta[k]=k==='appr'?e.target.checked:k==='chgAll'?Math.min(100,Math.max(0,parseInt(e.target.value)||0)):k==='start'?Math.max(1,parseInt(e.target.value)||1):e.target.value;
   const keep=e.target;drawHead();keep.focus();renderAll();save()});
 $('#f_logo').onchange=e=>{const f=e.target.files[0];if(!f)return;if(f.size>1.5e6){$('#hpv').insertAdjacentHTML('afterbegin','<p style="color:#b00">That image is over 1.5 MB. Please use a smaller logo.</p>');return}
   const r=new FileReader();r.onload=()=>{snap();S.meta.logo=r.result;drawHead();renderAll();save()};r.readAsDataURL(f)};
@@ -974,31 +1082,77 @@ async function openDoc(id,opt={}){
   if(SRV&&SRV.doc.id!==id)await flushSave();
   const q=opt.version?`?version=${opt.version}`:opt.view==='published'?'?view=published':'';
   let d;try{d=await api('GET',`/api/docs/${id}${q}`)}catch(x){showShell(`${topBar()}<div class="sh-main"><h2>Can’t open that document</h2><p class="lede">${esc(x.message)}</p><button data-go="home">Back to documents</button></div>`);return}
-  SRV={doc:d.doc,view:d.view,version:d.version,versionInfo:d.versionInfo,rev:d.rev,can:d.can,filtered:d.filtered};
+  SRV={doc:d.doc,view:d.view,version:d.version,versionInfo:d.versionInfo,rev:d.rev,can:d.can,filtered:d.filtered,base:d.base,review:d.review||[]};
+  SRV.baseSig=d.base?new Map(d.base.secs.flatMap(s=>s.subs.map(u=>[u.id,JSON.stringify([u.title,u.blocks,!!u.restricted])]))):null;
   S=norm(d.content);S.memos=d.memos||[];sel=S.secs[0]?.id;hist=[];fut=[];blocked=false;dirty=false;snooze=false;
   showEditor();document.title=`${d.doc.title} · PACT`;
   ['#mEdit','#bUndo','#bRedo','#bHead','#bData'].forEach(x=>$(x).hidden=RO());$('#dReset').hidden=true;
   $('#status').textContent=SRV.view==='draft'?(RO()?'':'Saved'):'';
   setMode(RO()?'prev':'edit');
+  initCompare(opt.compare);
+}
+/* comparing versions */
+let VLIST=[];
+async function initCompare(want){
+  CMP=null;$('#cmpWrap').hidden=true;
+  try{VLIST=SRV.can.member||SRV.doc.published_version?await api('GET',`/api/docs/${SRV.doc.id}/versions`):[]}catch(e){VLIST=[]}
+  const cur=SRV.view==='draft'?null:SRV.version;
+  const opts=[['off','Off']];
+  if(SRV.view==='draft'&&SRV.base&&SRV.doc.latest_version)opts.push(['base',`Changes in this draft (against version ${SRV.doc.latest_version})`]);
+  VLIST.filter(v=>cur?v.version<cur:true).forEach(v=>opts.push([String(v.version),`Since version ${v.version} · ${fmtDate((v.effective_on||v.published_at).slice(0,10))}`]));
+  if(opts.length<2)return renderAll();
+  $('#cmpSel').innerHTML=opts.map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('');$('#cmpWrap').hidden=false;
+  const def=want!==undefined?String(want):SRV.view==='draft'?(opts.some(o=>o[0]==='base')?'base':'off'):(cur>1?String(cur-1):'off');
+  $('#cmpSel').value=opts.some(o=>o[0]===def)?def:'off';await setCompare($('#cmpSel').value);
+}
+async function setCompare(val){
+  if(val==='off')CMP=null;
+  else if(val==='base'){const B=SRV.base;CMP={base:B,idx:cmpIndex(B).nodes,title:`This draft compared with version ${SRV.doc.latest_version}, the newest approved version`,notesFor:id=>{const u=allSubs().find(x=>x.id===id);return u&&u.note?[u.note]:[]}}}
+  else{try{const upto=SRV.view==='draft'?'':`&upto=${SRV.version}`;const r=await api('GET',`/api/docs/${SRV.doc.id}/changes?since=${val}${upto}`);const many=new Set(r.notes.map(n=>n.version)).size>1;
+    CMP={base:r.base,idx:cmpIndex(r.base).nodes,title:`${SRV.view==='draft'?'This draft':'Version '+SRV.version} compared with version ${val} (${fmtDate(r.base_date)})`,
+      notesFor:id=>[...r.notes.filter(n=>n.sub===id).map(n=>many?`version ${n.version}: ${n.note}`:n.note),...(SRV.view==='draft'?(u=>u&&u.note?[u.note]:[])(allSubs().find(x=>x.id===id)):[])]}}
+    catch(x){CMP=null;alertBar(x.message)}}
+  renderAll();
+}
+$('#cmpSel').onchange=e=>setCompare(e.target.value);
+async function refreshReview(){try{const d=await api('GET',`/api/docs/${SRV.doc.id}`);SRV.review=d.review||[];SRV.doc=d.doc;renderAll()}catch(x){alertBar(x.message)}}
+$('#pages').addEventListener('click',async e=>{
+  const r=e.target.closest('[data-rv]');
+  if(r){r.disabled=true;try{await api('POST',`/api/docs/${SRV.doc.id}/review`,{sub_id:r.dataset.rv,approve:r.dataset.on==='1'})}catch(x){alert2(x)}refreshReview();return}
+  const h=e.target.closest('[data-hist]');if(h&&SRV)traceDialog(h.dataset.hist,h.textContent.trim());
+});
+async function traceDialog(id,label){
+  let t;try{t=await api('GET',`/api/docs/${SRV.doc.id}/trace/${id}`)}catch(x){alert2(x);return}
+  const cn={added:'Added',revised:'Revised',removed:'Removed',renumbered:'Renumbered',restored:'Added back'};
+  gen(`<h2>History of ${esc(label)}</h2><p class="sub2">Every published version where this changed${SRV.view==='draft'?'. Changes still in the draft aren’t listed until they’re published':''}.</p>
+    ${t.length?`<table class="tbl"><thead><tr><th>Version</th><th>What changed</th></tr></thead><tbody>${t.map(x=>`<tr><td style="white-space:nowrap"><b>${x.version}</b><br><span style="font-size:13px;color:var(--mut)">${esc(fmtDate(x.date))}<br>${esc(x.by)}</span></td>
+      <td><b>${cn[x.change]||esc(x.change)}</b> as ${esc(x.label)}${x.change==='renumbered'?` (was ${esc(x.was)})`:''}
+      ${x.change==='revised'?`<div class="hdiff">${(d=>d.ins&&d.ratio<=((S.meta.chgAll??50)/100)?marked(d.raw):`<mark class="chw">${fmt(x.text)}</mark>`)(wdiff(x.was,x.text))}</div><div style="font-size:13px;color:var(--mut)">Before: ${fmt(x.was)}</div>`:x.text&&x.change!=='renumbered'?`<div class="hdiff">${fmt(x.text)}</div>`:''}
+      ${x.note?`<div style="font-style:italic;font-size:14px">Reason: ${esc(x.note)}</div>`:''}</td></tr>`).reverse().join('')}</tbody></table>`:'<p>No published history yet.</p>'}
+    <div class="dfoot"><button class="pri" data-close>Close</button></div>`);
 }
 function srvBar(){
   const d=SRV.doc,c=SRV.can,v=SRV.view,el=$('#docbar');el.classList.add('on');
   let st,note='';
   if(v==='draft'){st=d.draft_state==='submitted'?`Draft waiting for approval${d.submitted_by?' (sent by '+esc(d.submitted_by)+')':''}`:`Draft${d.published_version?` · version ${d.published_version} is published`:' · not published yet'}`;
     if(d.state_note)note=esc(d.state_note);if(d.draft_state==='submitted'&&!c.approve)note='This draft is locked while it waits for an approver. They can publish it or send it back for more edits.'}
-  else{const i=SRV.versionInfo;st=`Published version ${i.version}${i.published_by?' · approved by '+esc(i.published_by):''} · ${esc(fmtDate(i.published_at.slice(0,10)))}`;
-    if(v==='version'&&i.version!==d.published_version)note=`You’re looking at an older version. The current published version is ${d.published_version}.`}
+  else{const i=SRV.versionInfo;st=`Version ${i.version}${i.published_by?' · approved by '+esc(i.published_by):''} · ${i.effective_on?'effective '+esc(fmtDate(i.effective_on)):esc(fmtDate(i.published_at.slice(0,10)))}`;
+    if(v==='version'&&i.version<(d.published_version||0))note=`You’re looking at an older version. The version in effect now is ${d.published_version}.`;
+    if(v==='version'&&i.version>(d.published_version||0))note=`This is the approved upcoming version. It takes effect ${esc(fmtDate(i.effective_on))}.`}
+  if(v==='draft'&&SRV.review.length){const ok=SRV.review.filter(r=>r.approved).length;st+=` · ${ok} of ${SRV.review.length} changed subsection${SRV.review.length>1?'s':''} signed off`}
+  if(d.upcoming&&c.member&&!(v==='version'&&SRV.version===d.upcoming.version))note=(note?note+' ':'')+`Version ${d.upcoming.version} is approved and takes effect ${esc(fmtDate(d.upcoming.effective_on))}. Until then, readers see version ${d.published_version||'—'}.`;
   if(SRV.filtered)note=(note?note+' ':'')+`Some parts are for ${esc(d.dept_code)} staff only and are shown as placeholders.`;
   el.innerHTML=`<button id="dbHome">← Documents</button><span class="dt2">${esc(d.title)}</span><span class="tag">${esc(d.dept_code)}</span><span class="st2">${st}</span><span class="sp"></span>
-    ${c.readDraft?`<div class="seg" role="group" aria-label="Version"><button data-v="draft" aria-pressed="${v==='draft'}">Draft</button><button data-v="published" aria-pressed="${v!=='draft'}"${d.published_version?'':' disabled'}>Published</button></div>`:''}
+    ${c.readDraft?`<div class="seg" role="group" aria-label="Version"><button data-v="draft" aria-pressed="${v==='draft'}">Draft</button><button data-v="published" aria-pressed="${v==='published'||(v==='version'&&!(d.upcoming&&SRV.version===d.upcoming.version))}"${d.published_version?'':' disabled'}>Published</button>${d.upcoming?`<button data-ver="${d.upcoming.version}" aria-pressed="${v==='version'&&SRV.version===d.upcoming.version}">Upcoming</button>`:''}</div>`:''}
     ${v==='draft'&&d.draft_state==='editing'&&c.edit?'<button id="dbSubmit">Send for approval</button>':''}
     ${v==='draft'&&c.approve?`${d.draft_state==='submitted'?'<button id="dbReturn">Send back</button>':''}<button class="pri" id="dbPublish">${d.draft_state==='submitted'?'Approve and publish':'Publish'}</button>`:''}
-    ${c.member?'<button id="dbHist">History</button>':''}${c.approve?'<button id="dbSet">Settings</button>':''}
+    ${c.member||d.published_version?'<button id="dbHist">History</button>':''}${c.approve?'<button id="dbSet">Settings</button>':''}
     ${note?`<div class="snote">${note}</div>`:''}`;
   const on=(id,f)=>{const b=el.querySelector(id);if(b)b.onclick=f};
   on('#dbHome',()=>{location.hash='home'});
   el.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>openDoc(d.id,{view:b.dataset.v}));
-  on('#dbSubmit',()=>stateDialog('submit'));on('#dbReturn',()=>stateDialog('return'));on('#dbPublish',()=>stateDialog('publish'));
+  el.querySelectorAll('[data-ver]').forEach(b=>b.onclick=()=>openDoc(d.id,{version:+b.dataset.ver}));
+  on('#dbSubmit',()=>stateDialog('submit'));on('#dbReturn',()=>stateDialog('return'));on('#dbPublish',publishDialog);
   on('#dbHist',historyDialog);on('#dbSet',settingsDialog);
 }
 async function stateDialog(kind){
@@ -1011,9 +1165,20 @@ async function stateDialog(kind){
   $('#fSt').onsubmit=async e=>{e.preventDefault();try{const r=await api('POST',`/api/docs/${SRV.doc.id}/${kind}`,{note:e.target.note.value});closeGen();await openDoc(SRV.doc.id);
     if(kind==='publish'){const n=$('#docbar');n.insertAdjacentHTML('beforeend',`<div class="snote">Published version ${r.version}. ${r.changed} subsection${r.changed===1?'':'s'} got your approval stamp.</div>`)}}catch(x){$('#eSt').textContent=x.message}};
 }
+async function publishDialog(){
+  await flushSave();await refreshReview();
+  const rv=SRV.review,open=rv.filter(r=>!r.approved).length;
+  gen(`<h2>Publish the whole draft</h2><p class="sub2">Everything in this draft becomes the new version at once. Until it takes effect, everyone keeps reading the current version.</p>
+    <p><b>${rv.length-open} of ${rv.length}</b> changed subsection${rv.length===1?'':'s'} signed off.${open?` The other ${open} will be signed off in your name when you publish.`:''}</p>
+    <form class="form" id="fPub"><label>Takes effect on<input type="date" name="eff" value="${today()}" min="${today()}" required></label>
+    <label>Note for the version history (optional)<textarea name="note" rows="2"></textarea></label><div class="err" id="ePub"></div>
+    <div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">${open?`Sign off the remaining ${open} and publish`:'Publish'}</button></div></form>`);
+  $('#fPub').onsubmit=async e=>{e.preventDefault();try{const r=await api('POST',`/api/docs/${SRV.doc.id}/publish`,{note:e.target.note.value,effective_on:e.target.eff.value,approve_rest:true});closeGen();await openDoc(SRV.doc.id);
+    $('#docbar').insertAdjacentHTML('beforeend',`<div class="snote">Version ${r.version} approved${r.effective_on?`; it takes effect ${esc(fmtDate(r.effective_on))}`:' and in effect now'}. ${r.changed} changed subsection${r.changed===1?'':'s'}.</div>`)}catch(x){$('#ePub').textContent=x.message}};
+}
 async function historyDialog(){
   let vs;try{vs=await api('GET',`/api/docs/${SRV.doc.id}/versions`)}catch(x){alert2(x);return}
-  gen(`<h2>Version history</h2><p class="sub2">${esc(SRV.doc.title)}</p>${vs.length?`<table class="tbl"><thead><tr><th>Version</th><th>Published</th><th>Approved by</th><th>Note</th><th></th></tr></thead><tbody>${vs.map(v=>`<tr><td>${v.version}</td><td>${esc(fmtDate(v.published_at.slice(0,10)))}</td><td>${esc(v.published_by)}${v.submitted_by?`<br><span style="font-size:13px;color:var(--mut)">sent by ${esc(v.submitted_by)}</span>`:''}</td><td>${esc(v.note||'')}</td><td><button data-ver="${v.version}">View</button></td></tr>`).join('')}</tbody></table>`:'<p>Nothing has been published yet.</p>'}
+  gen(`<h2>Version history</h2><p class="sub2">${esc(SRV.doc.title)}</p>${vs.length?`<table class="tbl"><thead><tr><th>Version</th><th>Published</th><th>Approved by</th><th>Note</th><th></th></tr></thead><tbody>${vs.map(v=>`<tr><td>${v.version}</td><td>${esc(fmtDate(v.published_at.slice(0,10)))}</td><td>${esc(v.published_by)}${v.effective_on?`<br><span style="font-size:13px;color:var(--mut)">effective ${esc(fmtDate(v.effective_on))}</span>`:''}${v.submitted_by?`<br><span style="font-size:13px;color:var(--mut)">sent by ${esc(v.submitted_by)}</span>`:''}</td><td>${esc(v.note||'')}${v.current?' <span class="tag good">In effect</span>':''}</td><td><button data-ver="${v.version}">View</button></td></tr>`).join('')}</tbody></table>`:'<p>Nothing has been published yet.</p>'}
     <div class="dfoot"><button class="pri" data-close>Close</button></div>`);
   $('#genBody').querySelectorAll('[data-ver]').forEach(b=>b.onclick=()=>{closeGen();openDoc(SRV.doc.id,{version:+b.dataset.ver})});
 }
