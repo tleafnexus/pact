@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PACT</title>
+<meta name="claude:search" content="PACT (Policy Approval &amp; Creation Tracker) is an outline editor for standard operating procedure manuals. Sections hold subsections and numbered paragraphs with lettered and numbered lists; dragging anything renumbers the whole hierarchy automatically. A shared header template with logo and layout choices applies to every subsection, and a print-ready preview turns the manual into pages for PDF. Memos can be tagged to the sections they override, with expiry dates and yearly adopt, extend or rescind reviews, and citations build a numbered works-cited page. Similar to a policy manual or binder builder.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a1a19);--ink:light-dark(#111,#ecece8);--mut:light-dark(#5d5d58,#a3a39c);--conc:light-dark(#d8d8d4,#2c2c2a);--line:light-dark(#c4c4bf,#3d3d3a);--card:light-dark(#f4f4f1,#222220);--hi:#ffe600}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+button,select,input,textarea{font:inherit;color:inherit}
+button{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 12px;min-height:36px;cursor:pointer}
+button:hover{border-color:var(--ink)}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#bar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--line)}
+#bar h1{font-size:20px;font-weight:700;margin:0 12px 0 0;letter-spacing:-.01em}#bar h1 small{font-size:13px;font-weight:500;color:var(--mut);margin-left:6px}
+.badge{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:10px;background:var(--hi);color:#111;font-size:13px;font-weight:700;text-align:center}
+#notice{display:none;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 16px;background:#fff6bf;color:#111;border-bottom:1px solid #e0cf55;font-size:15px}#notice.on{display:flex}#notice button{background:#fff;color:#111;border-color:#b9a72c}
+#bar .seg{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+#bar .seg button{border:0;border-radius:0}
+#bar .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#bar .sp{flex:1}
+#status{font-size:13px;color:var(--mut)}
+@media(max-width:1440px){#bar h1 small{display:none}#bar button{padding:6px 10px}}
+</style>
+<header id="bar">
+  <h1>PACT <small>Policy Approval &amp; Creation Tracker</small></h1>
+  <div class="seg" role="group" aria-label="View">
+    <button id="mEdit" aria-pressed="true">Edit</button>
+    <button id="mPrev" aria-pressed="false">Preview</button>
+  </div>
+  <button id="bUndo" title="Undo (Ctrl+Z)">Undo</button>
+  <button id="bRedo" title="Redo (Ctrl+Shift+Z)">Redo</button>
+  <span class="sp"></span>
+  <span id="status"></span>
+  <button id="bMemos">Memos<span class="badge" id="mBadge" hidden></span></button>
+  <button id="bRefs">Works cited</button>
+  <button id="bHead">Header template</button>
+  <button id="bData">Save / load</button>
+  <button id="bPrint" class="pri">Print / PDF</button>
+</header>
+<div id="notice" role="status"><span id="noticeTxt"></span><button id="noticeGo">Review memos</button><button id="noticeX" aria-label="Dismiss">Later</button></div>
+
+<style>
+#app{display:grid;grid-template-columns:300px minmax(0,1fr);min-height:calc(100vh - 58px)}
+#side{background:var(--conc);padding:16px 12px;border-right:1px solid var(--line)}
+#side h2{font-size:13px;font-weight:600;color:var(--mut);margin:0 4px 10px}
+.osec{margin-bottom:6px;border-radius:6px}
+.osec>.orow{display:flex;gap:6px;align-items:center;padding:6px;border-radius:6px;cursor:pointer;font-weight:600}
+.osec.on>.orow{background:var(--bg)}
+.osub{display:flex;gap:6px;align-items:baseline;padding:4px 6px 4px 28px;border-radius:5px;cursor:pointer;font-size:15px}
+.osub:hover,.osec>.orow:hover{background:color-mix(in srgb,var(--bg) 60%,transparent)}
+.osub .n{font-variant-numeric:tabular-nums;color:var(--mut);flex:none}
+.osec.on .osub.on{box-shadow:inset 3px 0 0 var(--hi)}
+#side .add{width:100%;margin-top:8px;background:transparent;border-style:dashed}
+.hint{font-size:13px;color:var(--mut);margin:14px 4px 0;line-height:1.45}
+.grip{cursor:grab;color:var(--mut);user-select:none;flex:none;width:22px;text-align:center;font-size:14px;line-height:28px;border-radius:4px}
+.grip:hover{background:var(--line);color:var(--ink)}
+@media(max-width:820px){#app{grid-template-columns:1fr}#side{border-right:0;border-bottom:1px solid var(--line)}}
+</style>
+<div id="app">
+  <nav id="side" aria-label="Outline">
+    <h2>Outline</h2>
+    <div id="outline"></div>
+    <button class="add" data-act="addsec">+ Section</button>
+    <p class="hint">Drag the ⠿ handles to move anything. Numbers update on their own. In a list item: Enter adds the next item, Tab indents, Shift+Tab outdents. Text: **bold**, __underline__, *italic*. Cite a source with [@KEY], like [@IPRA].</p>
+  </nav>
+
+<style>
+#main{padding:20px clamp(16px,3vw,40px) 80px;max-width:1040px}
+.sechead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.sechead .lab{font-size:15px;font-weight:600;color:var(--mut);flex:none}
+.sechead input{flex:1;font-size:32px;font-weight:600;letter-spacing:-.02em;line-height:1.1;border:0;border-bottom:2px solid transparent;background:transparent;padding:2px 0}
+.sechead input:focus{border-color:var(--ink);outline:0}
+.sample{font-size:13px;color:var(--mut);margin:0 0 18px}
+.sub{border:1px solid var(--line);border-radius:10px;margin:0 0 20px;background:var(--bg)}
+.subhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;background:var(--card);border-bottom:1px solid var(--line);border-radius:10px 10px 0 0}
+.subhead .num{font-weight:700;font-size:20px;font-variant-numeric:tabular-nums}
+.subhead .ttl{flex:1 1 220px;font-size:20px;font-weight:600;border:1px solid transparent;border-radius:5px;padding:4px 6px;background:transparent}
+.subhead .ttl:hover,.subhead .ttl:focus{border-color:var(--line);background:var(--bg)}
+.meta{display:flex;flex-wrap:wrap;gap:10px;width:100%;padding-left:30px;font-size:14px;color:var(--mut)}
+.meta label{display:flex;gap:6px;align-items:center}
+.meta input{font-size:16px;padding:4px 6px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink)}
+.blocks{padding:10px 12px 12px}
+.row{display:flex;gap:6px;align-items:flex-start}
+.row .num{flex:none;min-width:52px;font-weight:700;line-height:28px;font-variant-numeric:tabular-nums}
+.row textarea{flex:1;resize:none;overflow:hidden;border:1px solid transparent;border-radius:5px;padding:2px 6px;background:transparent;line-height:24px;min-height:30px;font-size:16px}
+.row textarea:hover{border-color:var(--line)}.row textarea:focus{border-color:var(--ink);background:var(--bg);outline:0}
+.tools{display:flex;gap:2px;flex:none;opacity:.35}
+.row:hover .tools,.row:focus-within .tools{opacity:1}
+.tools button,.tools select{min-height:28px;padding:0 7px;font-size:13px;border-radius:4px}
+.tools select{border:1px solid var(--line);background:var(--bg)}
+.blk{padding:3px 0;border-radius:6px}
+.blk.h textarea{font-weight:700}
+.blk .num.u{color:var(--mut);font-weight:400}
+.item{margin-left:calc(58px + var(--d) * 34px)}
+.item .num{min-width:30px;font-weight:600}
+.zone{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;padding:8px;border:1px dashed var(--line);border-radius:6px;font-size:14px;color:var(--mut);align-items:center}
+.zone button{font-size:14px;min-height:32px}
+.addsub{border-style:dashed;width:100%;min-height:44px}
+.drop-b{box-shadow:0 -3px 0 0 var(--ink)}.drop-a{box-shadow:0 3px 0 0 var(--ink)}.drop-in{outline:2px dashed var(--ink);outline-offset:2px}
+.dragging{opacity:.4}
+.empty{padding:40px 0;color:var(--mut)}
+.mb{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 8px;padding:8px 12px;border-left:5px solid #c77700;background:#fff1d6;color:#3a2600;border-radius:4px;font-size:15px;line-height:1.4}
+.mb.lapsed{border-color:#8a8a8a;background:#ececec;color:#333}
+.mb button{min-height:30px;padding:2px 10px;font-size:14px;background:#fff;color:#111;border-color:#c9a25a}
+.blk .mb{margin-left:86px}.sub>.mb{margin:10px 12px 0}
+.mdot{flex:none;font-size:11px;font-weight:700;background:#c77700;color:#fff;border-radius:4px;padding:0 5px;line-height:18px;align-self:center}
+#cite{position:fixed;z-index:60;display:none;background:var(--bg);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.2);padding:6px;min-width:240px;max-width:340px}
+#cite.open{display:block}#cite button{display:block;width:100%;text-align:left;border:0;border-radius:5px}#cite button:hover{background:var(--card)}#cite small{color:var(--mut);display:block}
+</style>
+  <main id="main"></main>
+</div>
+
+<style>
+#pv{display:none;background:var(--conc);padding:24px 12px 80px;min-height:calc(100vh - 58px)}
+#pvbar{max-width:816px;margin:0 auto 16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#pvbar select{padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);min-height:36px}
+#pvnote{font-size:13px;color:var(--mut)}
+.page{background:#fff;color:#151515;max-width:816px;margin:0 auto 24px;padding:48px 56px 56px;box-shadow:0 1px 3px rgba(0,0,0,.2);font:15px/1.5 "Source Sans 3",Verdana,sans-serif;color-scheme:light}
+.page .cp{float:right;margin:-36px -40px 0 0;font:13px "Hanken Grotesk",sans-serif;background:#fff;color:#151515;border-color:#bbb}
+.doc p{margin:0}
+.pp{display:grid;grid-template-columns:4.2em minmax(0,1fr);margin:0 0 14px}
+.pn{font-weight:700}
+.pt{margin:0 0 14px}
+.ph{margin:0 0 4px 4.2em;font-weight:700}
+.lst{list-style:none;margin:8px 0 0;padding:0 0 0 1.4em}
+.lst .lst{margin-top:2px}
+.lst li{display:grid;grid-template-columns:1.8em minmax(0,1fr);margin-bottom:2px}
+.lst li>.lst{grid-column:2}
+.page .mb{margin:0 0 10px}.pp .mb{margin:0 0 6px}
+.cite{font-size:.72em;vertical-align:super;line-height:0;margin-left:1px}.badcite{color:#b00020;font-weight:700}
+.wc h2{font-size:22px;margin:0 0 4px}.wc>p{color:#555;margin:0 0 18px}.wc ol{list-style:none;padding:0;margin:0}.wc li{display:grid;grid-template-columns:3em minmax(0,1fr);margin-bottom:12px}.wc .u{font-size:13px;color:#555}
+@media print{.mb button{display:none}}
+@media(max-width:600px){.page{padding:28px 18px}.page .cp{margin:-18px -8px 0 0}.pp{grid-template-columns:3.4em minmax(0,1fr)}.ph{margin-left:3.4em}}
+</style>
+
+<style>
+.hd{margin:0 0 26px;color:#151515}
+.hd img{max-height:64px;max-width:120px;object-fit:contain}
+.hd.classic{position:relative;background:linear-gradient(#e9e9e9,#dcdcdc);border:1px solid #c9c9c9;padding:12px 18px 14px;text-align:center;font-weight:700;box-shadow:2px 2px 0 #c9c9c9}
+.hd.classic .l1{display:flex;gap:14px;justify-content:center;align-items:center;font-size:16px}
+.hd.classic .l2,.hd.classic .l3{margin-top:8px;font-size:16px}
+.hd.classic .l4{display:flex;justify-content:space-between;gap:16px;margin-top:12px;text-align:left;font-size:16px;flex-wrap:wrap}
+.hd .sig{display:inline-block;min-width:220px;border-bottom:1px solid #333;font-weight:400;font-style:italic;padding:0 6px}
+.hd.modern{border-top:6px solid var(--ac)}
+.hd.modern .top{display:flex;gap:16px;align-items:center;padding:14px 0 12px;border-bottom:1px solid #d5d5d5}
+.hd.modern .org{font-weight:700;font-size:15px}.hd.modern .docn{font-size:13px;color:#555}
+.hd.modern .sec{margin-left:auto;text-align:right;font-size:13px;color:#555}.hd.modern .sec b{display:block;color:var(--ac);font-size:15px}
+.hd.modern .band{display:flex;gap:14px;align-items:baseline;background:var(--ac);color:#fff;padding:12px 16px;margin-top:12px}
+.hd.modern .band .n{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}.hd.modern .band .t{font-size:22px;font-weight:600;line-height:1.15}
+.hd.modern .mt{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:8px 2px;font-size:13px;color:#444;border-bottom:1px solid #d5d5d5}
+.hd.minimal{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:16px;align-items:end;padding-bottom:10px;border-bottom:2px solid #151515}
+.hd.minimal .k{font-size:12px;color:#555}.hd.minimal .t{font-size:22px;font-weight:700;line-height:1.15}
+.hd.minimal .r{text-align:right;font-size:12px;color:#555}
+</style>
+<div id="pv">
+  <div id="pvbar">
+    <label for="pvSel">Show</label>
+    <select id="pvSel"></select>
+    <span id="pvnote">Each subsection starts a new printed page.</span>
+  </div>
+  <div id="pages" class="doc"></div>
+</div>
+
+<style>
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-start;justify-content:center;padding:4vh 12px;z-index:50;overflow:auto}
+.ov.open{display:flex}
+.dlg{background:var(--bg);color:var(--ink);border-radius:12px;max-width:880px;width:100%;padding:22px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+.dlg h2{margin:0 0 4px;font-size:24px;letter-spacing:-.01em}
+.dlg .sub2{color:var(--mut);margin:0 0 16px;font-size:15px}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px 16px;margin-bottom:16px}
+.fgrid label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+.fgrid input[type=text],.fgrid input[type=number]{font-size:16px;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.lays{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.lays button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.hpv{background:#fff;padding:20px;border:1px solid var(--line);border-radius:8px;color-scheme:light;font-family:"Source Sans 3",Verdana,sans-serif}
+.dfoot{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+#jsonBox{width:100%;height:240px;font:13px/1.4 ui-monospace,Menlo,monospace;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+#dataMsg{font-size:14px;color:var(--mut);margin-right:auto;align-self:center}
+@media print{
+  #bar,#app,#pvbar,.ov,.cp{display:none!important}
+  body{background:#fff}
+  #pv{display:block!important;padding:0;background:#fff}
+  .page{box-shadow:none;margin:0;max-width:none;padding:0;break-after:page}
+  .hd{break-inside:avoid}.pp,.lst li{break-inside:avoid}
+  @page{size:letter;margin:.6in .7in}
+}
+</style>
+<div class="ov" id="ovHead" role="dialog" aria-modal="true" aria-labelledby="hTitle">
+  <div class="dlg">
+    <h2 id="hTitle">Header template</h2>
+    <p class="sub2">One design for every subsection. Changes apply to the whole manual.</p>
+    <div class="lays" id="lays" role="group" aria-label="Layout">
+      <button data-lay="classic">Classic (current binder)</button>
+      <button data-lay="modern">Modern band</button>
+      <button data-lay="minimal">Minimal</button>
+    </div>
+    <div class="fgrid">
+      <label>Organization<input type="text" data-m="org" id="f_org"></label>
+      <label>Document name<input type="text" data-m="doc" id="f_doc"></label>
+      <label>First section number<input type="number" min="1" data-m="start" id="f_start"></label>
+      <label>Accent color (modern)<input type="color" data-m="accent" id="f_accent"></label>
+      <label>Logo (PNG or JPG)<input type="file" accept="image/png,image/jpeg,image/webp" id="f_logo"></label>
+      <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_appr" data-m="appr"> Show approval line</span></label>
+    </div>
+    <div class="hpv" id="hpv"></div>
+    <div class="dfoot"><button id="logoRm">Remove logo</button><button class="pri" data-close>Done</button></div>
+  </div>
+</div>
+
+<div class="ov" id="ovData" role="dialog" aria-modal="true" aria-labelledby="dTitle">
+  <div class="dlg">
+    <h2 id="dTitle">Save / load</h2>
+    <p class="sub2">Your work saves in this browser automatically. To keep a real copy or move it to another computer, copy or download the data below, and paste it back in later.</p>
+    <textarea id="jsonBox" spellcheck="false" aria-label="Manual data"></textarea>
+    <div class="dfoot">
+      <span id="dataMsg"></span>
+      <button id="dCopy">Copy</button>
+      <button id="dDown">Download .json</button>
+      <label class="btnlike"><button id="dFileBtn" type="button">Open .json file</button><input type="file" id="dFile" accept=".json,application/json" hidden></label>
+      <button id="dLoad">Load from box</button>
+      <button id="dReset">Reset to sample</button>
+      <button class="pri" data-close>Close</button>
+    </div>
+  </div>
+</div>
+
+<style>
+.mlist h3{font-size:15px;color:var(--mut);margin:18px 0 8px;font-weight:600}
+.mc{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:10px}
+.mc.need{border-color:#c77700;box-shadow:inset 4px 0 0 #c77700}
+.mc .top{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}.mc .top b{font-size:17px}
+.mc .st{font-size:13px;padding:1px 8px;border-radius:10px;background:var(--card);color:var(--mut)}.mc.need .st{background:#fff1d6;color:#6b4100}
+.mc .dt{font-size:14px;color:var(--mut);margin:4px 0}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.chip{font-size:13px;padding:2px 8px;border-radius:5px;background:var(--conc)}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.acts button{min-height:34px;font-size:14px}
+.acts .warn{border-color:#b00020;color:#b00020}
+.tpick{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:15px}
+.tpick label{display:flex;gap:8px;align-items:baseline;padding:3px 0;color:var(--ink)}.tpick .s{font-weight:700;margin-top:6px}.tpick .p{padding-left:22px}
+.fgrid textarea{font-size:16px;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);min-height:120px;resize:vertical}
+.fgrid input[type=date],.fgrid input[type=url]{font-size:16px;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.wide{grid-column:1/-1}.radios{display:flex;flex-wrap:wrap;gap:14px;align-items:center;color:var(--ink)}.radios label{display:flex;gap:6px;align-items:center}
+.mbody{background:var(--card);border-radius:8px;padding:14px;margin:12px 0;white-space:normal}
+.rrow{display:grid;grid-template-columns:110px minmax(0,2fr) minmax(0,1.3fr) minmax(0,1fr) auto;gap:8px;align-items:start;padding:10px 0;border-bottom:1px solid var(--line)}
+.rrow input{width:100%;font-size:15px;padding:6px 8px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink)}
+.rrow .used{grid-column:1/-1;font-size:13px;color:var(--mut)}
+.rhead{font-size:13px;color:var(--mut);border-bottom:0;padding-bottom:0}
+@media(max-width:700px){.rrow{grid-template-columns:1fr 1fr}.rhead{display:none}}
+</style>
+<div class="ov" id="ovMemos" role="dialog" aria-modal="true" aria-labelledby="memTitle">
+  <div class="dlg">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h2 id="memTitle" style="margin-right:auto">Memos</h2><button class="pri" data-mact="new">+ New memo</button></div>
+    <p class="sub2">A memo tagged to a section or paragraph puts a notice on it, so readers know the memo is current policy. Each memo comes up for a decision once a year, or when its time runs out.</p>
+    <div id="memBody"></div>
+    <div class="dfoot"><button data-close>Close</button></div>
+  </div>
+</div>
+<div class="ov" id="ovView" role="dialog" aria-modal="true" aria-labelledby="vTitle">
+  <div class="dlg"><div id="viewBody"></div><div class="dfoot"><button id="vEdit">Manage memo</button><button class="pri" data-close>Close</button></div></div>
+</div>
+<div class="ov" id="ovRefs" role="dialog" aria-modal="true" aria-labelledby="rTitle">
+  <div class="dlg">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h2 id="rTitle" style="margin-right:auto">Works cited</h2><button class="pri" id="rAdd">+ Add source</button></div>
+    <p class="sub2">Give each source a short key, then cite it in any paragraph as [@KEY] (or use the Cite button). The printed manual numbers citations in the order they first appear and ends with a works-cited page.</p>
+    <div id="refBody"></div>
+    <div class="dfoot"><button class="pri" data-close>Done</button></div>
+  </div>
+</div>
+<div id="cite" role="menu"></div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const uid=()=>Math.random().toString(36).slice(2,10);
+const KEY='sop-builder-v1';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=s=>cites(esc(s)).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/__(.+?)__/g,'<u>$1</u>').replace(/\*(.+?)\*/g,'<i>$1</i>').replace(/\n/g,'<br>');
+const roman=n=>{let r='';[[1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']].forEach(([v,s])=>{while(n>=v){r+=s;n-=v}});return r};
+const alpha=n=>{let s='';while(n>0){n--;s=String.fromCharCode(97+n%26)+s;n=Math.floor(n/26)}return s};
+const marker=(d,i)=>{const k=d%3;return (k===0?alpha(i+1).toUpperCase():k===1?String(i+1):alpha(i+1))+'.'};
+const fmtDate=iso=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||'');return m?new Date(+m[1],m[2]-1,+m[3]).toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'}):''};
+
+/* ---------- sample content ---------- */
+const I=x=>typeof x==='string'?{id:uid(),text:x,items:[]}:{id:uid(),text:x[0],items:x[1].map(I)};
+const B=(type,text,items=[])=>({id:uid(),type,text,items:items.map(I)});
+const P=(t,i)=>B('p',t,i),T=(t,i)=>B('t',t,i),H=t=>B('h',t);
+const SUB=(title,blocks)=>({id:uid(),title,by:'',date:'2017-12-11',blocks});
+function sample(){return{meta:{org:'Bernalillo County Emergency Communications Department',doc:'SOP',start:5,layout:'classic',accent:'#1d4f7a',logo:'',appr:true},secs:[
+{id:uid(),title:'Media Requests and Response',subs:[
+SUB('Media Policy',[
+P('Employees of the Emergency Communications Department will never discuss any incidents about which they are knowledgeable with the media (radio, television, newspaper, etc.) You may provide the following information only:',['Time the call was received.','Location of the incident.','Type of incident based on available information.','County units responding.']),
+P('If any further information is requested the requestor will be directed to contact one of the following:',['The BCSO or BCFD on-duty Public Information Officer/Designee','The on duty BCSO or BCFD Field Supervisor','The Emergency Communications Department Director']),
+T('These individuals are responsible for assisting the news media personnel in covering news stories.'),
+P("Formal news stories will be prepared and distributed through the County's PIO. The County's PIO will be responsible for arranging and assisting at news conferences. The County's PIO is also on-call for responses to the news media."),
+P("No ECO's are authorized release information about victims, witnesses or suspects unless specifically authorized to do so by the appropriate responding agency."),
+P("The release of information regarding confidential agency investigations/operations will be done only at the direction of BCSO/BCFD or by the individual departments' PIO's."),
+P("For incidents involving multiple public safety agencies, ECO's will refer all requests for information to the agency having primary jurisdiction as that agency will be responsible for coordinating the release of information to the news media."),
+P("During a crisis situation in the Communications Center the County's PIO may be called upon to assist with dissemination of information to the news media."),
+P('Media callers who mistakenly call on the emergency lines should be courteously advised of the administrative phone number and asked to call back on that number. Advise them the emergency lines are strictly for emergency calls.'),
+P('Any media person becoming pushy or overly aggressive should not be treated abusively. Most media people are dedicated to their job and know how to ask questions. In the case of one who is rude, arrogant, or intimidating, simply state our policies and leave it at that.'),
+P('If the center is busy, ask the caller to hold or to call back when things settle down. Most newsrooms have scanners and can tell when things have calmed down. This policy holds true in the event of severe weather, disasters or working fires.'),
+P('No employee shall attempt to withhold the approved information from the media.'),
+P('No Supervisor or ECO shall take it upon themselves to notify the media of an emergency situation by calling a reporter or newsroom, unless specifically requested by the Director, his/her designee, BCSO or BCFD.'),
+P('Any problems with media callers should be reported to the Director. The Director will take action if necessary to solve the problem.'),
+P('The release of any type of media is part of the Inspection of Public Records Act (IPRA). No ECO is authorized to release printed or audio media without permission and/or knowing and/or following the New Mexico Inspection of Public Records Act [@IPRA].')]),
+SUB('Authorized Release of Media Info',[
+T("ECO's are authorized to relay the following information upon request:"),
+H('Accident Information:'),
+P('The number of accidents, their locations, the time of the accident, whether the accident was reported with or without injuries, and whether the accident is confirmed or possible fatal. **NO NAMES**'),
+H('Complaint Information:'),
+P('The only information to be given out by an ECO in regards to complaints other than accidents is the total number of complaints handled within a given period of time.'),
+H('Weather Information:'),
+P('ECOs may give the news media general weather and weather related damage information if it is available. It should be given as an "unofficial report" (citizen\'s report) or as an "official report" (deputy confirmed) and include general information such as trees, wires, barns blown down, residential damage, injuries, etc. Never say "tornado" unless it has been confirmed as such rather than high winds.'),
+P('An ECO must not give out any information not included above. Advise the news service to contact the on call PIO or they may contact the Communications Director at 8:00 A.M. the next business day for any additional information they may request.')]),
+SUB('News Media Information Guidelines, TV, etc.',[
+T('The News Media has a duty and obligation to inform the public. Due to the size of the Bernalillo County Emergency Communications Center and due to the nature of our emergency duties and the importance of quick response, these simple guidelines will ensure that the media can get the data they need or that they are directed to those more capable of providing the data.'),
+P("ECO's are authorized to provide limited and specific information to requests for information. That information includes:",['TIME call was received in the center.','LOCATION of call AS REPORTED','NATURE of call AS REPORTED (fire, wreck, fight, etc.)','DEPARTMENT dispatched (BCFD, BCSO, APD, AAS, etc.)','Have them contact the PIO for more detailed information']),
+P("ECO's are not eyewitnesses to the emergency calls they process. Direct your caller to those individuals who are better acquainted with the specifics of a given emergency."),
+H('PIO Coordination'),
+P("ECO's will cooperate with Bernalillo County, BCFD and BCSO PIO's whenever possible as they collect the information they need to pass that information on to the press.")])]},
+{id:uid(),title:'Radio ECO Functions',subs:[
+SUB('Responsibilities of the Radio Dispatcher',[
+T('The terms ECO, ECO radio dispatcher or ECO radio operator are synonymous and are used interchangeably in this document. They refer to personnel assigned to the Bernalillo County Emergency Communications Department with responsibility for dispatching calls for service and accounting for units in the field.'),
+P('An ECO must accept responsibility for his/her actions if they are to fulfill the requirements of their position. The ECO must be prompt, accurate, courteous, and professional when performing his/her duties, both to his/her fellow co-workers as well as the public, whom we all serve.'),
+P('The ECO must make sure his/her own actions do not endanger the life of, or impair the safety of the officers and firefighters in the field or the public.'),
+P('The ECO must be familiar with the geography of the county and immediate surrounding area (i.e. location of streets, areas and beat boundaries, city limits, mile markers, and other factors which affect the dispatching of public safety units to any given location). The ECO must be proficient in the use and manipulation of electronic maps that are available in the Communications Center.'),
+P('The ECO must remain calm and analytical when confronted with emergencies. He/she cannot afford to become emotionally involved in such emergencies if he/she is to perform his/her job successfully. He/she must analyze situations quickly and accurately in order to dispatch the proper units.'),
+P('The ECO will not allow any other person to handle the radio, unless they are authorized to do so by the ECO Supervisor. Unauthorized persons will be kept out of the Communications Center.')]),
+SUB('Terms of Use',[
+P("The Bernalillo County Emergency Communications Department's communications equipment is to be used for official business only. The following is mandated as terms of use:"),
+P('Only the approved "Ten Code" will be used when transmitting:',['10-3 - Request for Air clearance','10-4 - Message received','10-6 - Busy','10-8 - Clear/Available','10-16 - Prisoner in custody','10-29 - Wanted/Warrant check','10-32 - Fight in progress','10-39 - Disorderly subject','10-40 - Mental patient/person','10-48 - Use caution','10-54 - Traffic stop','10-56 - On scene','10-82 - Officer needs assistance','10-83 - Officer down']),
+P('All references to time will be made in military (24 hour) time.'),
+P('All responders will be acknowledged by their call sign, instead of the standard acknowledgement of "10-4". However, "10-4, 245 or R43 that\'s affirmative" is acceptable.'),
+P('ECO\'s shall keep necessary language short and relevant. When broadcasting lengthy transmissions such as BOLO\'s, the radio dispatcher shall use the word "BREAK" to indicate pause before continuing their transmission.'),
+P("When feasible, lengthy messages will be relayed via telephone, or on a non-dispatch channel. However, the ECO dispatcher's first priority is their primary radio talkgroup."),
+P('As part of their daily shift duties the radio dispatcher will verify that the CAD PC speaker is at an acceptable volume so they may hear when a new call for service has been added to the pending queue in their assigned dispatch area.'),
+P('When a new call for service displays in their assigned area, the radio dispatcher will read the call for service, then change the status of the call from "new" to "pending". This does two things: one (1) turns off the audible notification and two (2) changes the color of the call so anyone else monitoring calls in that area knows that the dispatcher acknowledges they have read/reviewed the pending call for service.'),
+P('ECO dispatchers will remain professional on the air at all times. Jokes, wisecracks, or voice inflections that reflect or indicate irritation, disgust or sarcasm will never be used.'),
+P("ECO dispatchers will __**never**__ acknowledge transmissions unless they are understood. For the responder's safety the dispatcher will always have the responder repeat their transmission.")]),
+SUB('Use of Radio Equipment',[
+H('THE RADIO SYSTEM:'),
+T('The Bernalillo County Emergency Communications Department uses an 800 MHz EDACS trunked typed radio system that is shared with other public safety entities.'),
+P('The ECO dispatcher must be familiar with the available radio dispatch equipment as provided by the Bernalillo County Communications Department. To that end the ECO dispatcher should be able to successfully:',['Activate or Select the appropriate radio talkgroup/channel','Activate or Select the/a corresponding TAC talkgroup/channel',['"Pick" (using the brown keys to highlight the module yellow) a module to activate other functions within the module...',['Volume control','Mute','Digital encode aka "PVT" button','History scrolling','Module modify (reprogram a module)','Alarm reset → Emergency Clear']],'Activate the appropriate Instant Transmit key when monitoring multiple talkgroups/channels','Activate the Simul-View button to view pre-programmed simul-selects','Activate the Patch-View button to view pre-programmed patches','Activate the Escape key to clear or exit from a screen unintentionally displayed']),
+P('The ECO dispatcher must be knowledgeable of the various ways to transmit on the current radio system.',['__Select TX via keyboard__ (Large) red button – transmits over the selected module','__Select TX via the display panel__ (Large) red button on the radio monitor – transmits over the selected module','__Instant TX via the keyboard__ – transmits on the corresponding module on the display panel of the monitor','__Instant TX via mouse on the display panel__ – left click and hold to transmit using the mouse as it hovers over the talkgroup module','__Foot pedal__ – allows the user to transmit over the selected talkgroup'])])]}]}}
+
+/* ---------- state ---------- */
+let S,sel,mode='edit',hist=[],fut=[],armed=false,pendingFocus=null,saveT;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!Array.isArray(S.secs))S=sample();
+sel=S.secs[0]?.id;
+const pad=n=>String(n).padStart(2,'0');
+const iso=t=>`${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())}`;
+const today=()=>iso(new Date());
+const addDays=(d,n)=>{const [y,m,dd]=d.split('-').map(Number);return iso(new Date(y,m-1,dd+n))};
+const allSubs=()=>S.secs.flatMap(s=>s.subs);
+function extras(D){
+  D.refs=[{id:uid(),key:'IPRA',title:'Inspection of Public Records Act, NMSA 1978, §§ 14-2-1 to 14-2-12',by:'State of New Mexico',ver:'',url:''},
+    {id:uid(),key:'IAED',title:'Medical Priority Dispatch System (MPDS) protocols',by:'International Academies of Emergency Dispatch',ver:'Current licensed version',url:''}];
+  const subs=D.secs.flatMap(s=>s.subs),tc=subs.flatMap(u=>u.blocks).find(b=>b.text.startsWith('Only the approved "Ten Code"')),radio=subs.find(u=>u.title==='Use of Radio Equipment');
+  const ipra=subs.flatMap(u=>u.blocks).find(b=>b.text.endsWith('New Mexico Inspection of Public Records Act.'));if(ipra)ipra.text=ipra.text.slice(0,-1)+' [@IPRA].';
+  D.memos=[];
+  if(tc)D.memos.push({id:uid(),no:'Memo 2026-14',title:'Sample: plain language on fire talkgroups',date:'2026-12-01',days:0,expires:'',review:'2027-12-01',link:'',targets:[tc.id],log:[],
+    body:'Sample memo for this demo. On fire talkgroups, dispatchers use plain language in place of ten codes. Ten codes in 6.2.2 still apply on law talkgroups until the SOP is updated.'});
+  if(radio)D.memos.push({id:uid(),no:'Memo 2026-09',title:'Sample: temporary console layout during radio upgrade',date:'2026-10-20',days:30,expires:'2026-11-19',review:'2027-10-20',link:'',targets:[radio.id],log:[],
+    body:'Sample memo for this demo. While the consoles are being upgraded, the simulselect and patch buttons are on the second screen.'});
+}
+if(!S.memos)extras(S);
+const norm=D=>{D.memos=D.memos||[];D.refs=D.refs||[];return D};
+norm(S);
+let CI={order:[],used:{}};
+function citeInfo(){const order=[],used={};const scan=(t,lab)=>(t.match(/\[@([\w.\-]+)\]/g)||[]).forEach(x=>{const k=x.slice(2,-1);if(!used[k]){used[k]=[];order.push(k)}if(!used[k].includes(lab))used[k].push(lab)});
+  S.secs.forEach((s,si)=>s.subs.forEach((u,ui)=>{let pn=0;u.blocks.forEach(b=>{const lab=b.type==='p'?`${subNum(si,ui)}.${++pn}`:subNum(si,ui);const w=its=>its.forEach(i=>{scan(i.text,lab);w(i.items)});scan(b.text,lab);w(b.items)})}));
+  return CI={order,used}}
+function cites(h){return h.replace(/\[@([\w.\-]+)\]/g,(x,k)=>{const r=S.refs.find(r=>r.key===k);return r?`${esc(r.key)}<span class="cite">[${CI.order.indexOf(k)+1}]</span>`:`<span class="badcite">[@${esc(k)}?]</span>`})}
+function numMap(){const m={};S.secs.forEach((s,si)=>s.subs.forEach((u,ui)=>{m[u.id]={lab:subNum(si,ui),t:u.title,k:'sub'};let pn=0;u.blocks.forEach(b=>{if(b.type==='p')m[b.id]={lab:`${subNum(si,ui)}.${++pn}`,t:b.text,k:'p',sub:u.id}})}));return m}
+function mstat(m){if(m.state)return m.state;const t=today();if(m.expires&&t>m.expires)return'lapsed';if(m.review&&t>=m.review)return'review';return'active'}
+const live=m=>['active','review','lapsed'].includes(mstat(m));
+const need=()=>S.memos.filter(m=>['review','lapsed'].includes(mstat(m)));
+function banner(id,word){return S.memos.filter(m=>live(m)&&m.targets.includes(id)).map(m=>mstat(m)==='lapsed'
+  ?`<div class="mb lapsed"><span><b>${esc(m.no)}</b> covered this ${word} until ${esc(fmtDate(m.expires))}. It has expired and is waiting for a supervisor's decision.</span><button data-act="viewmemo" data-id="${m.id}">Open memo</button></div>`
+  :`<div class="mb"><span><b>${esc(m.no)}</b>${m.title?' · '+esc(m.title):''} (issued ${esc(fmtDate(m.date))}) changes this ${word}. Follow the memo.</span><button data-act="viewmemo" data-id="${m.id}">Open memo</button></div>`).join('')}
+
+const save=()=>{clearTimeout(saveT);$('#status').textContent='Saving…';saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S));$('#status').textContent='Saved in this browser'}catch(e){$('#status').textContent='Not saved: use Save / load'}},400)};
+const snap=()=>{hist.push(JSON.stringify(S));if(hist.length>100)hist.shift();fut=[]};
+function undo(){if(!hist.length)return;fut.push(JSON.stringify(S));S=JSON.parse(hist.pop());fix();renderAll();save()}
+function redo(){if(!fut.length)return;hist.push(JSON.stringify(S));S=JSON.parse(fut.pop());fix();renderAll();save()}
+const fix=()=>{if(!S.secs.find(s=>s.id===sel))sel=S.secs[0]?.id};
+
+function locate(id){
+  let r=null;
+  const wi=(arr,owner)=>arr.forEach((n,i)=>{if(r)return;if(n.id===id)r={n,arr,i,owner,k:'item'};else wi(n.items,n)});
+  S.secs.forEach((s,si)=>{if(s.id===id)r={n:s,arr:S.secs,i:si,k:'sec'};s.subs.forEach((u,ui)=>{if(u.id===id)r={n:u,arr:s.subs,i:ui,k:'sub',owner:s};u.blocks.forEach((b,bi)=>{if(b.id===id)r={n:b,arr:u.blocks,i:bi,k:'blk',owner:u};if(!r)wi(b.items,b)})})});
+  return r;
+}
+const secNum=si=>(+S.meta.start||1)+si;
+const subNum=(si,ui)=>secNum(si)+'.'+(ui+1);
+
+/* ---------- edit view ---------- */
+function renderOutline(){
+  $('#outline').innerHTML=S.secs.map((s,si)=>`<div class="osec${s.id===sel?' on':''}" data-k="sec" data-id="${s.id}">
+    <div class="orow" data-act="selsec" data-id="${s.id}"><span class="grip" draggable="true" data-k="sec" data-id="${s.id}" title="Drag to move">⠿</span><span>${roman(secNum(si))}</span><span>${esc(s.title)||'<i>Untitled</i>'}</span></div>
+    ${s.subs.map((u,ui)=>`<div class="osub" data-k="sub" data-id="${u.id}" data-act="selsub"><span class="grip" draggable="true" data-k="sub" data-id="${u.id}" title="Drag to move">⠿</span><span class="n">${subNum(si,ui)}</span><span>${esc(u.title)||'<i>Untitled</i>'}</span>${S.memos.some(m=>live(m)&&(m.targets.includes(u.id)||u.blocks.some(b=>m.targets.includes(b.id))))?'<span class="mdot" title="A memo applies">Memo</span>':''}</div>`).join('')}
+  </div>`).join('');
+}
+const tools=(id,extra='')=>`<div class="tools">${extra}<button data-act="up" data-id="${id}" title="Move up" aria-label="Move up">↑</button><button data-act="down" data-id="${id}" title="Move down" aria-label="Move down">↓</button><button data-act="del" data-id="${id}" title="Delete" aria-label="Delete">✕</button></div>`;
+const ta=(id,v,ph)=>`<textarea rows="1" data-f="text" data-id="${id}" placeholder="${ph}">${esc(v)}</textarea>`;
+function itemsHTML(items,d){return items.map((it,i)=>`<div class="item" data-k="item" data-id="${it.id}" style="--d:${d}">
+  <div class="row"><span class="grip" draggable="true" data-k="item" data-id="${it.id}">⠿</span><span class="num">${marker(d,i)}</span>${ta(it.id,it.text,'List item')}
+  ${tools(it.id,`<button data-act="out" data-id="${it.id}" title="Outdent (Shift+Tab)" aria-label="Outdent">←</button><button data-act="in" data-id="${it.id}" title="Indent (Tab)" aria-label="Indent">→</button><button data-act="addafter" data-id="${it.id}" title="Add item below" aria-label="Add item below">+</button>`)}</div>
+  ${itemsHTML(it.items,d+1)}</div>`).join('')}
+function renderMain(){
+  const si=S.secs.findIndex(s=>s.id===sel),s=S.secs[si];
+  if(!s){$('#main').innerHTML='<p class="empty">No sections yet. Add one from the outline.</p>';return}
+  $('#main').innerHTML=`<div class="sechead"><span class="lab">Section ${roman(secNum(si))}</span><input data-f="title" data-id="${s.id}" value="${esc(s.title)}" placeholder="Section title" aria-label="Section title">
+    ${tools(s.id)}</div>
+    <p class="sample">Sample content: Sections V and VI from the 2017 SOP. Note 6.2 now numbers cleanly; the original repeated 6.2.1 and 6.2.2.</p>
+    ${s.subs.map((u,ui)=>{let pn=0;return`<article class="sub" data-k="sub" data-id="${u.id}" id="a-${u.id}">
+      <div class="subhead"><span class="grip" draggable="true" data-k="sub" data-id="${u.id}">⠿</span><span class="num">${subNum(si,ui)}</span>
+        <input class="ttl" data-f="title" data-id="${u.id}" value="${esc(u.title)}" placeholder="Subsection title" aria-label="Subsection title">
+        ${tools(u.id,`<button data-act="copy" data-id="${u.id}" title="Copy as plain text">Copy text</button>`)}
+        <div class="meta"><label>Approved by <input data-f="by" data-id="${u.id}" value="${esc(u.by)}" placeholder="Name"></label><label>Date <input type="date" data-f="date" data-id="${u.id}" value="${esc(u.date)}"></label></div>
+      </div>${banner(u.id,'section')}
+      <div class="blocks">${u.blocks.map(b=>{const n=b.type==='p'?`${subNum(si,ui)}.${++pn}`:b.type==='h'?'Head':'Text';
+        return`<div class="blk ${b.type}" data-k="blk" data-id="${b.id}"><div class="row"><span class="grip" draggable="true" data-k="blk" data-id="${b.id}">⠿</span><span class="num${b.type==='p'?'':' u'}">${n}</span>
+          ${ta(b.id,b.text,b.type==='h'?'Heading':'Paragraph text')}
+          ${tools(b.id,`<select data-act="type" data-id="${b.id}" aria-label="Block type"><option value="p"${b.type==='p'?' selected':''}>Numbered</option><option value="t"${b.type==='t'?' selected':''}>Plain text</option><option value="h"${b.type==='h'?' selected':''}>Heading</option></select>${b.type==='h'?'':`<button data-act="additem" data-id="${b.id}" title="Add list item">+ List</button>`}<button data-act="cite" data-id="${b.id}" title="Insert a citation">Cite</button>`)}</div>
+          ${b.type==='p'?banner(b.id,'paragraph'):''}${itemsHTML(b.items,0)}</div>`}).join('')}
+        <div class="zone" data-k="blkzone" data-id="${u.id}">Add: <button data-act="addblk" data-t="p" data-id="${u.id}">Numbered paragraph</button><button data-act="addblk" data-t="t" data-id="${u.id}">Plain text</button><button data-act="addblk" data-t="h" data-id="${u.id}">Heading</button></div>
+      </div></article>`}).join('')}
+    <button class="addsub" data-act="addsub" data-id="${s.id}">+ Subsection in Section ${roman(secNum(si))}</button>`;
+  document.querySelectorAll('#main textarea').forEach(grow);
+  if(pendingFocus){const el=document.querySelector(`#main [data-f][data-id="${pendingFocus}"]`);if(el){el.focus();const l=el.value.length;try{el.setSelectionRange(l,l)}catch(e){}}pendingFocus=null}
+}
+const grow=t=>{t.style.height='auto';t.style.height=t.scrollHeight+2+'px'};
+
+/* ---------- preview ---------- */
+function header(si,s,ui,u){
+  const m=S.meta,R=roman(secNum(si)),N=subNum(si,ui),logo=m.logo?`<img src="${esc(m.logo)}" alt="">`:'',d=fmtDate(u.date);
+  if(m.layout==='modern')return`<div class="hd modern" style="--ac:${esc(m.accent||'#1d4f7a')}"><div class="top">${logo}<div><div class="org">${esc(m.org)}</div><div class="docn">${esc(m.doc)}</div></div><div class="sec"><b>Section ${R}</b>${esc(s.title)}</div></div>
+    <div class="band"><span class="n">${N}</span><span class="t">${esc(u.title)}</span></div>${m.appr?`<div class="mt"><span>Approved: <span class="sig">${esc(u.by)}</span></span><span>Effective: ${esc(d)}</span></div>`:''}</div>`;
+  if(m.layout==='minimal')return`<div class="hd minimal">${logo||'<span></span>'}<div><div class="k">Section ${R} · ${esc(s.title)}</div><div class="t">${N} ${esc(u.title)}</div></div><div class="r">${esc(m.org)} ${esc(m.doc)}${m.appr?`<br>Approved: ${esc(u.by)||'________'}<br>${esc(d)}`:''}</div></div>`;
+  return`<div class="hd classic">${logo?`<div style="position:absolute;left:14px;top:10px">${logo}</div>`:''}<div class="l1"><span>Section ${R}</span><span>${esc(m.org)} ${esc(m.doc)}</span></div><div class="l2">${esc(s.title)}</div><div class="l3">${N}&nbsp;&nbsp; ${esc(u.title)}</div>
+    ${m.appr?`<div class="l4"><span>Approved: <span class="sig">${esc(u.by)}</span></span><span>Date: ${esc(d)}</span></div>`:''}</div>`;
+}
+const listHTML=(items,d)=>items.length?`<ol class="lst">${items.map((it,i)=>`<li><span>${marker(d,i)}</span><span>${fmt(it.text)}</span>${listHTML(it.items,d+1)}</li>`).join('')}</ol>`:'';
+function bodyHTML(si,ui,u){let pn=0;return banner(u.id,'section')+u.blocks.map(b=>b.type==='p'?`<div class="pp"><span class="pn">${subNum(si,ui)}.${++pn}</span><div>${banner(b.id,'paragraph')}<p>${fmt(b.text)}</p>${listHTML(b.items,0)}</div></div>`:b.type==='h'?`<div class="ph">${fmt(b.text)}</div>`:`<div class="pt"><p>${fmt(b.text)}</p>${listHTML(b.items,0)}</div>`).join('')}
+function renderPreview(){
+  const v=$('#pvSel').value||'all';
+  $('#pvSel').innerHTML=`<option value="all">Whole manual</option>`+S.secs.map((s,si)=>`<option value="${s.id}">Section ${roman(secNum(si))}: ${esc(s.title)}</option>`).join('');
+  $('#pvSel').value=S.secs.some(s=>s.id===v)?v:'all';
+  const f=$('#pvSel').value;citeInfo();
+  const n=new Set(CI.order),rest=S.refs.filter(r=>!n.has(r.key)),cited=CI.order.map(k=>S.refs.find(r=>r.key===k)).filter(Boolean);
+  const refLine=r=>[`<i>${esc(r.title)}</i>`,esc(r.by),esc(r.ver),r.url?`<a href="${esc(r.url)}">${esc(r.url)}</a>`:''].filter(Boolean).join('. ');
+  const wc=S.refs.length?`<section class="page wc"><h2>Works cited</h2><p>Numbers match the bracketed citations in the text.</p><ol>${cited.map(r=>`<li><b>[${CI.order.indexOf(r.key)+1}]</b><div>${refLine(r)}<div class="u">Cited in ${CI.used[r.key].join(', ')}</div></div></li>`).join('')}</ol>${rest.length?`<p style="margin-top:16px">Also referenced</p><ol>${rest.map(r=>`<li><b>·</b><div>${refLine(r)}</div></li>`).join('')}</ol>`:''}</section>`:'';
+  $('#pages').innerHTML=S.secs.map((s,si)=>f!=='all'&&f!==s.id?'':s.subs.map((u,ui)=>`<section class="page"><button class="cp" data-act="copy" data-id="${u.id}">Copy text</button>${header(si,s,ui,u)}${bodyHTML(si,ui,u)}</section>`).join('')).join('')+(f==='all'?wc:'');
+}
+function plain(id){
+  const L=locate(id),s=L.owner,si=S.secs.indexOf(s),ui=L.i,u=L.n;let pn=0;
+  citeInfo();const strip=t=>t.replace(/\[@([\w.\-]+)\]/g,(x,k)=>`${k} [${CI.order.indexOf(k)+1}]`).replace(/\*\*|__|\*/g,'');
+  const li=(items,d,pad)=>items.map((it,i)=>`${pad}${marker(d,i)} ${strip(it.text)}\n`+li(it.items,d+1,pad+'    ')).join('');
+  return `${subNum(si,ui)}  ${u.title}\n\n`+u.blocks.map(b=>b.type==='p'?`${subNum(si,ui)}.${++pn}  ${strip(b.text)}\n`+li(b.items,0,'      '):`${strip(b.text)}\n`+li(b.items,0,'      ')).join('\n');
+}
+
+let snooze=false;
+function renderAll(){renderOutline();if(mode==='edit')renderMain();else renderPreview();
+  const k=need().length;$('#mBadge').hidden=!k;$('#mBadge').textContent=k;
+  $('#notice').classList.toggle('on',!!k&&!snooze);$('#noticeTxt').textContent=k?`${k} memo${k>1?'s need':' needs'} a decision: adopt, extend or rescind.`:'';
+  if($('#ovMemos').classList.contains('open'))renderMemos()}
+function setMode(m){mode=m;$('#mEdit').setAttribute('aria-pressed',m==='edit');$('#mPrev').setAttribute('aria-pressed',m==='prev');$('#app').style.display=m==='edit'?'':'none';$('#pv').style.display=m==='prev'?'block':'none';renderAll()}
+
+/* ---------- actions ---------- */
+const newItem=()=>({id:uid(),text:'',items:[]});
+function act(a,id,el){
+  if(a==='selsec'){sel=id;renderAll();return}
+  if(a==='selsub'){const L=locate(id);sel=L.owner.id;setMode('edit');document.querySelectorAll('.osub').forEach(o=>o.classList.toggle('on',o.dataset.id===id));document.getElementById('a-'+id)?.scrollIntoView({block:'start'});return}
+  if(a==='viewmemo'){viewMemo(id);return}
+  if(a==='cite'){openCite(id,el);return}
+  if(a==='copy'){const t=plain(id);navigator.clipboard?.writeText(t).then(()=>flash(el,'Copied'),()=>flash(el,'Copy blocked'));return}
+  snap();const L=id?locate(id):null;
+  switch(a){
+    case 'addsec':{const s={id:uid(),title:'New section',subs:[]};S.secs.push(s);sel=s.id;pendingFocus=s.id;break}
+    case 'addsub':{const u={id:uid(),title:'',by:'',date:'',blocks:[]};L.n.subs.push(u);pendingFocus=u.id;break}
+    case 'addblk':{const b={id:uid(),type:el.dataset.t,text:'',items:[]};L.n.blocks.push(b);pendingFocus=b.id;break}
+    case 'blkafter':{const b={id:uid(),type:'p',text:'',items:[]};L.arr.splice(L.i+1,0,b);pendingFocus=b.id;break}
+    case 'additem':{const n=newItem();L.n.items.push(n);pendingFocus=n.id;break}
+    case 'addafter':{const n=newItem();L.arr.splice(L.i+1,0,n);pendingFocus=n.id;break}
+    case 'up':if(L.i>0){L.arr.splice(L.i-1,0,L.arr.splice(L.i,1)[0])}break;
+    case 'down':if(L.i<L.arr.length-1){L.arr.splice(L.i+1,0,L.arr.splice(L.i,1)[0])}break;
+    case 'del':{L.arr.splice(L.i,1);if(L.k==='item'&&el==='kb'){const p=L.arr[L.i-1]||L.owner;pendingFocus=p.id}fix();break}
+    case 'type':L.n.type=el.value;if(el.value==='h')L.n.items=[];break;
+    case 'in':if(L.i>0){const p=L.arr[L.i-1];p.items.push(L.arr.splice(L.i,1)[0]);pendingFocus=id}break;
+    case 'out':if(L.owner&&L.owner.type===undefined){const O=locate(L.owner.id);O.arr.splice(O.i+1,0,L.arr.splice(L.i,1)[0]);pendingFocus=id}break;
+  }
+  renderAll();save();
+}
+const flash=(el,t)=>{if(!el||!el.textContent)return;const o=el.textContent;el.textContent=t;setTimeout(()=>el.textContent=o,1200)};
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b||e.target.closest('.grip'))return;
+  if(b.tagName==='SELECT')return;
+  act(b.dataset.act,b.dataset.id,b);
+});
+document.addEventListener('change',e=>{if(e.target.matches('select[data-act=type]'))act('type',e.target.dataset.id,e.target)});
+let lastTA=null;
+document.addEventListener('focusin',e=>{if(e.target.dataset.f)armed=true;if(e.target.matches('#main textarea[data-f=text]'))lastTA=e.target});
+document.addEventListener('input',e=>{
+  const t=e.target,f=t.dataset.f;if(!f)return;
+  if(armed){snap();armed=false}
+  const L=locate(t.dataset.id);if(!L)return;L.n[f]=t.value;
+  if(t.tagName==='TEXTAREA')grow(t);
+  if(f==='title')renderOutline();
+  save();
+});
+document.addEventListener('keydown',e=>{
+  const t=e.target;
+  if(t.matches&&t.matches('#main textarea[data-f=text]')){
+    const L=locate(t.dataset.id);if(!L)return;
+    if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();act(L.k==='item'?'addafter':'blkafter',L.n.id)}
+    else if(e.key==='Tab'&&L.k==='item'){e.preventDefault();act(e.shiftKey?'out':'in',L.n.id)}
+    else if(e.key==='Backspace'&&t.value===''&&L.k==='item'){e.preventDefault();act('del',L.n.id,'kb')}
+    return;
+  }
+  if(e.key==='Escape')document.querySelectorAll('.ov.open').forEach(o=>o.classList.remove('open'));
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!(t.matches&&t.matches('input,textarea'))){e.preventDefault();e.shiftKey?redo():undo()}
+});
+
+/* ---------- drag and drop ---------- */
+const OK={sec:['sec'],sub:['sub','sec'],blk:['blk','blkzone','sub'],item:['item','blk']};
+let drag=null,mark=null;
+const clearMark=()=>{if(mark)mark.classList.remove('drop-b','drop-a','drop-in');mark=null};
+function target(e){
+  let el=e.target;while(el&&el!==document&&!(el.dataset&&el.dataset.k&&!el.classList.contains('grip')&&OK[drag.k].includes(el.dataset.k)))el=el.parentElement;
+  if(!el||el===document||el.dataset.id===drag.id)return null;
+  if(el.parentElement&&el.parentElement.closest(`[data-k="${drag.k}"][data-id="${drag.id}"]`))return null;
+  const same=el.dataset.k===drag.k,head=el.querySelector(':scope>.row,:scope>.orow,:scope>.subhead')||el,r=head.getBoundingClientRect();
+  return{el,same,before:same&&e.clientY<r.top+r.height/2};
+}
+document.addEventListener('dragstart',e=>{
+  const g=e.target.closest&&e.target.closest('.grip');if(!g)return;
+  drag={id:g.dataset.id,k:g.dataset.k};e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',drag.id)}catch(x){}
+  const host=g.closest(`[data-k="${drag.k}"]:not(.grip)`);if(host){const r=host.getBoundingClientRect();try{e.dataTransfer.setDragImage(host,e.clientX-r.left,e.clientY-r.top)}catch(x){}setTimeout(()=>host.classList.add('dragging'))}
+});
+document.addEventListener('dragover',e=>{
+  if(!drag)return;const t=target(e);clearMark();if(!t)return;
+  e.preventDefault();e.dataTransfer.dropEffect='move';
+  mark=t.el.querySelector(':scope>.row,:scope>.orow,:scope>.subhead')||t.el;
+  if(!t.same)mark=t.el;
+  mark.classList.add(t.same?(t.before?'drop-b':'drop-a'):'drop-in');
+});
+document.addEventListener('drop',e=>{
+  if(!drag)return;const t=target(e);clearMark();if(!t)return;e.preventDefault();
+  snap();const src=locate(drag.id),node=src.arr.splice(src.i,1)[0],tk=t.el.dataset.k,tid=t.el.dataset.id;
+  if(t.same){const T=locate(tid);T.arr.splice(T.i+(t.before?0:1),0,node)}
+  else if(tk==='sec'){locate(tid).n.subs.push(node);if(drag.k==='sub')sel=tid}
+  else if(tk==='blkzone'||tk==='sub')locate(tid).n.blocks.push(node);
+  else if(tk==='blk')locate(tid).n.items.push(node);
+  drag=null;renderAll();save();
+});
+document.addEventListener('dragend',()=>{drag=null;clearMark();document.querySelectorAll('.dragging').forEach(d=>d.classList.remove('dragging'))});
+
+/* ---------- top bar & dialogs ---------- */
+$('#mEdit').onclick=()=>setMode('edit');$('#mPrev').onclick=()=>setMode('prev');
+$('#bUndo').onclick=undo;$('#bRedo').onclick=redo;
+$('#pvSel').onchange=renderPreview;
+$('#bPrint').onclick=()=>{setMode('prev');$('#pvnote').textContent='Choose "Save as PDF" as the printer. If no print window opens, you are inside the Claude viewer, which blocks printing: open the page on Nexus or from the downloaded file.';setTimeout(()=>{try{window.print()}catch(x){}},50)};
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('.ov').classList.remove('open'));
+document.querySelectorAll('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.target===o)o.classList.remove('open')}));
+
+function drawHead(){
+  const m=S.meta;$('#f_org').value=m.org||'';$('#f_doc').value=m.doc||'';$('#f_start').value=m.start||1;$('#f_accent').value=m.accent||'#1d4f7a';$('#f_appr').checked=!!m.appr;
+  document.querySelectorAll('#lays button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lay===(m.layout||'classic')));
+  const si=Math.max(0,S.secs.findIndex(s=>s.id===sel)),s=S.secs[si],u=s?.subs[0];
+  $('#hpv').innerHTML=u?header(si,s,0,u):'<p>Add a subsection to see the header.</p>';
+}
+$('#bHead').onclick=()=>{drawHead();$('#ovHead').classList.add('open')};
+$('#lays').onclick=e=>{const b=e.target.closest('[data-lay]');if(!b)return;snap();S.meta.layout=b.dataset.lay;drawHead();renderAll();save()};
+$('#ovHead').addEventListener('input',e=>{const k=e.target.dataset.m;if(!k)return;snap();S.meta[k]=k==='appr'?e.target.checked:k==='start'?Math.max(1,parseInt(e.target.value)||1):e.target.value;
+  const keep=e.target;drawHead();keep.focus();renderAll();save()});
+$('#f_logo').onchange=e=>{const f=e.target.files[0];if(!f)return;if(f.size>1.5e6){$('#hpv').insertAdjacentHTML('afterbegin','<p style="color:#b00">That image is over 1.5 MB. Please use a smaller logo.</p>');return}
+  const r=new FileReader();r.onload=()=>{snap();S.meta.logo=r.result;drawHead();renderAll();save()};r.readAsDataURL(f)};
+$('#logoRm').onclick=()=>{snap();S.meta.logo='';$('#f_logo').value='';drawHead();renderAll();save()};
+
+const msg=t=>$('#dataMsg').textContent=t;
+$('#bData').onclick=()=>{$('#jsonBox').value=JSON.stringify(S,null,1);msg('');$('#ovData').classList.add('open')};
+$('#dCopy').onclick=()=>{navigator.clipboard?.writeText($('#jsonBox').value).then(()=>msg('Copied. Paste it into a .json file to keep it.'),()=>{$('#jsonBox').select();msg('Copy blocked: press Ctrl+C now.')})};
+$('#dDown').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([$('#jsonBox').value],{type:'application/json'}));a.download='sop-manual.json';document.body.appendChild(a);a.click();a.remove();msg('If nothing downloaded, the Claude viewer blocked it: use Copy instead.')};
+function loadText(txt){try{const d=JSON.parse(txt);if(!d||!Array.isArray(d.secs)||!d.meta)throw 0;snap();S=norm(d);fix();sel=S.secs[0]?.id;renderAll();save();msg('Loaded.')}catch(e){msg('That isn’t valid manual data.')}}
+$('#dLoad').onclick=()=>loadText($('#jsonBox').value);
+$('#dFileBtn').onclick=()=>$('#dFile').click();
+$('#dFile').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{$('#jsonBox').value=t;loadText(t)})};
+$('#dReset').onclick=()=>{snap();S=sample();extras(S);sel=S.secs[0].id;$('#jsonBox').value=JSON.stringify(S,null,1);renderAll();save();msg('Sample restored. Undo brings your version back.')};
+
+/* ---------- citations ---------- */
+let citeFor=null;
+function openCite(bid,btn){
+  citeFor={bid,ta:lastTA&&btn.closest('.blk')?.contains(lastTA)?lastTA:btn.closest('.blk').querySelector('textarea')};
+  const r=btn.getBoundingClientRect(),c=$('#cite');
+  c.innerHTML=(S.refs.length?S.refs.map(x=>`<button data-key="${esc(x.key)}">${esc(x.key)}<small>${esc(x.title)}</small></button>`).join(''):'<p style="margin:6px 10px;color:var(--mut)">No sources yet.</p>')+'<button data-key="" style="border-top:1px solid var(--line);border-radius:0">Manage works cited…</button>';
+  c.style.top=Math.min(r.bottom+4,innerHeight-60)+'px';c.style.left=Math.max(8,Math.min(r.left,innerWidth-350))+'px';c.classList.add('open');
+}
+$('#cite').onclick=e=>{const b=e.target.closest('[data-key]');if(!b)return;$('#cite').classList.remove('open');
+  if(!b.dataset.key){openRefs();return}
+  const t=citeFor.ta,L=locate(t.dataset.id),tok=`[@${b.dataset.key}]`,a=t===lastTA?t.selectionStart:t.value.length,z=t===lastTA?t.selectionEnd:a;
+  snap();const pre=t.value.slice(0,a),sp=pre&&!/\s$/.test(pre)?' ':'';t.value=pre+sp+tok+t.value.slice(z);L.n.text=t.value;grow(t);t.focus();const at=a+sp.length+tok.length;t.setSelectionRange(at,at);save()};
+document.addEventListener('mousedown',e=>{if(!e.target.closest('#cite')&&!e.target.closest('[data-act=cite]'))$('#cite').classList.remove('open')});
+
+function openRefs(){renderRefs();$('#ovRefs').classList.add('open')}
+function renderRefs(){citeInfo();
+  $('#refBody').innerHTML=(S.refs.length?'<div class="rrow rhead"><span>Key</span><span>Title</span><span>Author or publisher</span><span>Edition / date</span><span></span></div>':'<p class="sub2">No sources yet.</p>')+S.refs.map(r=>`<div class="rrow">
+    <input data-r="key" data-id="${r.id}" value="${esc(r.key)}" aria-label="Key" placeholder="KEY"><input data-r="title" data-id="${r.id}" value="${esc(r.title)}" aria-label="Title" placeholder="Title">
+    <input data-r="by" data-id="${r.id}" value="${esc(r.by)}" aria-label="Author or publisher" placeholder="Author or publisher"><input data-r="ver" data-id="${r.id}" value="${esc(r.ver)}" aria-label="Edition or date" placeholder="Edition / date">
+    <button data-rdel="${r.id}" aria-label="Delete source">✕</button>
+    <input class="wide" data-r="url" data-id="${r.id}" value="${esc(r.url)}" aria-label="Link" placeholder="Link or file location (optional)" style="grid-column:2/-1">
+    <span class="used">${CI.used[r.key]?'Cited in '+CI.used[r.key].join(', '):'Not cited yet. Type ['+'@'+esc(r.key)+'] in a paragraph to cite it.'}</span></div>`).join('')}
+$('#bRefs').onclick=openRefs;
+$('#rAdd').onclick=()=>{snap();S.refs.push({id:uid(),key:'NEW'+(S.refs.length+1),title:'',by:'',ver:'',url:''});renderRefs();save();$('#refBody .rrow:last-child input')?.select()};
+$('#refBody').addEventListener('input',e=>{const t=e.target,r=S.refs.find(x=>x.id===t.dataset.id);if(!r)return;if(armed){snap();armed=false}
+  if(t.dataset.r==='key'){const nk=t.value.replace(/[^\w.\-]/g,'');if(nk!==t.value)t.value=nk;const ok=r.key;if(ok&&nk){const re=new RegExp('\\[@'+ok.replace(/[.\-]/g,'\\$&')+'\\]','g');const sw=x=>{x.text=x.text.replace(re,'[@'+nk+']');x.items&&x.items.forEach(sw)};allSubs().forEach(u=>u.blocks.forEach(sw))}r.key=nk}
+  else r[t.dataset.r]=t.value;save()});
+$('#refBody').addEventListener('focusin',()=>armed=true);
+$('#refBody').addEventListener('focusout',()=>{if(mode==='edit')renderMain();else renderPreview()});
+$('#refBody').addEventListener('click',e=>{const d=e.target.dataset.rdel;if(!d)return;snap();S.refs=S.refs.filter(r=>r.id!==d);renderRefs();renderAll();save()});
+
+/* ---------- memos ---------- */
+let editing=null;
+const ST={active:'Active',review:'Annual review due',lapsed:'Expired, needs decision',adopted:'Adopted into SOP',rescinded:'Rescinded',expired:'Expired'};
+const tlist=m=>{const N=numMap();return m.targets.map(t=>N[t]?`<span class="chip">${N[t].lab} ${esc(N[t].t.slice(0,40))}${N[t].t.length>40?'…':''}</span>`:'<span class="chip">Removed section</span>').join('')};
+function card(m){const st=mstat(m),nd=st==='review'||st==='lapsed',arch=!live(m);
+  return`<div class="mc${nd?' need':''}"><div class="top"><b>${esc(m.no)}</b><span>${esc(m.title)}</span><span class="st">${ST[st]}</span></div>
+  <div class="dt">Issued ${esc(fmtDate(m.date))||'(no date)'}${m.expires?` · Applies until ${esc(fmtDate(m.expires))}`:''}${m.review&&!arch?` · Next review ${esc(fmtDate(m.review))}`:''}${m.closed?` · Closed ${esc(fmtDate(m.closed))}`:''}</div>
+  <div class="chips">${tlist(m)||'<span class="chip">Not tagged to any section</span>'}</div>
+  ${st==='adopted'?'<div class="dt">Make sure the memo\u2019s wording is now in the SOP text.</div>':''}
+  <div class="acts"><button data-mact="open" data-id="${m.id}">Open</button>${arch
+    ?`<button data-mact="restore" data-id="${m.id}">Restore</button><button class="warn" data-mact="purge" data-id="${m.id}">Delete permanently</button>`
+    :`<button data-mact="edit" data-id="${m.id}">Edit</button><button data-mact="adopt" data-id="${m.id}">Adopt into SOP</button><button data-mact="extend" data-id="${m.id}">Extend${m.days?` ${m.days} days`:' 1 year'}</button><button data-mact="rescind" data-id="${m.id}">Rescind</button>${st==='lapsed'?`<button data-mact="expire" data-id="${m.id}">Confirm expired</button>`:''}`}</div></div>`}
+function renderMemos(){
+  if(editing){memoForm();return}
+  const L=S.memos.filter(live),nd=L.filter(m=>mstat(m)!=='active'),ac=L.filter(m=>mstat(m)==='active'),ar=S.memos.filter(m=>!live(m));
+  $('#memBody').innerHTML=`<div class="mlist">${nd.length?`<h3>Needs a decision (${nd.length})</h3>${nd.map(card).join('')}`:''}
+    <h3>In effect (${ac.length})</h3>${ac.map(card).join('')||'<p class="sub2">None.</p>'}
+    ${ar.length?`<h3>History (${ar.length})</h3>${ar.map(card).join('')}`:''}</div>`}
+function memoForm(){const m=editing,N=numMap();
+  const picks=S.secs.map((s,si)=>`<div class="s">Section ${roman(secNum(si))} · ${esc(s.title)}</div>`+s.subs.map(u=>`<label><input type="checkbox" data-t="${u.id}"${m.targets.includes(u.id)?' checked':''}> <b>${N[u.id].lab}</b> ${esc(u.title)} (whole section)</label>`+u.blocks.filter(b=>b.type==='p').map(b=>`<label class="p"><input type="checkbox" data-t="${b.id}"${m.targets.includes(b.id)?' checked':''}> <b>${N[b.id].lab}</b> ${esc(b.text.slice(0,70))}${b.text.length>70?'…':''}</label>`).join('')).join('')).join('');
+  $('#memBody').innerHTML=`<div class="fgrid">
+    <label>Memo number<input type="text" id="mNo" value="${esc(m.no)}" placeholder="Memo 2027-01"></label>
+    <label>Subject<input type="text" id="mTitle" value="${esc(m.title)}"></label>
+    <label>Issued<input type="date" id="mDate" value="${esc(m.date)}"></label>
+    <div class="wide"><div class="radios"><span style="color:var(--mut)">How long it applies:</span><label><input type="radio" name="mMode" value="0"${m.days?'':' checked'}> Until adopted or rescinded (reviewed every year)</label><label><input type="radio" name="mMode" value="1"${m.days?' checked':''}> For <input type="number" id="mDays" min="1" value="${m.days||30}" style="width:90px;font-size:16px;padding:6px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink)"> days from issue</label></div></div>
+    <label>Next annual review<input type="date" id="mReview" value="${esc(m.review)}"></label>
+    <label>Link or file location of the signed memo<input type="text" id="mLink" value="${esc(m.link)}" placeholder="Optional"></label>
+    <label class="wide">What the memo says<textarea id="mBody">${esc(m.body)}</textarea></label>
+    <div class="wide"><div style="font-size:14px;color:var(--mut);margin-bottom:4px">Which parts of the SOP does it change?</div><div class="tpick">${picks}</div></div></div>
+    <div class="dfoot"><span id="mErr" style="margin-right:auto;color:#b00020;align-self:center"></span><button data-mact="cancel">Cancel</button><button class="pri" data-mact="save">Save memo</button></div>`;
+  $('#mDate').onchange=()=>{if(!m._rv)$('#mReview').value=$('#mDate').value?addDays($('#mDate').value,365):''};
+  $('#mReview').onchange=()=>m._rv=1;
+}
+function openMemos(){editing=null;renderMemos();$('#ovMemos').classList.add('open')}
+$('#bMemos').onclick=openMemos;$('#noticeGo').onclick=openMemos;$('#noticeX').onclick=()=>{snooze=true;$('#notice').classList.remove('on')};
+$('#memBody').closest('.dlg').addEventListener('click',e=>{
+  const b=e.target.closest('[data-mact]');if(!b)return;const a=b.dataset.mact,m=S.memos.find(x=>x.id===b.dataset.id),t=today(),log=x=>{m.log=m.log||[];m.log.push({d:t,a:x})};
+  if(a==='new'){const d=t;editing={id:uid(),no:'',title:'',date:d,days:0,expires:'',review:addDays(d,365),link:'',body:'',targets:[],log:[],_new:1};renderMemos();return}
+  if(a==='edit'){editing=JSON.parse(JSON.stringify(m));renderMemos();return}
+  if(a==='open'){viewMemo(m.id);return}
+  if(a==='cancel'){editing=null;renderMemos();return}
+  if(a==='save'){const e2=editing;e2.no=$('#mNo').value.trim();if(!e2.no){$('#mErr').textContent='Give the memo a number.';return}
+    e2.title=$('#mTitle').value.trim();e2.date=$('#mDate').value;e2.review=$('#mReview').value;e2.link=$('#mLink').value.trim();e2.body=$('#mBody').value;
+    e2.days=document.querySelector('[name=mMode]:checked').value==='1'?Math.max(1,parseInt($('#mDays').value)||30):0;
+    e2.expires=e2.days&&e2.date?addDays(e2.date,e2.days):'';
+    e2.targets=[...document.querySelectorAll('#memBody [data-t]:checked')].map(x=>x.dataset.t);
+    snap();const isNew=e2._new;delete e2._new;delete e2._rv;const i=S.memos.findIndex(x=>x.id===e2.id);
+    if(i<0)S.memos.unshift(e2);else S.memos[i]=e2;(S.memos.find(x=>x.id===e2.id).log||=[]).push({d:t,a:isNew?'Created':'Edited'});
+    editing=null;renderAll();renderMemos();save();return}
+  if(a==='purge'){if(b.dataset.armed){snap();S.memos=S.memos.filter(x=>x!==m)}else{b.dataset.armed=1;b.textContent='Click again to delete for good';return}}
+  else{snap();
+    if(a==='adopt'){m.state='adopted';m.closed=t;log('Adopted into SOP')}
+    if(a==='rescind'){m.state='rescinded';m.closed=t;log('Rescinded')}
+    if(a==='expire'){m.state='expired';m.closed=t;log('Expiry confirmed')}
+    if(a==='restore'){delete m.state;delete m.closed;log('Restored')}
+    if(a==='extend'){m.review=addDays(t,365);if(m.days)m.expires=addDays(t,m.days);log(m.days?`Extended ${m.days} days`:'Extended 1 year')}}
+  renderAll();renderMemos();save()});
+let viewing=null;
+function viewMemo(id){const m=S.memos.find(x=>x.id===id);if(!m)return;viewing=id;const st=mstat(m);
+  $('#viewBody').innerHTML=`<h2 id="vTitle">${esc(m.no)}</h2><p class="sub2">${esc(m.title)}</p>
+  <div class="dt" style="color:var(--mut)">${ST[st]} · Issued ${esc(fmtDate(m.date))}${m.expires?` · Applies until ${esc(fmtDate(m.expires))}`:''}</div>
+  <div class="mbody">${fmt(m.body)||'<i>No text entered.</i>'}</div>
+  ${m.link?`<p>Signed memo: ${/^https?:/.test(m.link)?`<a href="${esc(m.link)}">${esc(m.link)}</a>`:esc(m.link)}</p>`:''}
+  <div style="font-size:14px;color:var(--mut)">Changes</div><div class="chips">${tlist(m)}</div>
+  ${(m.log||[]).length?`<div style="font-size:14px;color:var(--mut);margin-top:10px">History: ${m.log.map(l=>`${esc(fmtDate(l.d))} ${esc(l.a)}`).join(' · ')}</div>`:''}`;
+  $('#ovView').classList.add('open')}
+$('#vEdit').onclick=()=>{$('#ovView').classList.remove('open');openMemos()};
+
+renderAll();$('#status').textContent='Saved in this browser';
+}
+</script>
+</body>
+</html>
