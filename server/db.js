@@ -1,0 +1,153 @@
+'use strict';
+// Database setup. SQLite by default; set DB_CLIENT=pg (Postgres) or DB_CLIENT=mssql (SQL Server)
+// with DATABASE_URL to use a server database. Tables are created by the migrations below.
+const path = require('path');
+const fs = require('fs');
+const knexLib = require('knex');
+
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
+fs.mkdirSync(DATA_DIR, { recursive: true });
+
+function config() {
+  const client = process.env.DB_CLIENT || 'sqlite';
+  if (client === 'sqlite') {
+    return {
+      client: 'better-sqlite3',
+      connection: { filename: process.env.SQLITE_FILE || path.join(DATA_DIR, 'pact.sqlite') },
+      useNullAsDefault: true,
+      pool: { afterCreate: (conn, done) => { conn.pragma('journal_mode = WAL'); conn.pragma('foreign_keys = ON'); done(); } },
+    };
+  }
+  return { client, connection: process.env.DATABASE_URL, pool: { min: 0, max: 10 } };
+}
+
+const db = knexLib(config());
+
+// Each migration runs once, in order. Add new ones at the end; never edit an old one.
+const migrations = [
+  async function initial(k) {
+    await k.schema.createTable('users', t => {
+      t.increments('id');
+      t.string('username', 80).notNullable().unique();
+      t.string('name', 120).notNullable();
+      t.string('pass_hash', 255).notNullable();
+      t.boolean('is_admin').notNullable().defaultTo(false);
+      t.boolean('active').notNullable().defaultTo(true);
+      t.boolean('must_change').notNullable().defaultTo(false);
+      t.string('created_at', 30).notNullable();
+    });
+    await k.schema.createTable('sessions', t => {
+      t.string('token', 80).primary();
+      t.integer('user_id').notNullable().references('users.id').onDelete('CASCADE');
+      t.bigInteger('expires_at').notNullable();
+    });
+    await k.schema.createTable('departments', t => {
+      t.increments('id');
+      t.string('code', 20).notNullable().unique();
+      t.string('name', 200).notNullable();
+      t.string('created_at', 30).notNullable();
+    });
+    await k.schema.createTable('memberships', t => {
+      t.integer('user_id').notNullable().references('users.id').onDelete('CASCADE');
+      t.integer('dept_id').notNullable().references('departments.id').onDelete('CASCADE');
+      t.string('role', 20).notNullable(); // viewer | editor | approver | admin
+      t.primary(['user_id', 'dept_id']);
+    });
+    await k.schema.createTable('docs', t => {
+      t.increments('id');
+      t.integer('dept_id').notNullable().references('departments.id');
+      t.string('title', 200).notNullable();
+      t.string('type', 20).notNullable().defaultTo('sop'); // sop | training | reference | other
+      t.string('visibility', 20).notNullable().defaultTo('all'); // all | department
+      t.text('draft', 'longtext').notNullable();
+      t.integer('draft_rev').notNullable().defaultTo(1);
+      t.string('draft_state', 20).notNullable().defaultTo('editing'); // editing | submitted
+      t.integer('submitted_by').nullable();
+      t.string('submitted_at', 30).nullable();
+      t.text('state_note').nullable();
+      t.integer('published_version').nullable();
+      t.integer('created_by').notNullable();
+      t.string('created_at', 30).notNullable();
+      t.integer('updated_by').nullable();
+      t.string('updated_at', 30).nullable();
+    });
+    await k.schema.createTable('doc_versions', t => {
+      t.increments('id');
+      t.integer('doc_id').notNullable().references('docs.id').onDelete('CASCADE');
+      t.integer('version').notNullable();
+      t.text('content', 'longtext').notNullable();
+      t.text('note').nullable();
+      t.integer('submitted_by').nullable();
+      t.integer('published_by').notNullable();
+      t.string('published_at', 30).notNullable();
+      t.unique(['doc_id', 'version']);
+    });
+    await k.schema.createTable('memos', t => {
+      t.string('id', 40).primary();
+      t.integer('doc_id').notNullable().references('docs.id').onDelete('CASCADE');
+      t.text('data', 'longtext').notNullable();
+      t.integer('created_by').notNullable();
+      t.string('created_at', 30).notNullable();
+      t.integer('updated_by').nullable();
+      t.string('updated_at', 30).nullable();
+    });
+    await k.schema.createTable('files', t => {
+      t.string('id', 40).primary();
+      t.integer('doc_id').notNullable().references('docs.id').onDelete('CASCADE');
+      t.string('name', 255).notNullable();
+      t.string('mime', 100).notNullable();
+      t.integer('size').notNullable();
+      t.string('stored', 255).notNullable();
+      t.integer('uploaded_by').notNullable();
+      t.string('created_at', 30).notNullable();
+    });
+    await k.schema.createTable('access_requests', t => {
+      t.increments('id');
+      t.integer('user_id').notNullable().references('users.id').onDelete('CASCADE');
+      t.integer('dept_id').notNullable().references('departments.id').onDelete('CASCADE');
+      t.text('reason').notNullable();
+      t.string('status', 20).notNullable().defaultTo('pending'); // pending | approved | denied
+      t.integer('decided_by').nullable();
+      t.string('decided_at', 30).nullable();
+      t.text('decision_note').nullable();
+      t.string('created_at', 30).notNullable();
+    });
+    await k.schema.createTable('grants', t => {
+      t.increments('id');
+      t.integer('user_id').notNullable().references('users.id').onDelete('CASCADE');
+      t.integer('dept_id').notNullable().references('departments.id').onDelete('CASCADE');
+      t.string('scope', 20).notNullable(); // published | restricted
+      t.string('expires_on', 10).notNullable(); // YYYY-MM-DD, last day of access
+      t.text('reason').nullable();
+      t.integer('granted_by').notNullable();
+      t.string('created_at', 30).notNullable();
+      t.boolean('revoked').notNullable().defaultTo(false);
+    });
+    await k.schema.createTable('audit', t => {
+      t.increments('id');
+      t.string('at', 30).notNullable();
+      t.integer('user_id').nullable();
+      t.integer('dept_id').nullable();
+      t.string('action', 60).notNullable();
+      t.string('target', 120).nullable();
+      t.text('detail').nullable();
+      t.index(['dept_id', 'id']);
+    });
+  },
+];
+
+async function migrate() {
+  if (!(await db.schema.hasTable('pact_migrations'))) {
+    await db.schema.createTable('pact_migrations', t => { t.integer('n').primary(); t.string('at', 30); });
+  }
+  const done = new Set((await db('pact_migrations').select('n')).map(r => r.n));
+  for (let i = 0; i < migrations.length; i++) {
+    if (done.has(i + 1)) continue;
+    await db.transaction(async trx => {
+      await migrations[i](trx);
+      await trx('pact_migrations').insert({ n: i + 1, at: new Date().toISOString() });
+    });
+  }
+}
+
+module.exports = { db, migrate, DATA_DIR };

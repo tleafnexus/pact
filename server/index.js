@@ -1,0 +1,542 @@
+'use strict';
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+const express = require('express');
+const multer = require('multer');
+const { db, migrate, DATA_DIR } = require('./db');
+const auth = require('./auth');
+const { RANK, makeCtx, rankIn, docAccess, filterRestricted, filterMemos, today } = require('./access');
+
+const PORT = Number(process.env.PORT || 7228);
+const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', process.env.TRUST_PROXY === '1');
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  next();
+});
+app.use('/api', express.json({ limit: '15mb' }));
+app.use('/api', auth.loadUser);
+// Requests that change data must carry this header. Browsers won't send a custom header
+// cross-site without CORS approval, which blocks cross-site request forgery.
+app.use('/api', (req, res, next) => {
+  if (req.method !== 'GET' && req.get('X-PACT') !== '1') return res.status(403).json({ error: 'Missing request header.' });
+  next();
+});
+
+const now = () => new Date().toISOString();
+const uid = () => crypto.randomBytes(9).toString('base64url');
+class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+const fail = (status, msg) => { throw new HttpError(status, msg); };
+const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+const need = req => { if (!req.user) fail(401, 'Please sign in.'); return req.user; };
+const str = (v, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const isDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const addDays = (d, n) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+
+async function audit(req, deptId, action, target, detail) {
+  await db('audit').insert({ at: now(), user_id: req.user ? req.user.id : null, dept_id: deptId || null, action, target: target || null, detail: detail ? JSON.stringify(detail).slice(0, 4000) : null });
+}
+const publicUser = u => ({ id: u.id, username: u.username, name: u.name, is_admin: !!u.is_admin, must_change: !!u.must_change });
+
+function checkContent(c) {
+  if (!c || typeof c !== 'object' || !Array.isArray(c.secs) || typeof c.meta !== 'object') fail(400, 'That isn’t valid manual content.');
+  const clean = { ...c };
+  delete clean.memos;
+  return clean;
+}
+async function getDoc(id) {
+  const d = await db('docs').where({ id: Number(id) }).first();
+  if (!d) fail(404, 'Document not found.');
+  return d;
+}
+async function ctxDoc(req, id) {
+  need(req);
+  const doc = await getDoc(id);
+  const ctx = await makeCtx(req.user);
+  const acc = docAccess(ctx, doc);
+  if (!acc.any) fail(404, 'Document not found.');
+  return { doc, ctx, acc };
+}
+async function memosOf(docId) {
+  return (await db('memos').where({ doc_id: docId }).orderBy('created_at', 'desc')).map(r => ({ ...JSON.parse(r.data), id: r.id }));
+}
+async function names(ids) {
+  const list = [...new Set(ids.filter(Boolean))];
+  if (!list.length) return {};
+  const rows = await db('users').whereIn('id', list).select('id', 'name');
+  return Object.fromEntries(rows.map(r => [r.id, r.name]));
+}
+
+/* ---------------- setup, sign in ---------------- */
+app.get('/api/setup', wrap(async (req, res) => {
+  const n = await db('users').count({ c: '*' }).first();
+  res.json({ needed: Number(n.c) === 0 });
+}));
+
+app.post('/api/setup', wrap(async (req, res) => {
+  const n = await db('users').count({ c: '*' }).first();
+  if (Number(n.c) > 0) fail(409, 'PACT is already set up.');
+  const b = req.body || {};
+  const username = str(b.username, 80).toLowerCase(), name = str(b.name, 120), code = str(b.deptCode, 20).toUpperCase(), dname = str(b.deptName, 200);
+  if (!username || !name || !code || !dname) fail(400, 'Fill in every field.');
+  const p = auth.passwordProblem(b.password); if (p) fail(400, p);
+  let userId;
+  await db.transaction(async trx => {
+    [userId] = (await trx('users').insert({ username, name, pass_hash: auth.hashPassword(b.password), is_admin: true, created_at: now() }).returning('id')).map(r => r.id ?? r);
+    const [deptId] = (await trx('departments').insert({ code, name: dname, created_at: now() }).returning('id')).map(r => r.id ?? r);
+    await trx('memberships').insert({ user_id: userId, dept_id: deptId, role: 'admin' });
+    if (b.sample && b.sample.content) await createDoc(trx, { userId, deptId, title: str(b.sample.title) || 'Standard Operating Procedures', type: 'sop', visibility: 'all', content: b.sample.content });
+  });
+  req.user = { id: userId };
+  await audit(req, null, 'setup', username);
+  await auth.startSession(res, userId);
+  res.json({ ok: true });
+}));
+
+app.post('/api/login', wrap(async (req, res) => {
+  const username = str(req.body && req.body.username, 80).toLowerCase();
+  const key = username + '|' + req.ip;
+  if (auth.loginBlocked(key)) fail(429, 'Too many tries. Wait 15 minutes and try again.');
+  const u = await db('users').where({ username, active: true }).first();
+  if (!u || !auth.checkPassword(String(req.body.password || ''), u.pass_hash)) {
+    auth.noteFail(key);
+    fail(401, 'That username and password don’t match.');
+  }
+  auth.clearFails(key);
+  await auth.startSession(res, u.id);
+  req.user = u;
+  await audit(req, null, 'login', u.username);
+  res.json({ ok: true });
+}));
+
+app.post('/api/logout', wrap(async (req, res) => { await auth.endSession(req, res); res.json({ ok: true }); }));
+
+app.get('/api/me', wrap(async (req, res) => {
+  const u = need(req);
+  const ctx = await makeCtx(u);
+  const depts = await db('departments').orderBy('code');
+  const pending = await db('access_requests').where({ user_id: u.id, status: 'pending' }).select('dept_id');
+  res.json({
+    user: publicUser(u),
+    depts: depts.map(d => ({ id: d.id, code: d.code, name: d.name, rank: rankIn(ctx, d.id), role: u.is_admin ? 'admin' : Object.keys(RANK).find(k => RANK[k] === ctx.roles[d.id]) || null, grant: ctx.grants[d.id] || null, pending: pending.some(p => p.dept_id === d.id) })),
+  });
+}));
+
+app.post('/api/me/password', wrap(async (req, res) => {
+  const u = need(req);
+  if (!auth.checkPassword(String(req.body.current || ''), u.pass_hash)) fail(400, 'Your current password isn’t right.');
+  const p = auth.passwordProblem(req.body.password); if (p) fail(400, p);
+  await db('users').where({ id: u.id }).update({ pass_hash: auth.hashPassword(req.body.password), must_change: false });
+  await audit(req, null, 'password.change', u.username);
+  res.json({ ok: true });
+}));
+
+/* ---------------- documents ---------------- */
+async function createDoc(trx, { userId, deptId, title, type, visibility, content }) {
+  const memos = Array.isArray(content.memos) ? content.memos : [];
+  const clean = checkContent(content);
+  const [docId] = (await trx('docs').insert({ dept_id: deptId, title, type, visibility, draft: JSON.stringify(clean), created_by: userId, created_at: now(), updated_by: userId, updated_at: now() }).returning('id')).map(r => r.id ?? r);
+  for (const m of memos) {
+    const { id, ...data } = m;
+    await trx('memos').insert({ id: str(id, 40) || uid(), doc_id: docId, data: JSON.stringify(data), created_by: userId, created_at: now() });
+  }
+  return docId;
+}
+
+app.get('/api/docs', wrap(async (req, res) => {
+  need(req);
+  const ctx = await makeCtx(req.user);
+  const rows = await db('docs').join('departments', 'docs.dept_id', 'departments.id')
+    .select('docs.id', 'docs.dept_id', 'docs.title', 'docs.type', 'docs.visibility', 'docs.draft_state', 'docs.published_version', 'docs.updated_at', 'departments.code as dept_code', 'departments.name as dept_name')
+    .orderBy(['departments.code', 'docs.title']);
+  const out = [];
+  for (const d of rows) {
+    const a = docAccess(ctx, d);
+    if (a.any) out.push({ ...d, can: { edit: a.edit, approve: a.approve, manage: a.manage, readDraft: a.readDraft, readPublished: a.readPublished } });
+  }
+  const memoCounts = {};
+  if (out.length) {
+    const ms = await db('memos').whereIn('doc_id', out.map(d => d.id)).select('doc_id', 'data');
+    ms.forEach(m => { const d = JSON.parse(m.data); if (!d.state) memoCounts[m.doc_id] = (memoCounts[m.doc_id] || 0) + 1; });
+  }
+  res.json(out.map(d => ({ ...d, open_memos: memoCounts[d.id] || 0 })));
+}));
+
+app.post('/api/docs', wrap(async (req, res) => {
+  need(req);
+  const b = req.body || {};
+  const deptId = Number(b.dept_id);
+  const ctx = await makeCtx(req.user);
+  if (rankIn(ctx, deptId) < RANK.editor) fail(403, 'You need editor access in that department.');
+  const type = ['sop', 'training', 'reference', 'other'].includes(b.type) ? b.type : 'sop';
+  const visibility = b.visibility === 'department' ? 'department' : type === 'sop' && b.visibility !== 'department' ? 'all' : 'department';
+  const title = str(b.title) || 'Untitled document';
+  const content = b.content || { meta: b.meta || {}, secs: [], refs: [] };
+  let id;
+  await db.transaction(async trx => { id = await createDoc(trx, { userId: req.user.id, deptId, title, type, visibility, content }); });
+  await audit(req, deptId, 'doc.create', `doc:${id}`, { title, type, visibility });
+  res.json({ id });
+}));
+
+app.get('/api/docs/:id', wrap(async (req, res) => {
+  const { doc, acc } = await ctxDoc(req, req.params.id);
+  let view = req.query.view === 'published' || !acc.readDraft ? 'published' : 'draft';
+  if (req.query.version) view = 'version';
+  let content, version = null, versionInfo = null;
+  if (view === 'draft') content = JSON.parse(doc.draft);
+  else {
+    const v = view === 'version' ? Number(req.query.version) : doc.published_version;
+    if (!v) fail(404, 'This document hasn’t been published yet.');
+    if (view === 'version' && v !== doc.published_version && !acc.member) fail(403, 'Only department members can view older versions.');
+    const row = await db('doc_versions').where({ doc_id: doc.id, version: v }).first();
+    if (!row) fail(404, 'Version not found.');
+    content = JSON.parse(row.content); version = v;
+    const nm = await names([row.published_by]);
+    versionInfo = { version: v, published_at: row.published_at, published_by: nm[row.published_by] || '', note: row.note };
+  }
+  let memos = await memosOf(doc.id);
+  let filtered = false;
+  if (!acc.seeRestricted) {
+    const f = filterRestricted(content);
+    content = f.content; memos = filterMemos(memos, f.hidden); filtered = true;
+  }
+  const dept = await db('departments').where({ id: doc.dept_id }).first();
+  const nm = await names([doc.submitted_by, doc.updated_by]);
+  res.json({
+    doc: { id: doc.id, title: doc.title, type: doc.type, visibility: doc.visibility, dept_id: doc.dept_id, dept_code: dept.code, dept_name: dept.name, published_version: doc.published_version,
+      draft_state: acc.readDraft ? doc.draft_state : undefined, state_note: acc.readDraft ? doc.state_note : undefined,
+      submitted_by: acc.readDraft ? nm[doc.submitted_by] || null : undefined, submitted_at: acc.readDraft ? doc.submitted_at : undefined,
+      updated_at: acc.readDraft ? doc.updated_at : undefined, updated_by: acc.readDraft ? nm[doc.updated_by] || null : undefined },
+    view, version, versionInfo, rev: view === 'draft' ? doc.draft_rev : null,
+    can: { edit: acc.edit && view === 'draft' && doc.draft_state === 'editing', approve: acc.approve, manage: acc.manage, readDraft: acc.readDraft, memos: acc.edit, decide: acc.approve, member: acc.member },
+    filtered, content, memos,
+  });
+}));
+
+app.put('/api/docs/:id/draft', wrap(async (req, res) => {
+  const { doc, acc } = await ctxDoc(req, req.params.id);
+  if (!acc.edit) fail(403, 'You need editor access to change this document.');
+  if (doc.draft_state !== 'editing') fail(423, 'This draft is waiting for approval and can’t be changed. An approver can send it back for more edits.');
+  const content = checkContent(req.body.content);
+  const rev = Number(req.body.rev);
+  const n = await db('docs').where({ id: doc.id, draft_rev: rev })
+    .update({ draft: JSON.stringify(content), draft_rev: rev + 1, updated_by: req.user.id, updated_at: now() });
+  if (!n) {
+    const cur = await db('docs').where({ id: doc.id }).first();
+    const nm = await names([cur.updated_by]);
+    return res.status(409).json({ error: `${nm[cur.updated_by] || 'Someone'} saved changes to this draft after you opened it. Reload to get their changes before you continue.`, rev: cur.draft_rev });
+  }
+  res.json({ rev: rev + 1 });
+}));
+
+app.put('/api/docs/:id/settings', wrap(async (req, res) => {
+  const { doc, acc } = await ctxDoc(req, req.params.id);
+  if (!acc.approve) fail(403, 'Only approvers and department admins can change document settings.');
+  const up = {};
+  if (req.body.title !== undefined) up.title = str(req.body.title) || doc.title;
+  if (['all', 'department'].includes(req.body.visibility)) up.visibility = req.body.visibility;
+  if (['sop', 'training', 'reference', 'other'].includes(req.body.type)) up.type = req.body.type;
+  await db('docs').where({ id: doc.id }).update(up);
+  await audit(req, doc.dept_id, 'doc.settings', `doc:${doc.id}`, up);
+  res.json({ ok: true });
+}));
+
+app.post('/api/docs/:id/submit', wrap(async (req, res) => {
+  const { doc, acc } = await ctxDoc(req, req.params.id);
+  if (!acc.edit) fail(403, 'You need editor access.');
+  if (doc.draft_state !== 'editing') fail(409, 'This draft is already waiting for approval.');
+  const note = str(req.body.note, 2000);
+  await db('docs').where({ id: doc.id }).update({ draft_state: 'submitted', submitted_by: req.user.id, submitted_at: now(), state_note: note || null });
+  await audit(req, doc.dept_id, 'doc.submit', `doc:${doc.id}`, { note });
+  res.json({ ok: true });
+}));
+
+app.post('/api/docs/:id/return', wrap(async (req, res) => {
+  const { doc, acc } = await ctxDoc(req, req.params.id);
+  if (!acc.approve) fail(403, 'Only approvers can send a draft back.');
+  const note = str(req.body.note, 2000);
+  await db('docs').where({ id: doc.id }).update({ draft_state: 'editing', state_note: note ? `Sent back: ${note}` : 'Sent back for more edits.' });
+  await audit(req, doc.dept_id, 'doc.return', `doc:${doc.id}`, { note });
+  res.json({ ok: true });
+}));
+
+// Publishing stamps the approver's name and today's date on every subsection that changed.
+app.post('/api/docs/:id/publish', wrap(async (req, res) => {
+  const { doc, acc } = await ctxDoc(req, req.params.id);
+  if (!acc.approve) fail(403, 'Only approvers can publish.');
+  const draft = JSON.parse(doc.draft);
+  const prevRow = doc.published_version ? await db('doc_versions').where({ doc_id: doc.id, version: doc.published_version }).first() : null;
+  const prevSubs = {};
+  if (prevRow) JSON.parse(prevRow.content).secs.forEach(s => s.subs.forEach(u => { prevSubs[u.id] = u; }));
+  const sig = u => JSON.stringify([u.title, u.blocks, !!u.restricted]);
+  const changed = [];
+  const date = today();
+  draft.secs.forEach(s => s.subs.forEach(u => {
+    const p = prevSubs[u.id];
+    if (!p || sig(p) !== sig(u)) { u.by = req.user.name; u.date = date; changed.push(u.id); }
+  }));
+  const version = (doc.published_version || 0) + 1;
+  const note = str(req.body.note, 2000);
+  await db.transaction(async trx => {
+    await trx('doc_versions').insert({ doc_id: doc.id, version, content: JSON.stringify(draft), note: note || null, submitted_by: doc.submitted_by, published_by: req.user.id, published_at: now() });
+    await trx('docs').where({ id: doc.id }).update({ draft: JSON.stringify(draft), draft_rev: doc.draft_rev + 1, draft_state: 'editing', state_note: null, published_version: version, submitted_by: null, submitted_at: null });
+  });
+  await audit(req, doc.dept_id, 'doc.publish', `doc:${doc.id}`, { version, changed: changed.length, note });
+  res.json({ version, changed: changed.length });
+}));
+
+app.get('/api/docs/:id/versions', wrap(async (req, res) => {
+  const { doc, acc } = await ctxDoc(req, req.params.id);
+  if (!acc.member) fail(403, 'Only department members can see version history.');
+  const rows = await db('doc_versions').where({ doc_id: doc.id }).orderBy('version', 'desc').select('version', 'note', 'published_by', 'submitted_by', 'published_at');
+  const nm = await names(rows.flatMap(r => [r.published_by, r.submitted_by]));
+  res.json(rows.map(r => ({ version: r.version, note: r.note, published_at: r.published_at, published_by: nm[r.published_by] || '', submitted_by: nm[r.submitted_by] || '' })));
+}));
+
+/* ---------------- memos ---------------- */
+const MEMO_FIELDS = ['no', 'title', 'date', 'days', 'review', 'link', 'body', 'targets', 'file'];
+app.put('/api/docs/:id/memos/:mid', wrap(async (req, res) => {
+  const { doc, acc } = await ctxDoc(req, req.params.id);
+  const action = req.body.action || 'save';
+  const row = await db('memos').where({ id: req.params.mid, doc_id: doc.id }).first();
+  const cur = row ? JSON.parse(row.data) : null;
+  const t = today();
+  let m;
+  if (action === 'save') {
+    if (!acc.edit) fail(403, 'You need editor access to write memos.');
+    const d = req.body.data || {};
+    m = { ...(cur || {}), log: (cur && cur.log) || [] };
+    MEMO_FIELDS.forEach(f => { if (d[f] !== undefined) m[f] = d[f]; });
+    m.no = str(m.no, 80); if (!m.no) fail(400, 'Give the memo a number.');
+    m.title = str(m.title); m.body = typeof m.body === 'string' ? m.body.slice(0, 50000) : '';
+    m.date = isDate(m.date) ? m.date : t; m.review = isDate(m.review) ? m.review : addDays(m.date, 365);
+    m.days = Math.max(0, parseInt(m.days, 10) || 0); m.expires = m.days ? addDays(m.date, m.days) : '';
+    m.targets = Array.isArray(m.targets) ? m.targets.map(x => str(x, 40)).filter(Boolean) : [];
+    m.link = str(m.link, 500);
+    if (m.file && !(await db('files').where({ id: m.file.id, doc_id: doc.id }).first())) m.file = null;
+    m.log.push({ d: t, a: cur ? 'Edited' : 'Created', by: req.user.name });
+  } else {
+    if (!acc.approve) fail(403, 'Only approvers can adopt, extend, rescind or close memos.');
+    if (!cur) fail(404, 'Memo not found.');
+    m = { ...cur, log: cur.log || [] };
+    const say = a => m.log.push({ d: t, a, by: req.user.name });
+    if (action === 'adopt') { m.state = 'adopted'; m.closed = t; say('Adopted into SOP'); }
+    else if (action === 'rescind') { m.state = 'rescinded'; m.closed = t; say('Rescinded'); }
+    else if (action === 'expire') { m.state = 'expired'; m.closed = t; say('Expiry confirmed'); }
+    else if (action === 'restore') { delete m.state; delete m.closed; say('Restored'); }
+    else if (action === 'extend') { m.review = addDays(t, 365); if (m.days) m.expires = addDays(t, m.days); say(m.days ? `Extended ${m.days} days` : 'Extended 1 year'); }
+    else fail(400, 'Unknown action.');
+  }
+  const data = JSON.stringify({ ...m, id: undefined });
+  if (row) await db('memos').where({ id: row.id }).update({ data, updated_by: req.user.id, updated_at: now() });
+  else await db('memos').insert({ id: str(req.params.mid, 40) || uid(), doc_id: doc.id, data, created_by: req.user.id, created_at: now() });
+  await audit(req, doc.dept_id, `memo.${action}`, `doc:${doc.id}`, { memo: m.no });
+  res.json({ ...m, id: req.params.mid });
+}));
+
+app.delete('/api/docs/:id/memos/:mid', wrap(async (req, res) => {
+  const { doc, acc } = await ctxDoc(req, req.params.id);
+  if (!acc.approve) fail(403, 'Only approvers can delete memos.');
+  const row = await db('memos').where({ id: req.params.mid, doc_id: doc.id }).first();
+  if (!row) fail(404, 'Memo not found.');
+  const m = JSON.parse(row.data);
+  if (!m.state) fail(409, 'Close the memo (adopt, rescind or confirm expiry) before deleting it.');
+  await db('memos').where({ id: row.id }).del();
+  await audit(req, doc.dept_id, 'memo.delete', `doc:${doc.id}`, { memo: m.no });
+  res.json({ ok: true });
+}));
+
+/* ---------------- files (signed memos) ---------------- */
+const ALLOWED = { 'application/pdf': '.pdf', 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp' };
+const upload = multer({
+  storage: multer.diskStorage({ destination: UPLOAD_DIR, filename: (req, f, cb) => cb(null, crypto.randomUUID() + (ALLOWED[f.mimetype] || '')) }),
+  limits: { fileSize: 25 * 1024 * 1024, files: 1 },
+  fileFilter: (req, f, cb) => cb(null, !!ALLOWED[f.mimetype]),
+});
+app.post('/api/docs/:id/files', wrap(async (req, res, next) => {
+  const { doc, acc } = await ctxDoc(req, req.params.id);
+  if (!acc.edit) fail(403, 'You need editor access to upload files.');
+  await new Promise((ok, bad) => upload.single('file')(req, res, e => (e ? bad(new HttpError(400, e.code === 'LIMIT_FILE_SIZE' ? 'Files can be up to 25 MB.' : 'That upload didn’t work.')) : ok())));
+  if (!req.file) fail(400, 'Upload a PDF, PNG, JPG or WebP file.');
+  const id = uid();
+  await db('files').insert({ id, doc_id: doc.id, name: str(req.file.originalname, 255) || 'memo.pdf', mime: req.file.mimetype, size: req.file.size, stored: req.file.filename, uploaded_by: req.user.id, created_at: now() });
+  await audit(req, doc.dept_id, 'file.upload', `doc:${doc.id}`, { name: req.file.originalname });
+  res.json({ id, name: req.file.originalname });
+}));
+app.get('/api/files/:fid', wrap(async (req, res) => {
+  need(req);
+  const f = await db('files').where({ id: req.params.fid }).first();
+  if (!f) fail(404, 'File not found.');
+  const { doc, acc } = await ctxDoc(req, f.doc_id);
+  if (!acc.readDraft) {
+    // Readers may open a file only through a memo they can see.
+    let memos = await memosOf(doc.id);
+    if (!acc.seeRestricted) memos = filterMemos(memos, filterRestricted(JSON.parse((await db('doc_versions').where({ doc_id: doc.id, version: doc.published_version }).first()).content)).hidden);
+    if (!memos.some(m => m.file && m.file.id === f.id)) fail(404, 'File not found.');
+  }
+  res.setHeader('Content-Type', f.mime);
+  res.setHeader('Content-Disposition', `inline; filename="${f.name.replace(/[^\w.\- ]/g, '_')}"`);
+  res.sendFile(path.join(UPLOAD_DIR, f.stored));
+}));
+
+/* ---------------- access requests and grants ---------------- */
+app.post('/api/requests', wrap(async (req, res) => {
+  need(req);
+  const deptId = Number(req.body.dept_id), reason = str(req.body.reason, 1000);
+  if (!(await db('departments').where({ id: deptId }).first())) fail(404, 'Department not found.');
+  if (!reason) fail(400, 'Say who you are and why you need access.');
+  if (await db('access_requests').where({ user_id: req.user.id, dept_id: deptId, status: 'pending' }).first()) fail(409, 'You already have a request waiting for that department.');
+  await db('access_requests').insert({ user_id: req.user.id, dept_id: deptId, reason, created_at: now() });
+  await audit(req, deptId, 'access.request', req.user.username, { reason });
+  res.json({ ok: true });
+}));
+
+async function adminDepts(req) {
+  need(req);
+  if (req.user.is_admin) return (await db('departments').select('id')).map(d => d.id);
+  return (await db('memberships').where({ user_id: req.user.id, role: 'admin' }).select('dept_id')).map(m => m.dept_id);
+}
+async function mustAdmin(req, deptId) {
+  const ids = await adminDepts(req);
+  if (!ids.includes(Number(deptId))) fail(403, 'You need to be an admin of that department.');
+}
+
+app.get('/api/requests', wrap(async (req, res) => {
+  const ids = await adminDepts(req);
+  const rows = ids.length ? await db('access_requests').join('users', 'users.id', 'access_requests.user_id').join('departments', 'departments.id', 'access_requests.dept_id')
+    .whereIn('access_requests.dept_id', ids).andWhere('access_requests.status', 'pending')
+    .select('access_requests.*', 'users.name as user_name', 'users.username', 'departments.code as dept_code') : [];
+  res.json(rows);
+}));
+
+app.post('/api/requests/:rid/decide', wrap(async (req, res) => {
+  const r = await db('access_requests').where({ id: Number(req.params.rid) }).first();
+  if (!r || r.status !== 'pending') fail(404, 'Request not found.');
+  await mustAdmin(req, r.dept_id);
+  const approve = !!req.body.approve;
+  const note = str(req.body.note, 1000);
+  await db.transaction(async trx => {
+    await trx('access_requests').where({ id: r.id }).update({ status: approve ? 'approved' : 'denied', decided_by: req.user.id, decided_at: now(), decision_note: note || null });
+    if (approve) {
+      const scope = req.body.scope === 'restricted' ? 'restricted' : 'published';
+      const expires = isDate(req.body.expires_on) ? req.body.expires_on : addDays(today(), 365);
+      await trx('grants').insert({ user_id: r.user_id, dept_id: r.dept_id, scope, expires_on: expires, reason: r.reason, granted_by: req.user.id, created_at: now() });
+    }
+  });
+  await audit(req, r.dept_id, approve ? 'access.approve' : 'access.deny', `user:${r.user_id}`, { scope: req.body.scope, expires_on: req.body.expires_on, note });
+  res.json({ ok: true });
+}));
+
+app.get('/api/grants', wrap(async (req, res) => {
+  const ids = await adminDepts(req);
+  const rows = ids.length ? await db('grants').join('users', 'users.id', 'grants.user_id').join('departments', 'departments.id', 'grants.dept_id')
+    .whereIn('grants.dept_id', ids).andWhere('grants.revoked', false).orderBy('grants.expires_on')
+    .select('grants.*', 'users.name as user_name', 'users.username', 'departments.code as dept_code') : [];
+  res.json(rows.map(g => ({ ...g, expired: g.expires_on < today() })));
+}));
+
+app.put('/api/grants/:gid', wrap(async (req, res) => {
+  const g = await db('grants').where({ id: Number(req.params.gid) }).first();
+  if (!g) fail(404, 'Grant not found.');
+  await mustAdmin(req, g.dept_id);
+  if (req.body.revoke) { await db('grants').where({ id: g.id }).update({ revoked: true }); await audit(req, g.dept_id, 'access.revoke', `user:${g.user_id}`); }
+  else {
+    const up = {};
+    if (isDate(req.body.expires_on)) up.expires_on = req.body.expires_on;
+    if (['published', 'restricted'].includes(req.body.scope)) up.scope = req.body.scope;
+    await db('grants').where({ id: g.id }).update(up);
+    await audit(req, g.dept_id, 'access.change', `user:${g.user_id}`, up);
+  }
+  res.json({ ok: true });
+}));
+
+/* ---------------- users and departments ---------------- */
+app.get('/api/admin/users', wrap(async (req, res) => {
+  const ids = await adminDepts(req);
+  if (!ids.length) fail(403, 'Admins only.');
+  const users = await db('users').orderBy('name').select('id', 'username', 'name', 'is_admin', 'active', 'must_change', 'created_at');
+  const mem = await db('memberships');
+  res.json(users.map(u => ({ ...u, is_admin: !!u.is_admin, active: !!u.active, roles: Object.fromEntries(mem.filter(m => m.user_id === u.id).map(m => [m.dept_id, m.role])) })));
+}));
+
+app.post('/api/admin/users', wrap(async (req, res) => {
+  need(req); if (!req.user.is_admin) fail(403, 'Only site admins can create accounts.');
+  const username = str(req.body.username, 80).toLowerCase(), name = str(req.body.name, 120);
+  if (!/^[a-z0-9._-]{2,}$/.test(username)) fail(400, 'Usernames use letters, numbers, dots, dashes or underscores.');
+  if (!name) fail(400, 'Enter the person’s name.');
+  const p = auth.passwordProblem(req.body.password); if (p) fail(400, p);
+  if (await db('users').where({ username }).first()) fail(409, 'That username is taken.');
+  const [id] = (await db('users').insert({ username, name, pass_hash: auth.hashPassword(req.body.password), is_admin: !!req.body.is_admin, must_change: true, created_at: now() }).returning('id')).map(r => r.id ?? r);
+  await audit(req, null, 'user.create', username, { is_admin: !!req.body.is_admin });
+  res.json({ id });
+}));
+
+app.put('/api/admin/users/:uid', wrap(async (req, res) => {
+  need(req); if (!req.user.is_admin) fail(403, 'Only site admins can change accounts.');
+  const u = await db('users').where({ id: Number(req.params.uid) }).first();
+  if (!u) fail(404, 'User not found.');
+  const up = {};
+  if (req.body.name !== undefined) up.name = str(req.body.name, 120) || u.name;
+  if (req.body.is_admin !== undefined) { if (u.id === req.user.id && !req.body.is_admin) fail(400, 'You can’t remove your own site admin role.'); up.is_admin = !!req.body.is_admin; }
+  if (req.body.active !== undefined) { if (u.id === req.user.id && !req.body.active) fail(400, 'You can’t deactivate your own account.'); up.active = !!req.body.active; }
+  if (req.body.password) { const p = auth.passwordProblem(req.body.password); if (p) fail(400, p); up.pass_hash = auth.hashPassword(req.body.password); up.must_change = true; }
+  await db('users').where({ id: u.id }).update(up);
+  if (up.active === false || up.pass_hash) await db('sessions').where({ user_id: u.id }).del();
+  await audit(req, null, 'user.change', u.username, { ...up, pass_hash: up.pass_hash ? 'reset' : undefined });
+  res.json({ ok: true });
+}));
+
+app.post('/api/admin/depts', wrap(async (req, res) => {
+  need(req); if (!req.user.is_admin) fail(403, 'Only site admins can add departments.');
+  const code = str(req.body.code, 20).toUpperCase(), name = str(req.body.name, 200);
+  if (!code || !name) fail(400, 'Enter a short code and a name.');
+  if (await db('departments').where({ code }).first()) fail(409, 'That code is taken.');
+  const [id] = (await db('departments').insert({ code, name, created_at: now() }).returning('id')).map(r => r.id ?? r);
+  await audit(req, id, 'dept.create', code, { name });
+  res.json({ id });
+}));
+
+app.put('/api/admin/depts/:did/members/:uid', wrap(async (req, res) => {
+  const deptId = Number(req.params.did), userId = Number(req.params.uid);
+  await mustAdmin(req, deptId);
+  const role = req.body.role;
+  if (role && !RANK[role]) fail(400, 'Unknown role.');
+  if (!req.user.is_admin && userId === req.user.id && role !== 'admin') fail(400, 'Ask another admin to change your own role.');
+  await db('memberships').where({ user_id: userId, dept_id: deptId }).del();
+  if (role) await db('memberships').insert({ user_id: userId, dept_id: deptId, role });
+  const u = await db('users').where({ id: userId }).first();
+  await audit(req, deptId, 'role.change', u ? u.username : `user:${userId}`, { role: role || 'none' });
+  res.json({ ok: true });
+}));
+
+app.get('/api/audit', wrap(async (req, res) => {
+  const ids = await adminDepts(req);
+  if (!ids.length) fail(403, 'Admins only.');
+  let q = db('audit').leftJoin('users', 'users.id', 'audit.user_id').leftJoin('departments', 'departments.id', 'audit.dept_id')
+    .select('audit.*', 'users.name as user_name', 'departments.code as dept_code').orderBy('audit.id', 'desc').limit(300);
+  if (!req.user.is_admin) q = q.whereIn('audit.dept_id', ids);
+  res.json(await q);
+}));
+
+/* ---------------- errors, static files ---------------- */
+app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
+app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
+  if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
+  if (err && err.type === 'entity.too.large') return res.status(413).json({ error: 'That document is too large to save.' });
+  console.error(err);
+  res.status(500).json({ error: 'Something went wrong on the server.' });
+});
+app.use(express.static(path.join(__dirname, '..', 'public'), { index: 'index.html', maxAge: 0 }));
+
+if (require.main === module) {
+  migrate().then(() => app.listen(PORT, () => console.log(`PACT listening on port ${PORT}`)))
+    .catch(e => { console.error(e); process.exit(1); });
+}
+module.exports = { app, migrate };
