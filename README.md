@@ -30,10 +30,10 @@ Work is saved in the browser you're using (localStorage). Use **Save / load** to
 Any static web server works. For example, with Docker on Unraid:
 
 ```
-docker run -d --name pact -p 8085:80 -v /mnt/user/appdata/pact:/usr/share/nginx/html:ro nginx:alpine
+docker run -d --name pact -p 7228:80 -v /mnt/user/appdata/pact:/usr/share/nginx/html:ro nginx:alpine
 ```
 
-Put `index.html` in `/mnt/user/appdata/pact`, then open `http://<server>:8085`.
+Put `index.html` in `/mnt/user/appdata/pact`, then open `http://<server>:7228`. (7228 spells PACT on a phone keypad.)
 
 ## Roadmap
 - Shared storage on a server (one manual for everyone instead of one per browser)
