@@ -1,42 +1,78 @@
 # PACT
-**Policy Approval & Creation Tracker**: an editor for the Emergency Communications SOP manual.
+**Policy Approval & Creation Tracker**: write, approve and publish standard operating procedures, with memos, citations and access control.
 
-PACT is a single self-contained web page (`index.html`). Open it in a browser or serve it from any web server; nothing to install or build.
+## What it does
+- **Outline editing:** sections → subsections → numbered paragraphs → lettered and numbered lists (A, 1, a…). Drag the ⠿ handles or use ↑ ↓; everything renumbers.
+- **Drafts and approval:** editors change a draft that saves to the server as they type. They send it for approval, which locks it. An approver publishes it or sends it back with a note. Publishing stamps the approver's name and the date on every subsection that changed, and keeps a numbered version history.
+- **Who can read what:**
+  - Published SOPs are readable by everyone with an account.
+  - A document can be set to "department only."
+  - Single sections or subsections can be ticked **Department only**. People outside the department see a numbered placeholder ("6.3 Restricted to ECD staff"), so numbering matches for everyone.
+- **Read-access requests:** someone outside a department (for example a union steward) can ask for read-only access. That department's admin approves it with a scope (published SOPs only, or including department-only parts) and an end date. Access lasts up to a year by default.
+- **Memos:**
+  - Editors tag a memo to the sections or paragraphs it overrides and attach the signed PDF.
+  - Readers see a notice on those spots.
+  - Approvers adopt, extend or rescind memos. PACT prompts when a memo's yearly review is due or its days run out, and nothing is deleted without a confirmation.
+- **Works cited and internal links:** cite sources as `[@KEY]` and link to other parts as `[#6.3.1 C]`. Links follow their target when it moves.
+- **Header template, preview, print to PDF, copy text with numbers.**
+- **Activity log** of sign-ins, edits, approvals, memo decisions and access changes.
 
-## Features
-- **Outline editing:** sections → subsections → numbered paragraphs → lettered/numbered lists (A, 1, a…).
-- **Automatic numbering:** drag the ⠿ handles or use ↑ ↓ to move anything; the whole hierarchy renumbers.
-- **Header template:** one header design (Classic, Modern, Minimal) with logo, applied to every subsection.
-- **Memos:** tag a memo to the sections or paragraphs it overrides. Tagged spots show a notice on screen and in print. Memos can run "until adopted or rescinded" (reviewed every year) or "for X days". When one is due, PACT prompts to adopt, extend or rescind. Nothing is purged without a confirmation.
-- **Works cited:** cite sources as `[@KEY]`. The printed manual numbers citations and ends with a works-cited page showing where each source is cited.
-- **Internal links:** link to another part of the SOP as `[#6.3.1 C]` or with the Link button. Links follow their target when it moves, and they're clickable in Preview.
-- **Preview / Print to PDF:** each subsection starts a new page; "Copy text" copies a subsection with its numbers.
-
-## Text shortcuts
-| Type | Result |
+## Roles (per department)
+| Role | Can |
 |---|---|
-| `**bold**` | **bold** |
-| `__underline__` | underlined |
-| `*italic*` | *italic* |
-| `[@IPRA]` | citation to the source with key IPRA |
-| `[#5.1.2]` | link to paragraph 5.1.2 (kept in step if it moves) |
+| Viewer | Read published documents, including department-only parts |
+| Editor | Also change drafts, send them for approval, write memos and upload signed memos |
+| Approver | Also publish, send drafts back, and adopt, extend or rescind memos |
+| Admin | Also assign roles and handle read-access requests |
 
-In a list item: Enter adds the next item, Tab indents, Shift+Tab outdents.
+Site administrators can do everything, add people and add departments.
 
-## Saving
-Work is saved in the browser you're using (localStorage). Use **Save / load** to copy or download the manual as `.json` for backup or to move it to another computer.
-
-## Running on a server
-Any static web server works. For example, with Docker on Unraid:
+## Running it on Nexus (Unraid)
+You need Docker Compose (on Unraid, the **Docker Compose Manager** plugin, or the command line).
 
 ```
-docker run -d --name pact -p 7228:80 -v /mnt/user/appdata/pact:/usr/share/nginx/html:ro nginx:alpine
+cd /mnt/user/appdata
+git clone https://github.com/tleafnexus/pact.git
+cd pact
+docker compose up -d --build
 ```
 
-Put `index.html` in `/mnt/user/appdata/pact`, then open `http://<server>:7228`. (7228 spells PACT on a phone keypad.)
+Open `http://<server>:7228` (7228 spells PACT on a phone keypad). The first visit asks you to create the first department and your administrator account.
+
+- **Data:** the database and uploaded memos are in `/mnt/user/appdata/pact/data`. Back up that folder.
+- **Update to a new version:** `git pull && docker compose up -d --build`.
+- **Running without Docker:** Node 20 or newer, then `npm ci --omit=dev && npm start`.
+
+### Settings (environment variables)
+| Variable | Default | Purpose |
+|---|---|---|
+| `PORT` | `7228` | Port to listen on |
+| `DATA_DIR` | `./data` | Where the SQLite database and uploads live |
+| `DB_CLIENT` | `sqlite` | `pg` for PostgreSQL or `mssql` for SQL Server (install the `pg` or `tedious` package) |
+| `DATABASE_URL` | | Connection string when `DB_CLIENT` isn't SQLite |
+| `COOKIE_SECURE` | off | Set to `1` once PACT is served over HTTPS |
+| `TRUST_PROXY` | off | Set to `1` behind a reverse proxy |
+| `SESSION_DAYS` | `7` | How long a sign-in lasts |
+
+## The browser-only version
+Opening `public/index.html` straight from disk (without the server) runs the original single-browser version. It saves only in that browser, and its **Save / load** data can be brought into the server version with **New document → Start from: data saved from the browser version**.
+
+## For IT
+- **Stack:** Node.js 22 and Express, with [Knex](https://knexjs.org). SQLite by default; PostgreSQL and SQL Server are supported through Knex. Plain HTML/JS front end with no build step.
+- **Permissions:** every permission decision is in `server/access.js`.
+- **Database changes:** schema migrations are in `server/db.js` and run on start-up.
+- **Security:**
+  - Passwords are hashed with scrypt.
+  - Sessions use HttpOnly, SameSite=Strict cookies.
+  - Requests that change data must carry an `X-PACT` header, which blocks cross-site request forgery.
+  - Repeated failed sign-ins trigger a lockout.
+  - Uploads are limited to PDF and images, up to 25 MB.
+- **Single sign-on:** everything after sign-in depends only on `req.user` (`server/auth.js`), so county sign-in (Entra ID / AD) can replace local passwords without touching the rest.
+- **Tests:** `npm test` runs the API tests (roles, publishing, restricted filtering, memos, files, access requests).
 
 ## Roadmap
-- Shared storage on a server (one manual for everyone instead of one per browser)
-- User accounts and roles; approval chain ending with the Director
-- Version history and "what changed" reports
-- Attach signed memo PDFs
+- County single sign-on (Entra ID / AD) and AD-group role mapping
+- Optional union review step before publishing
+- "What changed" comparison between versions
+- Email notices for approvals, memo reviews and access requests
+- Sharing a department document with specific people

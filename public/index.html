@@ -20,6 +20,50 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 </style>
 </head>
 <body>
+<style>
+#shell{display:none;min-height:100vh;background:var(--bg)}
+#shell.on{display:block}
+.sh-top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line)}
+.sh-top h1{font-size:22px;margin:0;font-weight:700}.sh-top h1 small{font-size:13px;font-weight:500;color:var(--mut);margin-left:6px}
+.sh-top .sp{flex:1}.sh-top .who{font-size:14px;color:var(--mut)}
+.sh-main{max-width:1040px;margin:0 auto;padding:24px clamp(16px,3vw,32px) 80px}
+.sh-main h2{font-size:28px;letter-spacing:-.02em;margin:0 0 6px;line-height:1.1}
+.sh-main h3{font-size:18px;margin:28px 0 10px}
+.lede{color:var(--mut);margin:0 0 20px}
+.auth{max-width:440px;margin:8vh auto;padding:28px;border:1px solid var(--line);border-radius:12px}
+.auth h2{margin-bottom:4px}
+.form{display:grid;gap:12px}
+.form label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+.form input,.form select,.form textarea{font-size:16px;padding:9px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.form .chk{display:flex;gap:8px;align-items:center;color:var(--ink)}
+.err{color:#b00020;min-height:1.2em;font-size:15px}
+.ok{color:#1d6b3a;font-size:15px}
+.dl{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:12px}
+.dl .dh{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:10px 14px;background:var(--conc);font-weight:600}
+.drow{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:12px 14px;border-top:1px solid var(--line);cursor:pointer}
+.drow:hover{background:var(--card)}.drow .t{font-weight:600;font-size:17px;flex:1 1 240px}
+.tag{font-size:12px;font-weight:600;padding:2px 8px;border-radius:10px;background:var(--card);color:var(--mut);white-space:nowrap}
+.tag.warn{background:#fff1d6;color:#6b4100}.tag.dept{background:#f6e3d8;color:#7a2e00}.tag.good{background:#dcefe2;color:#1d5a33}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line);margin:8px 0 18px}
+.tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:transparent}
+.tabs button[aria-selected=true]{border-bottom-color:var(--ink);font-weight:700}
+.tbl{width:100%;border-collapse:collapse;font-size:15px}
+.tbl th{text-align:left;font-weight:600;color:var(--mut);font-size:13px;padding:6px 8px;border-bottom:1px solid var(--line)}
+.tbl td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+.tbl select,.tbl input{font-size:15px;padding:4px 6px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink)}
+.box{border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:12px}
+.row2{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#docbar{display:none;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:8px 16px;background:var(--conc);border-bottom:1px solid var(--line)}
+#docbar.on{display:flex}
+#docbar .dt2{font-weight:700;font-size:16px}#docbar .st2{font-size:14px;color:var(--mut)}
+#docbar .sp{flex:1}
+#docbar .seg{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+#docbar .seg button{border:0;border-radius:0;min-height:32px}#docbar .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#docbar .snote{flex-basis:100%;font-size:14px;padding:6px 10px;border-radius:6px;background:#fff1d6;color:#3a2600}
+#docbar .snote.bad{background:#fde2e4;color:#6b0010}
+#ovGen .dlg{max-width:620px}
+</style>
+<div id="shell"></div>
 
 <style>
 #bar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--line)}
@@ -49,6 +93,7 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
   <button id="bData">Save / load</button>
   <button id="bPrint" class="pri">Print / PDF</button>
 </header>
+<div id="docbar" role="region" aria-label="Document status"></div>
 <div id="notice" role="status"><span id="noticeTxt"></span><button id="noticeGo">Review memos</button><button id="noticeX" aria-label="Dismiss">Later</button></div>
 
 <style>
@@ -118,6 +163,8 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .xrefs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 4px 86px;font-size:13px;color:var(--mut)}.xrefs button{min-height:26px;padding:0 8px;font-size:13px}
 .flash{animation:fl 1.6s}@keyframes fl{0%,40%{background:#ffe600}100%{background:transparent}}
 #cite input{width:100%;font-size:16px;padding:6px 8px;margin-bottom:4px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink)}#cite .lst2{max-height:300px;overflow:auto}
+.dchip{flex:none;font-size:11px;font-weight:700;background:#7a2e00;color:#fff;border-radius:4px;padding:0 5px;line-height:18px;align-self:center}
+.dep{display:inline-flex;gap:6px;align-items:center;font-size:14px;color:var(--mut);white-space:nowrap}.dep input[type=checkbox]{width:18px;height:18px}.badge[hidden]{display:none}
 .mdot{flex:none;font-size:11px;font-weight:700;background:#c77700;color:#fff;border-radius:4px;padding:0 5px;line-height:18px;align-self:center}
 #cite{position:fixed;z-index:60;display:none;background:var(--bg);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.2);padding:6px;min-width:240px;max-width:340px}
 #cite.open{display:block}#cite button{display:block;width:100%;text-align:left;border:0;border-radius:5px}#cite button:hover{background:var(--card)}#cite small{color:var(--mut);display:block}
@@ -144,6 +191,8 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .page .mb{margin:0 0 10px}.pp .mb{margin:0 0 6px}
 .xref{color:#0b4f8a;text-decoration:underline;font-weight:600}@media print{.xref{color:inherit;text-decoration:none}}
 .cite{font-size:.72em;vertical-align:super;line-height:0;margin-left:1px}.badcite{color:#b00020;font-weight:700}
+.page.phd{padding:14px 24px;color:#555;font-style:italic;font-size:15px}.page.phd b{font-style:normal;margin-right:8px;color:#151515}
+.deptonly{font:700 12px "Hanken Grotesk",sans-serif;letter-spacing:.02em;color:#7a2e00;margin:-28px 0 10px}
 .wc h2{font-size:22px;margin:0 0 4px}.wc>p{color:#555;margin:0 0 18px}.wc ol{list-style:none;padding:0;margin:0}.wc li{display:grid;grid-template-columns:3em minmax(0,1fr);margin-bottom:12px}.wc .u{font-size:13px;color:#555}
 @media print{.mb button{display:none}}
 @media(max-width:600px){.page{padding:28px 18px}.page .cp{margin:-18px -8px 0 0}.pp{grid-template-columns:3.4em minmax(0,1fr)}.ph{margin-left:3.4em}}
@@ -198,6 +247,7 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
   #pv{display:block!important;padding:0;background:#fff}
   .page{box-shadow:none;margin:0;max-width:none;padding:0;break-after:page}
   .hd{break-inside:avoid}.pp,.lst li{break-inside:avoid}
+  .page.phd{break-after:auto;padding:6px 0}.deptonly{margin:0 0 6px}
   @page{size:letter;margin:.6in .7in}
 }
 </style>
@@ -281,6 +331,7 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
     <div class="dfoot"><button class="pri" data-close>Done</button></div>
   </div>
 </div>
+<div class="ov" id="ovGen" role="dialog" aria-modal="true"><div class="dlg" id="genBody"></div></div>
 <div id="cite" role="menu"></div>
 <script>
 {
@@ -359,10 +410,10 @@ P('The ECO dispatcher must be familiar with the available radio dispatch equipme
 P('The ECO dispatcher must be knowledgeable of the various ways to transmit on the current radio system.',['__Select TX via keyboard__ (Large) red button – transmits over the selected module','__Select TX via the display panel__ (Large) red button on the radio monitor – transmits over the selected module','__Instant TX via the keyboard__ – transmits on the corresponding module on the display panel of the monitor','__Instant TX via mouse on the display panel__ – left click and hold to transmit using the mouse as it hovers over the talkgroup module','__Foot pedal__ – allows the user to transmit over the selected talkgroup'])])]}]}}
 
 /* ---------- state ---------- */
-let S,sel,mode='edit',hist=[],fut=[],armed=false,pendingFocus=null,saveT;
-try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-if(!S||!Array.isArray(S.secs))S=sample();
-sel=S.secs[0]?.id;
+let S={meta:{},secs:[],refs:[],memos:[]},sel=null,mode='edit',hist=[],fut=[],armed=false,pendingFocus=null,saveT;
+let SRV=null; // set when PACT runs on its server: {doc,view,version,versionInfo,rev,can,filtered}
+const RO=()=>!!SRV&&!SRV.can.edit;
+const CANM=()=>!SRV||SRV.can.memos, CAND=()=>!SRV||SRV.can.decide;
 const pad=n=>String(n).padStart(2,'0');
 const iso=t=>`${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())}`;
 const today=()=>iso(new Date());
@@ -379,10 +430,16 @@ function extras(D){
   if(radio)D.memos.push({id:uid(),no:'Memo 2026-09',title:'Sample: temporary console layout during radio upgrade',date:'2026-10-20',days:30,expires:'2026-11-19',review:'2027-10-20',link:'',targets:[radio.id],log:[],
     body:'Sample memo for this demo. While the consoles are being upgraded, the simulselect and patch buttons are on the second screen.'});
 }
-if(!S.memos)extras(S);
-const norm=D=>{D.memos=D.memos||[];D.refs=D.refs||[];return D};
-norm(S);
-if(!S.meta.logoSet){if(!S.meta.logo)S.meta.logo=LOGO;if(S.meta.accent==='#1d4f7a')S.meta.accent='#0f3a44';S.meta.logoSet=1}
+const norm=D=>{D.memos=D.memos||[];D.refs=D.refs||[];D.meta=D.meta||{};D.secs=D.secs||[];return D};
+function loadLocal(){
+  try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+  if(!S||!Array.isArray(S.secs))S=sample();
+  if(!S.memos)extras(S);
+  norm(S);
+  if(!S.meta.logoSet){if(!S.meta.logo)S.meta.logo=LOGO;if(S.meta.accent==='#1d4f7a')S.meta.accent='#0f3a44';S.meta.logoSet=1}
+  sel=S.secs[0]?.id;
+}
+function sampleContent(){const D=sample();extras(D);D.meta.logoSet=1;return D}
 let CI={order:[],used:{}};
 let XM={},XR={},XL=[];
 const nk=l=>l.replace(/\s+/g,'').toLowerCase();
@@ -392,7 +449,7 @@ function refMap(){XM={};XR={};XL=[];const put=(id,l,t)=>{XM[id]=l;XR[nk(l)]=id;X
       const w=(its,d,pre)=>its.forEach((it,i)=>{const m=marker(d,i).slice(0,-1),l=pre?pre+'.'+m:m;put(it.id,pl+' '+l,it.text);w(it.items,d+1,l)});w(b.items,0,'')})})})}
 const toLabel=t=>t.replace(/\[#=(\w+)\]/g,(x,id)=>XM[id]?`[#${XM[id]}]`:x);
 const toStore=t=>t.replace(/\[#(?!=)([^\]]+)\]/g,(x,l)=>XR[nk(l)]?`[#=${XR[nk(l)]}]`:x);
-const xrefs=h=>h.replace(/\[#=(\w+)\]/g,(x,id)=>XM[id]?`<a class="xref" href="#r-${id}" data-go="${id}">${esc(XM[id])}</a>`:'<span class="badcite">[linked part was deleted]</span>').replace(/\[#([^\]=][^\]]*)\]/g,(x,l)=>`<span class="badcite">[${l}?]</span>`);
+const xrefs=h=>h.replace(/\[#=(\w+)\]/g,(x,id)=>XM[id]?`<a class="xref" href="#r-${id}" data-go="${id}">${esc(XM[id])}</a>`:`<span class="badcite">${SRV&&SRV.filtered?'[restricted]':'[linked part was deleted]'}</span>`).replace(/\[#([^\]=][^\]]*)\]/g,(x,l)=>`<span class="badcite">[${l}?]</span>`);
 const linksIn=b=>{const ids=[];const sc=t=>(t.match(/\[#=(\w+)\]/g)||[]).forEach(x=>{const i=x.slice(3,-1);if(!ids.includes(i))ids.push(i)});const w=its=>its.forEach(i=>{sc(i.text);w(i.items)});sc(b.text);w(b.items);return ids};
 const secOf=id=>S.secs.find(s=>s.id===id||JSON.stringify(s).includes(`"id":"${id}"`));
 function citeInfo(){const order=[],used={};const scan=(t,lab)=>(t.match(/\[@([\w.\-]+)\]/g)||[]).forEach(x=>{const k=x.slice(2,-1);if(!used[k]){used[k]=[];order.push(k)}if(!used[k].includes(lab))used[k].push(lab)});
@@ -407,10 +464,12 @@ function banner(id,word){return S.memos.filter(m=>live(m)&&m.targets.includes(id
   ?`<div class="mb lapsed"><span><b>${esc(m.no)}</b> covered this ${word} until ${esc(fmtDate(m.expires))}. It has expired and is waiting for a supervisor's decision.</span><button data-act="viewmemo" data-id="${m.id}">Open memo</button></div>`
   :`<div class="mb"><span><b>${esc(m.no)}</b>${m.title?' · '+esc(m.title):''} (issued ${esc(fmtDate(m.date))}) changes this ${word}. Follow the memo.</span><button data-act="viewmemo" data-id="${m.id}">Open memo</button></div>`).join('')}
 
-const save=()=>{clearTimeout(saveT);$('#status').textContent='Saving…';saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S));$('#status').textContent='Saved in this browser'}catch(e){$('#status').textContent='Not saved: use Save / load'}},400)};
-const snap=()=>{hist.push(JSON.stringify(S));if(hist.length>100)hist.shift();fut=[]};
-function undo(){if(!hist.length)return;fut.push(JSON.stringify(S));S=JSON.parse(hist.pop());fix();renderAll();save()}
-function redo(){if(!fut.length)return;hist.push(JSON.stringify(S));S=JSON.parse(fut.pop());fix();renderAll();save()}
+const save=()=>{if(SRV){srvSave();return}clearTimeout(saveT);$('#status').textContent='Saving…';saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S));$('#status').textContent='Saved in this browser'}catch(e){$('#status').textContent='Not saved: use Save / load'}},400)};
+// Undo covers the document text; memos are saved separately and are not undone.
+const body=()=>{const o={...S};delete o.memos;return JSON.stringify(o)};
+const snap=()=>{if(RO())return;hist.push(body());if(hist.length>100)hist.shift();fut=[]};
+function undo(){if(RO()||!hist.length)return;fut.push(body());const m=S.memos;S=JSON.parse(hist.pop());S.memos=m;fix();renderAll();save()}
+function redo(){if(RO()||!fut.length)return;hist.push(body());const m=S.memos;S=JSON.parse(fut.pop());S.memos=m;fix();renderAll();save()}
 const fix=()=>{if(!S.secs.find(s=>s.id===sel))sel=S.secs[0]?.id};
 
 function locate(id){
@@ -425,8 +484,8 @@ const subNum=(si,ui)=>secNum(si)+'.'+(ui+1);
 /* ---------- edit view ---------- */
 function renderOutline(){
   $('#outline').innerHTML=S.secs.map((s,si)=>`<div class="osec${s.id===sel?' on':''}" data-k="sec" data-id="${s.id}">
-    <div class="orow" data-act="selsec" data-id="${s.id}"><span class="grip" draggable="true" data-k="sec" data-id="${s.id}" title="Drag to move">⠿</span><span>${roman(secNum(si))}</span><span>${esc(s.title)||'<i>Untitled</i>'}</span></div>
-    ${s.subs.map((u,ui)=>`<div class="osub" data-k="sub" data-id="${u.id}" data-act="selsub"><span class="grip" draggable="true" data-k="sub" data-id="${u.id}" title="Drag to move">⠿</span><span class="n">${subNum(si,ui)}</span><span>${esc(u.title)||'<i>Untitled</i>'}</span>${S.memos.some(m=>live(m)&&(m.targets.includes(u.id)||u.blocks.some(b=>m.targets.includes(b.id))))?'<span class="mdot" title="A memo applies">Memo</span>':''}</div>`).join('')}
+    <div class="orow" data-act="selsec" data-id="${s.id}"><span class="grip" draggable="true" data-k="sec" data-id="${s.id}" title="Drag to move">⠿</span><span>${roman(secNum(si))}</span><span>${esc(s.title)||'<i>Untitled</i>'}</span>${s.restricted?'<span class="dchip" title="Department only">Dept</span>':''}</div>
+    ${s.subs.map((u,ui)=>`<div class="osub" data-k="sub" data-id="${u.id}" data-act="selsub"><span class="grip" draggable="true" data-k="sub" data-id="${u.id}" title="Drag to move">⠿</span><span class="n">${subNum(si,ui)}</span><span>${esc(u.title)||'<i>Untitled</i>'}</span>${u.restricted?'<span class="dchip" title="Department only">Dept</span>':''}${S.memos.some(m=>live(m)&&(m.targets.includes(u.id)||u.blocks.some(b=>m.targets.includes(b.id))))?'<span class="mdot" title="A memo applies">Memo</span>':''}</div>`).join('')}
   </div>`).join('');
 }
 const tools=(id,extra='')=>`<div class="tools">${extra}<button data-act="up" data-id="${id}" title="Move up" aria-label="Move up">↑</button><button data-act="down" data-id="${id}" title="Move down" aria-label="Move down">↓</button><button data-act="del" data-id="${id}" title="Delete" aria-label="Delete">✕</button></div>`;
@@ -439,13 +498,16 @@ function renderMain(){refMap();
   const si=S.secs.findIndex(s=>s.id===sel),s=S.secs[si];
   if(!s){$('#main').innerHTML='<p class="empty">No sections yet. Add one from the outline.</p>';return}
   $('#main').innerHTML=`<div class="sechead"><span class="lab">Section ${roman(secNum(si))}</span><input data-f="title" data-id="${s.id}" value="${esc(s.title)}" placeholder="Section title" aria-label="Section title">
+    <label class="dep" title="Only this department can read it. Others see a numbered placeholder."><input type="checkbox" data-f="restricted" data-id="${s.id}"${s.restricted?' checked':''}> Department only</label>
     ${tools(s.id)}</div>
-    <p class="sample">Sample content: Sections V and VI from the 2017 SOP. Note 6.2 now numbers cleanly; the original repeated 6.2.1 and 6.2.2.</p>
+    ${SRV?'':'<p class="sample">Sample content: Sections V and VI from the 2017 SOP. Note 6.2 now numbers cleanly; the original repeated 6.2.1 and 6.2.2.</p>'}
     ${s.subs.map((u,ui)=>{let pn=0;return`<article class="sub" data-k="sub" data-id="${u.id}" id="a-${u.id}">
       <div class="subhead"><span class="grip" draggable="true" data-k="sub" data-id="${u.id}">⠿</span><span class="num">${subNum(si,ui)}</span>
         <input class="ttl" data-f="title" data-id="${u.id}" value="${esc(u.title)}" placeholder="Subsection title" aria-label="Subsection title">
         ${tools(u.id,`<button data-act="copy" data-id="${u.id}" title="Copy as plain text">Copy text</button>`)}
-        <div class="meta"><label>Approved by <input data-f="by" data-id="${u.id}" value="${esc(u.by)}" placeholder="Name"></label><label>Date <input type="date" data-f="date" data-id="${u.id}" value="${esc(u.date)}"></label></div>
+        <div class="meta">${SRV?`<span>${u.by?`Approved by ${esc(u.by)}, ${esc(fmtDate(u.date))}`:'Not approved yet'}. Filled in when an approver publishes a change to this subsection.</span>`
+          :`<label>Approved by <input data-f="by" data-id="${u.id}" value="${esc(u.by)}" placeholder="Name"></label><label>Date <input type="date" data-f="date" data-id="${u.id}" value="${esc(u.date)}"></label>`}
+          <label class="dep" title="Only this department can read it. Others see a numbered placeholder."><input type="checkbox" data-f="restricted" data-id="${u.id}"${u.restricted||s.restricted?' checked':''}${s.restricted?' disabled':''}> Department only${s.restricted?' (whole section is)':''}</label></div>
       </div>${banner(u.id,'section')}
       <div class="blocks">${u.blocks.map(b=>{const n=b.type==='p'?`${subNum(si,ui)}.${++pn}`:b.type==='h'?'Head':'Text';
         return`<div class="blk ${b.type}" data-k="blk" data-id="${b.id}"><div class="row"><span class="grip" draggable="true" data-k="blk" data-id="${b.id}">⠿</span><span class="num${b.type==='p'?'':' u'}">${n}</span>
@@ -474,13 +536,14 @@ const listHTML=(items,d)=>items.length?`<ol class="lst">${items.map((it,i)=>`<li
 function bodyHTML(si,ui,u){let pn=0;return banner(u.id,'section')+u.blocks.map(b=>b.type==='p'?`<div class="pp" id="r-${b.id}"><span class="pn">${subNum(si,ui)}.${++pn}</span><div>${banner(b.id,'paragraph')}<p>${fmt(b.text)}</p>${listHTML(b.items,0)}</div></div>`:b.type==='h'?`<div class="ph">${fmt(b.text)}</div>`:`<div class="pt"><p>${fmt(b.text)}</p>${listHTML(b.items,0)}</div>`).join('')}
 function renderPreview(){refMap();
   const v=$('#pvSel').value||'all';
-  $('#pvSel').innerHTML=`<option value="all">Whole manual</option>`+S.secs.map((s,si)=>`<option value="${s.id}">Section ${roman(secNum(si))}: ${esc(s.title)}</option>`).join('');
+  $('#pvSel').innerHTML=`<option value="all">Whole manual</option>`+S.secs.map((s,si)=>`<option value="${s.id}">Section ${roman(secNum(si))}: ${s.placeholder?'Restricted':esc(s.title)}</option>`).join('');
   $('#pvSel').value=S.secs.some(s=>s.id===v)?v:'all';
   const f=$('#pvSel').value;citeInfo();
   const n=new Set(CI.order),rest=S.refs.filter(r=>!n.has(r.key)),cited=CI.order.map(k=>S.refs.find(r=>r.key===k)).filter(Boolean);
   const refLine=r=>[`<i>${esc(r.title)}</i>`,esc(r.by),esc(r.ver),r.url?`<a href="${esc(r.url)}">${esc(r.url)}</a>`:''].filter(Boolean).join('. ');
   const wc=S.refs.length?`<section class="page wc"><h2>Works cited</h2><p>Numbers match the bracketed citations in the text.</p><ol>${cited.map(r=>`<li><b>[${CI.order.indexOf(r.key)+1}]</b><div>${refLine(r)}<div class="u">Cited in ${CI.used[r.key].join(', ')}</div></div></li>`).join('')}</ol>${rest.length?`<p style="margin-top:16px">Also referenced</p><ol>${rest.map(r=>`<li><b>·</b><div>${refLine(r)}</div></li>`).join('')}</ol>`:''}</section>`:'';
-  $('#pages').innerHTML=S.secs.map((s,si)=>f!=='all'&&f!==s.id?'':s.subs.map((u,ui)=>`<section class="page" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<button class="cp" data-act="copy" data-id="${u.id}">Copy text</button>${header(si,s,ui,u)}${bodyHTML(si,ui,u)}</section>`).join('')).join('')+(f==='all'?wc:'');
+  $('#pages').innerHTML=S.secs.map((s,si)=>f!=='all'&&f!==s.id?'':s.subs.map((u,ui)=>u.placeholder?`<section class="page phd" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<b>${subNum(si,ui)}</b> Restricted to ${esc(SRV?SRV.doc.dept_code:'department')} staff.</section>`
+    :`<section class="page" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<button class="cp" data-act="copy" data-id="${u.id}">Copy text</button>${s.restricted||u.restricted?'<div class="deptonly">Department only</div>':''}${header(si,s,ui,u)}${bodyHTML(si,ui,u)}</section>`).join('')).join('')+(f==='all'?wc:'');
 }
 function plain(id){
   const L=locate(id),s=L.owner,si=S.secs.indexOf(s),ui=L.i,u=L.n;let pn=0;
@@ -490,11 +553,11 @@ function plain(id){
 }
 
 let snooze=false;
-function renderAll(){renderOutline();if(mode==='edit')renderMain();else renderPreview();
+function renderAll(){if(SRV&&window.srvBar)srvBar();renderOutline();if(mode==='edit')renderMain();else renderPreview();
   const k=need().length;$('#mBadge').hidden=!k;$('#mBadge').textContent=k;
-  $('#notice').classList.toggle('on',!!k&&!snooze);$('#noticeTxt').textContent=k?`${k} memo${k>1?'s need':' needs'} a decision: adopt, extend or rescind.`:'';
+  $('#notice').classList.toggle('on',!!k&&!snooze&&CAND());$('#noticeTxt').textContent=k?`${k} memo${k>1?'s need':' needs'} a decision: adopt, extend or rescind.`:'';
   if($('#ovMemos').classList.contains('open'))renderMemos()}
-function setMode(m){mode=m;$('#mEdit').setAttribute('aria-pressed',m==='edit');$('#mPrev').setAttribute('aria-pressed',m==='prev');$('#app').style.display=m==='edit'?'':'none';$('#pv').style.display=m==='prev'?'block':'none';renderAll()}
+function setMode(m){if(RO())m='prev';mode=m;$('#mEdit').setAttribute('aria-pressed',m==='edit');$('#mPrev').setAttribute('aria-pressed',m==='prev');$('#app').style.display=m==='edit'?'':'none';$('#pv').style.display=m==='prev'?'block':'none';renderAll()}
 
 /* ---------- actions ---------- */
 const newItem=()=>({id:uid(),text:'',items:[]});
@@ -536,9 +599,9 @@ document.addEventListener('focusin',e=>{if(e.target.dataset.f)armed=true;if(e.ta
 document.addEventListener('input',e=>{
   const t=e.target,f=t.dataset.f;if(!f)return;
   if(armed){snap();armed=false}
-  const L=locate(t.dataset.id);if(!L)return;L.n[f]=f==='text'?toStore(t.value):t.value;
+  const L=locate(t.dataset.id);if(!L)return;L.n[f]=t.type==='checkbox'?t.checked:f==='text'?toStore(t.value):t.value;
   if(t.tagName==='TEXTAREA')grow(t);
-  if(f==='title')renderOutline();
+  if(f==='title'||f==='restricted')renderOutline();
   save();
 });
 document.addEventListener('keydown',e=>{
@@ -647,8 +710,8 @@ function goTo(id){const s=secOf(id);if(!s)return;sel=s.id;setMode('edit');const 
 $('#pages').addEventListener('click',e=>{const a=e.target.closest('[data-go]');if(!a)return;e.preventDefault();let el=document.getElementById('r-'+a.dataset.go);
   if(!el){$('#pvSel').value='all';renderPreview();el=document.getElementById('r-'+a.dataset.go)}
   if(el){el.scrollIntoView({block:'center'});el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}});
-function openRefs(){renderRefs();$('#ovRefs').classList.add('open')}
-function renderRefs(){citeInfo();
+function openRefs(){renderRefs();if(RO())document.querySelectorAll('#refBody input,#refBody button').forEach(x=>x.disabled=true);$('#ovRefs').classList.add('open')}
+function renderRefs(){citeInfo();$('#rAdd').hidden=RO();
   $('#refBody').innerHTML=(S.refs.length?'<div class="rrow rhead"><span>Key</span><span>Title</span><span>Author or publisher</span><span>Edition / date</span><span></span></div>':'<p class="sub2">No sources yet.</p>')+S.refs.map(r=>`<div class="rrow">
     <input data-r="key" data-id="${r.id}" value="${esc(r.key)}" aria-label="Key" placeholder="KEY"><input data-r="title" data-id="${r.id}" value="${esc(r.title)}" aria-label="Title" placeholder="Title">
     <input data-r="by" data-id="${r.id}" value="${esc(r.by)}" aria-label="Author or publisher" placeholder="Author or publisher"><input data-r="ver" data-id="${r.id}" value="${esc(r.ver)}" aria-label="Edition or date" placeholder="Edition / date">
@@ -674,9 +737,10 @@ function card(m){const st=mstat(m),nd=st==='review'||st==='lapsed',arch=!live(m)
   <div class="chips">${tlist(m)||'<span class="chip">Not tagged to any section</span>'}</div>
   ${st==='adopted'?'<div class="dt">Make sure the memo\u2019s wording is now in the SOP text.</div>':''}
   <div class="acts"><button data-mact="open" data-id="${m.id}">Open</button>${arch
-    ?`<button data-mact="restore" data-id="${m.id}">Restore</button><button class="warn" data-mact="purge" data-id="${m.id}">Delete permanently</button>`
-    :`<button data-mact="edit" data-id="${m.id}">Edit</button><button data-mact="adopt" data-id="${m.id}">Adopt into SOP</button><button data-mact="extend" data-id="${m.id}">Extend${m.days?` ${m.days} days`:' 1 year'}</button><button data-mact="rescind" data-id="${m.id}">Rescind</button>${st==='lapsed'?`<button data-mact="expire" data-id="${m.id}">Confirm expired</button>`:''}`}</div></div>`}
+    ?(CAND()?`<button data-mact="restore" data-id="${m.id}">Restore</button><button class="warn" data-mact="purge" data-id="${m.id}">Delete permanently</button>`:'')
+    :`${CANM()?`<button data-mact="edit" data-id="${m.id}">Edit</button>`:''}${CAND()?`<button data-mact="adopt" data-id="${m.id}">Adopt into SOP</button><button data-mact="extend" data-id="${m.id}">Extend${m.days?` ${m.days} days`:' 1 year'}</button><button data-mact="rescind" data-id="${m.id}">Rescind</button>${st==='lapsed'?`<button data-mact="expire" data-id="${m.id}">Confirm expired</button>`:''}`:''}`}</div></div>`}
 function renderMemos(){
+  $('#ovMemos [data-mact=new]').hidden=!CANM();
   if(editing){memoForm();return}
   const L=S.memos.filter(live),nd=L.filter(m=>mstat(m)!=='active'),ac=L.filter(m=>mstat(m)==='active'),ar=S.memos.filter(m=>!live(m));
   $('#memBody').innerHTML=`<div class="mlist">${nd.length?`<h3>Needs a decision (${nd.length})</h3>${nd.map(card).join('')}`:''}
@@ -690,12 +754,31 @@ function memoForm(){const m=editing,N=numMap();
     <label>Issued<input type="date" id="mDate" value="${esc(m.date)}"></label>
     <div class="wide"><div class="radios"><span style="color:var(--mut)">How long it applies:</span><label><input type="radio" name="mMode" value="0"${m.days?'':' checked'}> Until adopted or rescinded (reviewed every year)</label><label><input type="radio" name="mMode" value="1"${m.days?' checked':''}> For <input type="number" id="mDays" min="1" value="${m.days||30}" style="width:90px;font-size:16px;padding:6px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink)"> days from issue</label></div></div>
     <label>Next annual review<input type="date" id="mReview" value="${esc(m.review)}"></label>
+    ${SRV?`<label>Signed memo (PDF or image, up to 25 MB)<input type="file" id="mFile" accept="application/pdf,image/png,image/jpeg,image/webp"><span id="mFileNote" style="color:var(--ink)">${m.file?'Attached: '+esc(m.file.name):''}</span></label>`:''}
     <label>Link or file location of the signed memo<input type="text" id="mLink" value="${esc(m.link)}" placeholder="Optional"></label>
     <label class="wide">What the memo says<textarea id="mBody">${esc(m.body)}</textarea></label>
     <div class="wide"><div style="font-size:14px;color:var(--mut);margin-bottom:4px">Which parts of the SOP does it change?</div><div class="tpick">${picks}</div></div></div>
     <div class="dfoot"><span id="mErr" style="margin-right:auto;color:#b00020;align-self:center"></span><button data-mact="cancel">Cancel</button><button class="pri" data-mact="save">Save memo</button></div>`;
   $('#mDate').onchange=()=>{if(!m._rv)$('#mReview').value=$('#mDate').value?addDays($('#mDate').value,365):''};
   $('#mReview').onchange=()=>m._rv=1;
+  if(SRV)$('#mFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#mFileNote').textContent='Uploading…';
+    try{const fd=new FormData();fd.append('file',f);const r=await api('POST',`/api/docs/${SRV.doc.id}/files`,fd);m.file=r;$('#mFileNote').textContent='Attached: '+r.name}
+    catch(x){$('#mFileNote').textContent=x.message;e.target.value=''}};
+}
+function gatherMemo(){const e2=editing;e2.no=$('#mNo').value.trim();if(!e2.no){$('#mErr').textContent='Give the memo a number.';return null}
+  e2.title=$('#mTitle').value.trim();e2.date=$('#mDate').value;e2.review=$('#mReview').value;e2.link=$('#mLink').value.trim();e2.body=$('#mBody').value;
+  e2.days=document.querySelector('[name=mMode]:checked').value==='1'?Math.max(1,parseInt($('#mDays').value)||30):0;
+  e2.expires=e2.days&&e2.date?addDays(e2.date,e2.days):'';
+  e2.targets=[...document.querySelectorAll('#memBody [data-t]:checked')].map(x=>x.dataset.t);return e2}
+async function srvMemo(a,b,m){
+  try{
+    if(a==='save'){const e2=gatherMemo();if(!e2)return;const {_new,_rv,log,state,closed,...data}=e2;
+      const r=await api('PUT',`/api/docs/${SRV.doc.id}/memos/${e2.id}`,{data});const i=S.memos.findIndex(x=>x.id===r.id);if(i<0)S.memos.unshift(r);else S.memos[i]=r;editing=null}
+    else if(a==='purge'){if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Click again to delete for good';return}
+      await api('DELETE',`/api/docs/${SRV.doc.id}/memos/${m.id}`);S.memos=S.memos.filter(x=>x!==m)}
+    else{const r=await api('PUT',`/api/docs/${SRV.doc.id}/memos/${m.id}`,{action:a});S.memos[S.memos.indexOf(m)]=r}
+    renderAll();renderMemos();
+  }catch(x){if($('#mErr'))$('#mErr').textContent=x.message;else alertBar(x.message)}
 }
 function openMemos(){editing=null;renderMemos();$('#ovMemos').classList.add('open')}
 $('#bMemos').onclick=openMemos;$('#noticeGo').onclick=openMemos;$('#noticeX').onclick=()=>{snooze=true;$('#notice').classList.remove('on')};
@@ -705,11 +788,8 @@ $('#memBody').closest('.dlg').addEventListener('click',e=>{
   if(a==='edit'){editing=JSON.parse(JSON.stringify(m));renderMemos();return}
   if(a==='open'){viewMemo(m.id);return}
   if(a==='cancel'){editing=null;renderMemos();return}
-  if(a==='save'){const e2=editing;e2.no=$('#mNo').value.trim();if(!e2.no){$('#mErr').textContent='Give the memo a number.';return}
-    e2.title=$('#mTitle').value.trim();e2.date=$('#mDate').value;e2.review=$('#mReview').value;e2.link=$('#mLink').value.trim();e2.body=$('#mBody').value;
-    e2.days=document.querySelector('[name=mMode]:checked').value==='1'?Math.max(1,parseInt($('#mDays').value)||30):0;
-    e2.expires=e2.days&&e2.date?addDays(e2.date,e2.days):'';
-    e2.targets=[...document.querySelectorAll('#memBody [data-t]:checked')].map(x=>x.dataset.t);
+  if(SRV&&['save','purge','adopt','rescind','expire','restore','extend'].includes(a)){srvMemo(a,b,m);return}
+  if(a==='save'){const e2=gatherMemo();if(!e2)return;
     snap();const isNew=e2._new;delete e2._new;delete e2._rv;const i=S.memos.findIndex(x=>x.id===e2.id);
     if(i<0)S.memos.unshift(e2);else S.memos[i]=e2;(S.memos.find(x=>x.id===e2.id).log||=[]).push({d:t,a:isNew?'Created':'Edited'});
     editing=null;renderAll();renderMemos();save();return}
@@ -726,13 +806,267 @@ function viewMemo(id){const m=S.memos.find(x=>x.id===id);if(!m)return;viewing=id
   $('#viewBody').innerHTML=`<h2 id="vTitle">${esc(m.no)}</h2><p class="sub2">${esc(m.title)}</p>
   <div class="dt" style="color:var(--mut)">${ST[st]} · Issued ${esc(fmtDate(m.date))}${m.expires?` · Applies until ${esc(fmtDate(m.expires))}`:''}</div>
   <div class="mbody">${fmt(m.body)||'<i>No text entered.</i>'}</div>
+  ${m.file&&SRV?`<p><a href="/api/files/${esc(m.file.id)}" target="_blank" rel="noopener">Open the signed memo (${esc(m.file.name)})</a></p>`:''}
   ${m.link?`<p>Signed memo: ${/^https?:/.test(m.link)?`<a href="${esc(m.link)}">${esc(m.link)}</a>`:esc(m.link)}</p>`:''}
   <div style="font-size:14px;color:var(--mut)">Changes</div><div class="chips">${tlist(m)}</div>
   ${(m.log||[]).length?`<div style="font-size:14px;color:var(--mut);margin-top:10px">History: ${m.log.map(l=>`${esc(fmtDate(l.d))} ${esc(l.a)}`).join(' · ')}</div>`:''}`;
-  $('#ovView').classList.add('open')}
+  $('#vEdit').hidden=!CANM();$('#ovView').classList.add('open')}
 $('#vEdit').onclick=()=>{$('#ovView').classList.remove('open');openMemos()};
 
-renderAll();$('#status').textContent='Saved in this browser';
+/* ==================== server mode: sign in, home, admin, documents ==================== */
+async function api(method,url,body){
+  const isForm=body instanceof FormData;
+  const r=await fetch(url,{method,headers:{'X-PACT':'1',...(body&&!isForm?{'content-type':'application/json'}:{})},body:isForm?body:body?JSON.stringify(body):undefined,credentials:'same-origin'});
+  let j=null;try{j=await r.json()}catch(e){}
+  if(r.status===401&&ME&&!/\/api\/(me|login|setup)$/.test(url)){ME=null;SRV=null;setTimeout(route)}
+  if(!r.ok){const e=new Error((j&&j.error)||`The server answered ${r.status}.`);e.status=r.status;e.data=j;throw e}
+  return j;
+}
+let ME=null;
+const roleName={viewer:'Viewer',editor:'Editor',approver:'Approver',admin:'Admin'};
+const typeName={sop:'SOP',training:'Training',reference:'Reference',other:'Other'};
+const isAdminAny=()=>ME&&(ME.user.is_admin||ME.depts.some(d=>d.role==='admin'));
+const plus1y=()=>addDays(today(),365);
+function showShell(html){
+  $('#shell').innerHTML=html;$('#shell').classList.add('on');
+  ['#bar','#notice','#docbar','#app','#pv'].forEach(x=>{const e=$(x);e.style.display='none'});
+  document.title='PACT';window.scrollTo(0,0);
+}
+function showEditor(){
+  $('#shell').classList.remove('on');$('#shell').innerHTML='';
+  $('#bar').style.display='';$('#notice').style.display='';$('#docbar').style.display='';
+}
+function alertBar(t){const n=$('#docbar .snote')||null;if(n){n.textContent=t;n.classList.add('bad')}else console.warn(t)}
+function gen(html){$('#genBody').innerHTML=html;$('#ovGen').classList.add('open');$('#genBody').querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$('#ovGen').classList.remove('open'));const f=$('#genBody input,#genBody textarea,#genBody select');if(f)setTimeout(()=>f.focus())}
+const closeGen=()=>$('#ovGen').classList.remove('open');
+const topBar=()=>`<div class="sh-top"><h1>PACT <small>Policy Approval &amp; Creation Tracker</small></h1><span class="sp"></span>
+  ${ME?`<span class="who">${esc(ME.user.name)}</span><button data-go="home">Documents</button>${isAdminAny()?'<button data-go="admin">Admin</button>':''}<button data-go="account">Account</button><button data-go="logout">Sign out</button>`:''}</div>`;
+document.addEventListener('click',e=>{const b=e.target.closest('#shell [data-go]');if(!b)return;const g=b.dataset.go;
+  if(g==='logout')api('POST','/api/logout').finally(()=>{ME=null;location.hash='';route()});else location.hash=g==='home'?'home':g});
+
+/* ----- first-run setup and sign in ----- */
+function viewSetup(){
+  showShell(`${topBar()}<div class="auth"><h2>Set up PACT</h2><p class="lede">Create the first department and your administrator account. You can add people and departments afterwards.</p>
+  <form class="form" id="fSetup"><label>Department short code<input name="deptCode" placeholder="ECD" required maxlength="20"></label>
+  <label>Department name<input name="deptName" placeholder="Emergency Communications Department" required></label>
+  <label>Your name<input name="name" required autocomplete="name"></label><label>Username<input name="username" required autocomplete="username"></label>
+  <label>Password (10 characters or more)<input name="password" type="password" required minlength="10" autocomplete="new-password"></label>
+  <label class="chk"><input type="checkbox" name="sample" checked> Start with the sample SOP (Sections V and VI)</label>
+  <div class="err" id="eSetup"></div><button class="pri">Create and sign in</button></form></div>`);
+  $('#fSetup').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));
+    try{await api('POST','/api/setup',{...f,sample:f.sample?{title:'Standard Operating Procedures',content:sampleContent()}:null});location.hash='home';route()}catch(x){$('#eSetup').textContent=x.message}};
+}
+function viewLogin(){
+  showShell(`${topBar()}<div class="auth"><h2>Sign in</h2><p class="lede">Use the account your administrator gave you.</p>
+  <form class="form" id="fLogin"><label>Username<input name="username" required autocomplete="username"></label><label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+  <div class="err" id="eLogin"></div><button class="pri">Sign in</button></form></div>`);
+  $('#fLogin').onsubmit=async e=>{e.preventDefault();try{await api('POST','/api/login',Object.fromEntries(new FormData(e.target)));route()}catch(x){$('#eLogin').textContent=x.message}};
+}
+function viewAccount(forced){
+  showShell(`${topBar()}<div class="auth"><h2>${forced?'Choose a new password':'Change your password'}</h2><p class="lede">${forced?'Your administrator set a temporary password. Pick your own to continue.':'Signed in as '+esc(ME.user.username)+'.'}</p>
+  <form class="form" id="fPw"><label>Current password<input name="current" type="password" required autocomplete="current-password"></label>
+  <label>New password (10 characters or more)<input name="password" type="password" required minlength="10" autocomplete="new-password"></label>
+  <label>New password again<input name="again" type="password" required minlength="10" autocomplete="new-password"></label>
+  <div class="err" id="ePw"></div><button class="pri">Save password</button></form></div>`);
+  $('#fPw').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));
+    if(f.password!==f.again){$('#ePw').textContent='The new passwords don’t match.';return}
+    try{await api('POST','/api/me/password',f);ME.user.must_change=false;location.hash='home';route()}catch(x){$('#ePw').textContent=x.message}};
+}
+
+/* ----- home: documents ----- */
+async function viewHome(){
+  const docs=await api('GET','/api/docs');
+  const waiting=docs.filter(d=>d.can.approve&&d.draft_state==='submitted');
+  const byDept=ME.depts.map(dp=>({dp,list:docs.filter(d=>d.dept_id===dp.id)})).filter(x=>x.list.length||x.dp.rank>=2);
+  const outside=ME.depts.filter(d=>!d.rank&&!d.grant);
+  const row=d=>`<div class="drow" data-doc="${d.id}" role="link" tabindex="0"><span class="t">${esc(d.title)}</span>
+    <span class="tag">${typeName[d.type]||d.type}</span>${d.visibility==='department'?'<span class="tag dept">Department only</span>':''}
+    ${d.published_version?`<span class="tag good">Published v${d.published_version}</span>`:'<span class="tag">Not published</span>'}
+    ${d.can.readDraft&&d.draft_state==='submitted'?'<span class="tag warn">Waiting for approval</span>':''}${d.open_memos?`<span class="tag">${d.open_memos} memo${d.open_memos>1?'s':''}</span>`:''}</div>`;
+  showShell(`${topBar()}<div class="sh-main"><h2>Documents</h2><p class="lede">Published SOPs are open to everyone. Drafts, department-only documents and department-only sections stay inside their department.</p>
+  ${waiting.length?`<h3>Waiting for your approval</h3><div class="dl">${waiting.map(row).join('')}</div>`:''}
+  ${byDept.map(({dp,list})=>`<div class="dl"><div class="dh"><span>${esc(dp.code)} · ${esc(dp.name)}</span><span class="row2">${dp.role?`<span class="tag">${roleName[dp.role]}</span>`:dp.grant?`<span class="tag">Read access</span>`:''}${dp.rank>=2?`<button data-new="${dp.id}">+ New document</button>`:''}</span></div>
+    ${list.map(row).join('')||'<div class="drow" style="cursor:default;color:var(--mut)">No documents yet.</div>'}</div>`).join('')}
+  ${docs.filter(d=>!ME.depts.some(dp=>dp.id===d.dept_id)).length?'':''}
+  ${outside.length?`<h3>Other departments</h3><p class="lede">Need to read another department’s SOPs, for example as a union representative? Ask for read-only access; that department’s admin decides.</p>
+    <div class="dl">${outside.map(d=>`<div class="drow" style="cursor:default"><span class="t">${esc(d.code)} · ${esc(d.name)}</span>${d.pending?'<span class="tag warn">Request sent</span>':`<button data-req="${d.id}">Request read access</button>`}</div>`).join('')}</div>`:''}
+  </div>`);
+  $('#shell').querySelectorAll('[data-doc]').forEach(r=>{r.onclick=()=>location.hash='doc-'+r.dataset.doc;r.onkeydown=e=>{if(e.key==='Enter')r.click()}});
+  $('#shell').querySelectorAll('[data-new]').forEach(b=>b.onclick=()=>newDocDialog(+b.dataset.new));
+  $('#shell').querySelectorAll('[data-req]').forEach(b=>b.onclick=()=>requestDialog(ME.depts.find(d=>d.id===+b.dataset.req)));
+}
+function newDocDialog(deptId){
+  gen(`<h2>New document</h2><form class="form" id="fNew"><label>Title<input name="title" required placeholder="Standard Operating Procedures"></label>
+  <label>Type<select name="type"><option value="sop">SOP</option><option value="training">Training</option><option value="reference">Reference</option><option value="other">Other</option></select></label>
+  <label>Who can read it once it’s published<select name="visibility"><option value="all">Everyone with a PACT account</option><option value="department">This department only</option></select></label>
+  <label>Start from<select name="from"><option value="blank">A blank document</option><option value="sample">The sample SOP (Sections V and VI)</option><option value="json">Data saved from the browser version of PACT</option></select></label>
+  <label id="jsonWrap" hidden>Paste the data, or open the .json file<textarea name="json" rows="5" style="font:13px ui-monospace,monospace"></textarea><input type="file" id="jsonFile" accept=".json,application/json"></label>
+  <div class="err" id="eNew"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Create</button></div></form>`);
+  const f=$('#fNew');f.type.onchange=()=>{f.visibility.value=f.type.value==='sop'?'all':'department'};
+  f.from.onchange=()=>$('#jsonWrap').hidden=f.from.value!=='json';
+  $('#jsonFile').onchange=e=>{const x=e.target.files[0];if(x)x.text().then(t=>f.json.value=t)};
+  f.onsubmit=async e=>{e.preventDefault();let content;
+    try{if(f.from.value==='sample')content=sampleContent();else if(f.from.value==='json'){content=JSON.parse(f.json.value);if(!Array.isArray(content.secs))throw 0}
+      else{content={meta:{...sampleContent().meta,org:ME.depts.find(d=>d.id===deptId).name},secs:[],refs:[],memos:[]}}}
+    catch(x){$('#eNew').textContent='That isn’t valid PACT data.';return}
+    try{const r=await api('POST','/api/docs',{dept_id:deptId,title:f.title.value,type:f.type.value,visibility:f.visibility.value,content});closeGen();location.hash='doc-'+r.id}
+    catch(x){$('#eNew').textContent=x.message}};
+}
+function requestDialog(d){
+  gen(`<h2>Request read access</h2><p class="sub2">${esc(d.code)} · ${esc(d.name)}. If approved, you can read its published SOPs. An admin there decides, and access lasts up to a year before it’s renewed.</p>
+  <form class="form" id="fReq"><label>Who you are and why you need access<textarea name="reason" rows="3" required placeholder="Union steward representing ECD dispatchers"></textarea></label>
+  <div class="err" id="eReq"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Send request</button></div></form>`);
+  $('#fReq').onsubmit=async e=>{e.preventDefault();try{await api('POST','/api/requests',{dept_id:d.id,reason:e.target.reason.value});closeGen();ME=await api('GET','/api/me');viewHome()}catch(x){$('#eReq').textContent=x.message}};
+}
+
+/* ----- admin ----- */
+let adminTab='requests';
+async function viewAdmin(){
+  if(!isAdminAny()){location.hash='home';return}
+  const site=ME.user.is_admin,mine=ME.depts.filter(d=>site||d.role==='admin');
+  const tabs=[['requests','Access requests'],['grants','Read access'],['people','People and roles'],...(site?[['depts','Departments']]:[]),['log','Activity log']];
+  showShell(`${topBar()}<div class="sh-main"><h2>Admin</h2><p class="lede">${site?'You’re a site administrator.':'You administer '+mine.map(d=>esc(d.code)).join(', ')+'.'}</p>
+  <div class="tabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" data-tab="${k}" aria-selected="${k===adminTab}">${l}</button>`).join('')}</div><div id="adm">Loading…</div></div>`);
+  $('#shell').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{adminTab=b.dataset.tab;viewAdmin()});
+  const el=$('#adm');
+  try{
+  if(adminTab==='requests'){const rq=await api('GET','/api/requests');
+    el.innerHTML=rq.length?rq.map(r=>`<div class="box"><div class="row2"><b>${esc(r.user_name)}</b><span class="tag">${esc(r.username)}</span><span class="tag">${esc(r.dept_code)}</span><span style="color:var(--mut);font-size:14px">${esc(fmtDate(r.created_at.slice(0,10)))}</span></div>
+      <p style="margin:8px 0">${esc(r.reason)}</p><div class="row2"><label class="dep">Can see <select data-scope="${r.id}"><option value="published">Published SOPs</option><option value="restricted">Published SOPs and department-only parts</option></select></label>
+      <label class="dep">Until <input type="date" data-exp="${r.id}" value="${plus1y()}"></label><button class="pri" data-ok="${r.id}">Approve</button><button data-no="${r.id}">Deny</button></div></div>`).join(''):'<p class="lede">No requests waiting.</p>';
+    el.querySelectorAll('[data-ok],[data-no]').forEach(b=>b.onclick=async()=>{const id=b.dataset.ok||b.dataset.no;
+      await api('POST',`/api/requests/${id}/decide`,{approve:!!b.dataset.ok,scope:el.querySelector(`[data-scope="${id}"]`).value,expires_on:el.querySelector(`[data-exp="${id}"]`).value});viewAdmin()})}
+  if(adminTab==='grants'){const gs=await api('GET','/api/grants');
+    el.innerHTML=gs.length?`<table class="tbl"><thead><tr><th>Person</th><th>Dept</th><th>Can see</th><th>Until</th><th>Reason</th><th></th></tr></thead><tbody>${gs.map(g=>`<tr><td>${esc(g.user_name)}</td><td>${esc(g.dept_code)}</td>
+      <td><select data-gs="${g.id}"><option value="published"${g.scope==='published'?' selected':''}>Published SOPs</option><option value="restricted"${g.scope==='restricted'?' selected':''}>Plus department-only parts</option></select></td>
+      <td><input type="date" data-ge="${g.id}" value="${esc(g.expires_on)}">${g.expired?' <span class="tag warn">Expired</span>':''}</td><td>${esc(g.reason||'')}</td><td><button data-gr="${g.id}">Remove</button></td></tr>`).join('')}</tbody></table>`:'<p class="lede">Nobody outside the department has read access.</p>';
+    el.querySelectorAll('[data-gs]').forEach(x=>x.onchange=()=>api('PUT',`/api/grants/${x.dataset.gs}`,{scope:x.value}));
+    el.querySelectorAll('[data-ge]').forEach(x=>x.onchange=()=>api('PUT',`/api/grants/${x.dataset.ge}`,{expires_on:x.value}).then(viewAdmin));
+    el.querySelectorAll('[data-gr]').forEach(x=>x.onclick=async()=>{if(!x.dataset.armed){x.dataset.armed=1;x.textContent='Click to confirm';return}await api('PUT',`/api/grants/${x.dataset.gr}`,{revoke:true});viewAdmin()})}
+  if(adminTab==='people'){const us=await api('GET','/api/admin/users');
+    el.innerHTML=`${site?`<div class="box"><b>Add a person</b><form class="form" id="fUser" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin-top:10px">
+      <label>Name<input name="name" required></label><label>Username<input name="username" required></label><label>Temporary password<input name="password" required minlength="10"></label>
+      <label class="chk" style="align-self:end"><input type="checkbox" name="is_admin"> Site administrator</label><div class="err" id="eUser" style="grid-column:1/-1"></div><button class="pri" style="justify-self:start">Add person</button></form>
+      <p style="font-size:14px;color:var(--mut);margin:8px 0 0">They’ll be asked to pick their own password the first time they sign in.</p></div>`:''}
+      <div class="scroll"><table class="tbl"><thead><tr><th>Person</th>${mine.map(d=>`<th>${esc(d.code)} role</th>`).join('')}${site?'<th>Account</th>':''}</tr></thead><tbody>${us.map(u=>`<tr><td><b>${esc(u.name)}</b><br><span style="color:var(--mut);font-size:13px">${esc(u.username)}${u.is_admin?' · site admin':''}${u.active?'':' · deactivated'}</span></td>
+      ${mine.map(d=>`<td><select data-role="${d.id}:${u.id}"><option value="">None</option>${Object.keys(roleName).map(k=>`<option value="${k}"${u.roles[d.id]===k?' selected':''}>${roleName[k]}</option>`).join('')}</select></td>`).join('')}
+      ${site?`<td><div class="row2"><button data-reset="${u.id}">Reset password</button><button data-act2="${u.id}" data-on="${u.active?0:1}">${u.active?'Deactivate':'Reactivate'}</button>${u.id!==ME.user.id?`<button data-sa="${u.id}" data-on="${u.is_admin?0:1}">${u.is_admin?'Remove site admin':'Make site admin'}</button>`:''}</div></td>`:''}</tr>`).join('')}</tbody></table></div>
+      <p style="font-size:14px;color:var(--mut)">Viewer: reads published and department-only parts. Editor: changes drafts and writes memos. Approver: publishes, sends drafts back and decides on memos. Admin: also manages roles and read-access requests.</p>`;
+    if(site)$('#fUser').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));try{await api('POST','/api/admin/users',{...f,is_admin:!!f.is_admin});viewAdmin()}catch(x){$('#eUser').textContent=x.message}};
+    el.querySelectorAll('[data-role]').forEach(x=>x.onchange=async()=>{const [d,u]=x.dataset.role.split(':');try{await api('PUT',`/api/admin/depts/${d}/members/${u}`,{role:x.value||null})}catch(e){x.closest('td').insertAdjacentHTML('beforeend',`<div class="err">${esc(e.message)}</div>`)}});
+    el.querySelectorAll('[data-reset]').forEach(x=>x.onclick=()=>{gen(`<h2>Reset password</h2><form class="form" id="fRs"><label>New temporary password<input name="p" required minlength="10"></label><p class="sub2">They’ll pick their own password at their next sign-in. Any open sessions are signed out.</p><div class="err" id="eRs"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Reset</button></div></form>`);
+      $('#fRs').onsubmit=async e=>{e.preventDefault();try{await api('PUT',`/api/admin/users/${x.dataset.reset}`,{password:e.target.p.value});closeGen()}catch(er){$('#eRs').textContent=er.message}}});
+    el.querySelectorAll('[data-act2]').forEach(x=>x.onclick=()=>api('PUT',`/api/admin/users/${x.dataset.act2}`,{active:x.dataset.on==='1'}).then(viewAdmin,er=>alert2(er)));
+    el.querySelectorAll('[data-sa]').forEach(x=>x.onclick=()=>api('PUT',`/api/admin/users/${x.dataset.sa}`,{is_admin:x.dataset.on==='1'}).then(viewAdmin,er=>alert2(er)))}
+  if(adminTab==='depts'){
+    el.innerHTML=`<div class="box"><b>Add a department</b><form class="form" id="fDept" style="grid-template-columns:140px minmax(0,1fr) auto;align-items:end;margin-top:10px"><label>Code<input name="code" required maxlength="20" placeholder="FIRE"></label><label>Name<input name="name" required placeholder="Fire and Rescue"></label><button class="pri">Add</button><div class="err" id="eDept" style="grid-column:1/-1"></div></form></div>
+      <table class="tbl"><thead><tr><th>Code</th><th>Name</th></tr></thead><tbody>${ME.depts.map(d=>`<tr><td>${esc(d.code)}</td><td>${esc(d.name)}</td></tr>`).join('')}</tbody></table>`;
+    $('#fDept').onsubmit=async e=>{e.preventDefault();try{await api('POST','/api/admin/depts',Object.fromEntries(new FormData(e.target)));ME=await api('GET','/api/me');viewAdmin()}catch(x){$('#eDept').textContent=x.message}}}
+  if(adminTab==='log'){const lg=await api('GET','/api/audit');
+    el.innerHTML=`<div class="scroll"><table class="tbl"><thead><tr><th>When</th><th>Who</th><th>Dept</th><th>What</th><th>Details</th></tr></thead><tbody>${lg.map(a=>`<tr><td style="white-space:nowrap">${esc(new Date(a.at).toLocaleString())}</td><td>${esc(a.user_name||'')}</td><td>${esc(a.dept_code||'')}</td><td>${esc(a.action)}</td><td style="font-size:13px;color:var(--mut)">${esc(a.target||'')} ${esc(a.detail||'')}</td></tr>`).join('')}</tbody></table></div>`}
+  }catch(x){el.innerHTML=`<p class="err">${esc(x.message)}</p>`}
+}
+const alert2=e=>gen(`<h2>That didn’t work</h2><p>${esc(e.message)}</p><div class="dfoot"><button class="pri" data-close>OK</button></div>`);
+
+/* ----- documents ----- */
+let saving=false,dirty=false,blocked=false;
+async function openDoc(id,opt={}){
+  if(SRV&&SRV.doc.id!==id)await flushSave();
+  const q=opt.version?`?version=${opt.version}`:opt.view==='published'?'?view=published':'';
+  let d;try{d=await api('GET',`/api/docs/${id}${q}`)}catch(x){showShell(`${topBar()}<div class="sh-main"><h2>Can’t open that document</h2><p class="lede">${esc(x.message)}</p><button data-go="home">Back to documents</button></div>`);return}
+  SRV={doc:d.doc,view:d.view,version:d.version,versionInfo:d.versionInfo,rev:d.rev,can:d.can,filtered:d.filtered};
+  S=norm(d.content);S.memos=d.memos||[];sel=S.secs[0]?.id;hist=[];fut=[];blocked=false;dirty=false;snooze=false;
+  showEditor();document.title=`${d.doc.title} · PACT`;
+  ['#mEdit','#bUndo','#bRedo','#bHead','#bData'].forEach(x=>$(x).hidden=RO());$('#dReset').hidden=true;
+  $('#status').textContent=SRV.view==='draft'?(RO()?'':'Saved'):'';
+  setMode(RO()?'prev':'edit');
+}
+function srvBar(){
+  const d=SRV.doc,c=SRV.can,v=SRV.view,el=$('#docbar');el.classList.add('on');
+  let st,note='';
+  if(v==='draft'){st=d.draft_state==='submitted'?`Draft waiting for approval${d.submitted_by?' (sent by '+esc(d.submitted_by)+')':''}`:`Draft${d.published_version?` · version ${d.published_version} is published`:' · not published yet'}`;
+    if(d.state_note)note=esc(d.state_note);if(d.draft_state==='submitted'&&!c.approve)note='This draft is locked while it waits for an approver. They can publish it or send it back for more edits.'}
+  else{const i=SRV.versionInfo;st=`Published version ${i.version}${i.published_by?' · approved by '+esc(i.published_by):''} · ${esc(fmtDate(i.published_at.slice(0,10)))}`;
+    if(v==='version'&&i.version!==d.published_version)note=`You’re looking at an older version. The current published version is ${d.published_version}.`}
+  if(SRV.filtered)note=(note?note+' ':'')+`Some parts are for ${esc(d.dept_code)} staff only and are shown as placeholders.`;
+  el.innerHTML=`<button id="dbHome">← Documents</button><span class="dt2">${esc(d.title)}</span><span class="tag">${esc(d.dept_code)}</span><span class="st2">${st}</span><span class="sp"></span>
+    ${c.readDraft?`<div class="seg" role="group" aria-label="Version"><button data-v="draft" aria-pressed="${v==='draft'}">Draft</button><button data-v="published" aria-pressed="${v!=='draft'}"${d.published_version?'':' disabled'}>Published</button></div>`:''}
+    ${v==='draft'&&d.draft_state==='editing'&&c.edit?'<button id="dbSubmit">Send for approval</button>':''}
+    ${v==='draft'&&c.approve?`${d.draft_state==='submitted'?'<button id="dbReturn">Send back</button>':''}<button class="pri" id="dbPublish">${d.draft_state==='submitted'?'Approve and publish':'Publish'}</button>`:''}
+    ${c.member?'<button id="dbHist">History</button>':''}${c.approve?'<button id="dbSet">Settings</button>':''}
+    ${note?`<div class="snote">${note}</div>`:''}`;
+  const on=(id,f)=>{const b=el.querySelector(id);if(b)b.onclick=f};
+  on('#dbHome',()=>{location.hash='home'});
+  el.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>openDoc(d.id,{view:b.dataset.v}));
+  on('#dbSubmit',()=>stateDialog('submit'));on('#dbReturn',()=>stateDialog('return'));on('#dbPublish',()=>stateDialog('publish'));
+  on('#dbHist',historyDialog);on('#dbSet',settingsDialog);
+}
+async function stateDialog(kind){
+  await flushSave();
+  const t={submit:['Send for approval','An approver will review the draft. It’s locked for editing until they publish it or send it back.','Note for the approver (optional)','Send'],
+    return:['Send back for more edits','The draft unlocks so editors can keep working. Say what needs to change.','What needs to change','Send back'],
+    publish:['Publish this draft','Everyone who can read this document will see the new version right away. Every subsection that changed gets your name and today’s date as its approval.','Note for the version history (optional)','Publish']}[kind];
+  gen(`<h2>${t[0]}</h2><p class="sub2">${t[1]}</p><form class="form" id="fSt"><label>${t[2]}<textarea name="note" rows="3"></textarea></label><div class="err" id="eSt"></div>
+    <div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">${t[3]}</button></div></form>`);
+  $('#fSt').onsubmit=async e=>{e.preventDefault();try{const r=await api('POST',`/api/docs/${SRV.doc.id}/${kind}`,{note:e.target.note.value});closeGen();await openDoc(SRV.doc.id);
+    if(kind==='publish'){const n=$('#docbar');n.insertAdjacentHTML('beforeend',`<div class="snote">Published version ${r.version}. ${r.changed} subsection${r.changed===1?'':'s'} got your approval stamp.</div>`)}}catch(x){$('#eSt').textContent=x.message}};
+}
+async function historyDialog(){
+  let vs;try{vs=await api('GET',`/api/docs/${SRV.doc.id}/versions`)}catch(x){alert2(x);return}
+  gen(`<h2>Version history</h2><p class="sub2">${esc(SRV.doc.title)}</p>${vs.length?`<table class="tbl"><thead><tr><th>Version</th><th>Published</th><th>Approved by</th><th>Note</th><th></th></tr></thead><tbody>${vs.map(v=>`<tr><td>${v.version}</td><td>${esc(fmtDate(v.published_at.slice(0,10)))}</td><td>${esc(v.published_by)}${v.submitted_by?`<br><span style="font-size:13px;color:var(--mut)">sent by ${esc(v.submitted_by)}</span>`:''}</td><td>${esc(v.note||'')}</td><td><button data-ver="${v.version}">View</button></td></tr>`).join('')}</tbody></table>`:'<p>Nothing has been published yet.</p>'}
+    <div class="dfoot"><button class="pri" data-close>Close</button></div>`);
+  $('#genBody').querySelectorAll('[data-ver]').forEach(b=>b.onclick=()=>{closeGen();openDoc(SRV.doc.id,{version:+b.dataset.ver})});
+}
+function settingsDialog(){const d=SRV.doc;
+  gen(`<h2>Document settings</h2><form class="form" id="fDs"><label>Title<input name="title" value="${esc(d.title)}" required></label>
+    <label>Type<select name="type">${Object.entries(typeName).map(([k,l])=>`<option value="${k}"${d.type===k?' selected':''}>${l}</option>`).join('')}</select></label>
+    <label>Who can read the published version<select name="visibility"><option value="all"${d.visibility==='all'?' selected':''}>Everyone with a PACT account</option><option value="department"${d.visibility==='department'?' selected':''}>${esc(d.dept_code)} only</option></select></label>
+    <p class="sub2">To keep only some sections inside the department, tick “Department only” on those sections in the editor instead.</p>
+    <div class="err" id="eDs"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Save</button></div></form>`);
+  $('#fDs').onsubmit=async e=>{e.preventDefault();try{await api('PUT',`/api/docs/${d.id}/settings`,Object.fromEntries(new FormData(e.target)));closeGen();openDoc(d.id,{view:SRV.view})}catch(x){$('#eDs').textContent=x.message}};
+}
+/* saving drafts */
+function srvSave(){
+  if(!SRV||!SRV.can.edit||SRV.view!=='draft'||blocked)return;
+  dirty=true;clearTimeout(saveT);$('#status').textContent='Saving…';saveT=setTimeout(pushSave,700);
+}
+async function pushSave(){
+  if(saving){saveT=setTimeout(pushSave,300);return}
+  if(!dirty||blocked)return;saving=true;dirty=false;
+  try{const r=await api('PUT',`/api/docs/${SRV.doc.id}/draft`,{content:JSON.parse(body()),rev:SRV.rev});SRV.rev=r.rev;$('#status').textContent=dirty?'Saving…':'Saved'}
+  catch(x){
+    if(x.status===409||x.status===423){blocked=true;$('#status').textContent='Not saved';
+      $('#docbar').insertAdjacentHTML('beforeend',`<div class="snote bad">${esc(x.message)} <button id="dbReload">Reload</button></div>`);$('#dbReload').onclick=()=>openDoc(SRV.doc.id)}
+    else{dirty=true;$('#status').textContent='Not saved yet. Retrying…';saveT=setTimeout(pushSave,5000)}
+  }finally{saving=false}
+}
+async function flushSave(){clearTimeout(saveT);if(dirty&&!blocked)await pushSave();while(saving)await new Promise(r=>setTimeout(r,100))}
+window.addEventListener('beforeunload',e=>{if(SRV&&(dirty||saving)){e.preventDefault();e.returnValue=''}});
+
+/* ----- routing and start-up ----- */
+async function route(){
+  const h=location.hash.slice(1);
+  try{
+    if(!ME){try{ME=await api('GET','/api/me')}catch(x){if(x.status===401){SRV=null;const s=await api('GET','/api/setup');return s.needed?viewSetup():viewLogin()}throw x}}
+    if(ME.user.must_change)return viewAccount(true);
+    const m=/^doc-(\d+)$/.exec(h);
+    if(m){if(!SRV||SRV.doc.id!==+m[1]||$('#shell').classList.contains('on'))await openDoc(+m[1]);return}
+    await flushSave();SRV=null;$('#docbar').classList.remove('on');
+    if(h==='admin')return viewAdmin();
+    if(h==='account')return viewAccount(false);
+    ME=await api('GET','/api/me');return viewHome();
+  }catch(x){showShell(`${topBar()}<div class="sh-main"><h2>PACT can’t reach its server</h2><p class="lede">${esc(x.message)}</p><button onclick="location.reload()">Try again</button></div>`)}
+}
+window.srvBar=srvBar;
+(async function boot(){
+  // On its own server PACT uses accounts and shared storage. Opened as a plain file (or inside
+  // the Claude viewer) it falls back to the single-browser version.
+  let server=false;
+  if(location.protocol.startsWith('http')){try{const r=await fetch('/api/setup',{credentials:'same-origin'});server=r.ok&&(r.headers.get('content-type')||'').includes('json')}catch(e){}}
+  if(!server){loadLocal();renderAll();$('#status').textContent='Saved in this browser';return}
+  window.addEventListener('hashchange',route);route();
+})();
+
 }
 </script>
 </body>

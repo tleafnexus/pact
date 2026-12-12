@@ -1,0 +1,13 @@
+services:
+  pact:
+    build: .
+    container_name: pact
+    restart: unless-stopped
+    ports:
+      - "7228:7228"   # 7228 spells PACT on a phone keypad
+    volumes:
+      - ./data:/data  # database and uploaded memos live here: back this folder up
+    environment:
+      - TZ=America/Denver
+      # - COOKIE_SECURE=1   # turn on once PACT is served over HTTPS
+      # - TRUST_PROXY=1     # turn on when PACT sits behind a reverse proxy
