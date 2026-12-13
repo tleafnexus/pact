@@ -310,3 +310,21 @@ test('read-access requests: approvers decide by default; each department picks w
   assert.equal((await S('GET', '/api/audit')).status, 403); // still not an admin
   assert.ok((await A('GET', '/api/audit')).body.some(a => a.action === 'dept.grant_role'));
 });
+
+test('department admins can delete a document after typing its title', async () => {
+  const r = await E('POST', '/api/docs', { dept_id: deptId, title: 'Throwaway test', type: 'other' });
+  const id = r.body.id;
+  await A('POST', `/api/docs/${id}/publish`, { approve_rest: true });
+  const fd = new FormData(); fd.append('file', new Blob(['%PDF-1.4 test'], { type: 'application/pdf' }), 'memo.pdf');
+  const up = await E('POST', `/api/docs/${id}/files`, null, fd);
+  assert.equal(up.status, 200, JSON.stringify(up.body));
+  const fid = up.body.id;
+  assert.equal((await E('DELETE', `/api/docs/${id}`, { confirm: 'Throwaway test' })).status, 403); // editors can't
+  assert.equal((await A('DELETE', `/api/docs/${id}`, { confirm: 'Throwaway' })).status, 400);  // title must match
+  assert.equal((await A('DELETE', `/api/docs/${id}`, { confirm: 'Throwaway test', reason: 'test doc' })).status, 200);
+  assert.equal((await A('GET', `/api/docs/${id}`)).status, 404);
+  assert.equal((await A('GET', `/api/files/${fid}`)).status, 404);
+  assert.ok(!(await A('GET', '/api/docs')).body.some(d => d.id === id));
+  const log = (await A('GET', '/api/audit')).body.find(a => a.action === 'doc.delete');
+  assert.ok(log && /Throwaway test/.test(log.detail));
+});

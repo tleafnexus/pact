@@ -289,6 +289,25 @@ app.put('/api/docs/:id/settings', wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// Deleting a document removes its draft, every version, memos and uploaded files for good.
+// Department admins only, and they must type the title to confirm. The activity log keeps a record.
+app.delete('/api/docs/:id', wrap(async (req, res) => {
+  const { doc, acc } = await ctxDoc(req, req.params.id);
+  if (!acc.manage) fail(403, 'Only department admins can delete a document.');
+  if (String(req.body.confirm || '').trim() !== doc.title.trim()) fail(400, 'Type the document’s title exactly to confirm.');
+  const files = await db('files').where({ doc_id: doc.id }).select('stored');
+  const versions = (await db('doc_versions').where({ doc_id: doc.id }).count({ n: '*' }))[0].n;
+  await db.transaction(async trx => {
+    await trx('memos').where({ doc_id: doc.id }).del();
+    await trx('files').where({ doc_id: doc.id }).del();
+    await trx('doc_versions').where({ doc_id: doc.id }).del();
+    await trx('docs').where({ id: doc.id }).del();
+  });
+  for (const f of files) fs.promises.unlink(path.join(UPLOAD_DIR, f.stored)).catch(() => {});
+  await audit(req, doc.dept_id, 'doc.delete', `doc:${doc.id}`, { title: doc.title, versions: Number(versions), files: files.length, reason: str(req.body.reason, 500) || undefined });
+  res.json({ ok: true });
+}));
+
 app.post('/api/docs/:id/submit', wrap(async (req, res) => {
   const { doc, acc } = await ctxDoc(req, req.params.id);
   if (!acc.edit) fail(403, 'You need editor access.');

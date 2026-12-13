@@ -22,6 +22,8 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 <body>
 <style>
 #shell{display:none;min-height:100vh;background:var(--bg)}
+.danger{margin-top:18px;padding:12px 14px;border:1px solid #d9a3a8;border-radius:8px}.danger p{margin:4px 0 10px;font-size:14px;color:var(--mut)}
+button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disabled{opacity:.45;cursor:not-allowed}
 .reqnote{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:12px 16px;margin:0 0 20px;border-radius:8px;background:#fff6bf;color:#111;border:1px solid #e0cf55}
 #shell.on{display:block}
 .sh-top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line)}
@@ -1315,8 +1317,17 @@ function settingsDialog(){const d=SRV.doc;
     <label>Type<select name="type">${Object.entries(typeName).map(([k,l])=>`<option value="${k}"${d.type===k?' selected':''}>${l}</option>`).join('')}</select></label>
     <label>Who can read the published version<select name="visibility"><option value="all"${d.visibility==='all'?' selected':''}>Everyone with a PACT account</option><option value="department"${d.visibility==='department'?' selected':''}>${esc(d.dept_code)} only</option></select></label>
     <p class="sub2">To keep only some sections inside the department, tick “Department only” on those sections in the editor instead.</p>
-    <div class="err" id="eDs"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Save</button></div></form>`);
+    <div class="err" id="eDs"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Save</button></div></form>
+    ${SRV.can.manage?`<div class="danger"><b>Delete this document</b><p>Removes the draft, every published version, its memos and their uploaded files. This can’t be undone.</p><button type="button" class="bad" id="dsDel">Delete document…</button></div>`:''}`);
+  if($('#dsDel'))$('#dsDel').onclick=deleteDialog;
   $('#fDs').onsubmit=async e=>{e.preventDefault();try{await api('PUT',`/api/docs/${d.id}/settings`,Object.fromEntries(new FormData(e.target)));closeGen();openDoc(d.id,{view:SRV.view})}catch(x){$('#eDs').textContent=x.message}};
+}
+function deleteDialog(){const d=SRV.doc;
+  gen(`<h2>Delete “${esc(d.title)}”?</h2><p class="sub2">This permanently removes the draft${d.published_version?`, all ${d.latest_version||d.published_version} published version${(d.latest_version||d.published_version)>1?'s':''}`:''}, its memos and their uploaded files. Nobody can open it afterwards, and it can’t be undone. The activity log keeps a note that it was deleted.</p>
+    <form class="form" id="fDel"><label>Type the title to confirm<input name="confirm" autocomplete="off" placeholder="${esc(d.title)}"></label><label>Reason (optional, for the activity log)<input name="reason" maxlength="500" placeholder="Test document"></label>
+    <div class="err" id="eDel"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="bad" id="delGo" disabled>Delete for good</button></div></form>`);
+  const f=$('#fDel');f.confirm.oninput=()=>$('#delGo').disabled=f.confirm.value.trim()!==d.title.trim();f.confirm.focus();
+  f.onsubmit=async e=>{e.preventDefault();try{clearTimeout(saveT);dirty=false;blocked=true;await api('DELETE',`/api/docs/${d.id}`,{confirm:f.confirm.value,reason:f.reason.value});closeGen();SRV=null;blocked=false;location.hash='home'}catch(x){blocked=false;$('#eDel').textContent=x.message}};
 }
 /* saving drafts */
 function srvSave(){
