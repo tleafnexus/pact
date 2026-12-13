@@ -61,7 +61,7 @@ Open `http://<server>:7228` (7228 spells PACT on a phone keypad). The first visi
 
 ## Bringing in an existing SOP
 1. Get the SOP into PACT data (`.json`):
-   - **Scanned PDF:** `tools/import_scanned_sop.py` runs on OCR output (see the comments at the top of the file). You give it an outline listing each subsection's title and starting page; `tools/outline-sections-v-vi.json` is the one used for Sections V–VI. The converter ignores the scan's paragraph numbers (PACT renumbers), uses the indentation for structure, and treats A/1/a markers as list levels.
+   - **Scanned PDF:** `tools/import_scanned_sop.py` runs on OCR output (see the comments at the top of the file). You give it an outline listing each subsection's title and starting page; `tools/outline-full-sop.json` is the one used for the 2017 SOP (Sections I–XII and Addendum A, from four scans). The converter ignores the scan's paragraph numbers (PACT renumbers), uses the indentation for structure, and treats A/1/a markers as list levels.
    - **Word originals,** if they exist, convert more accurately than scans.
 2. **New document → Start from: a PACT data file**, then open the `.json`.
 3. Proofread it against the binder. Until the first publish, the original approval names and dates can be edited.

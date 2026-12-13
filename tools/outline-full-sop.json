@@ -1,0 +1,867 @@
+{
+ "org": "Bernalillo County Emergency Communications Department",
+ "start": 1,
+ "sources": {
+  "a": {
+   "dir": "/tmp/ocr_ch13",
+   "skip": [
+    19
+   ],
+   "last_page": 116
+  },
+  "b": {
+   "dir": "/tmp/ocr_ch4",
+   "skip": [],
+   "last_page": 58
+  },
+  "c": {
+   "dir": "/tmp/sopocr",
+   "skip": [
+    66,
+    67
+   ],
+   "last_page": 76
+  },
+  "d": {
+   "dir": "/tmp/ocr_ch712",
+   "skip": [
+    113
+   ],
+   "last_page": 128
+  }
+ },
+ "sections": [
+  {
+   "title": "Organization and Function",
+   "src": "a",
+   "subs": [
+    {
+     "title": "Introduction",
+     "page": 11
+    },
+    {
+     "title": "Position and Assignments",
+     "page": 12
+    },
+    {
+     "title": "Command Protocols",
+     "page": 14
+    },
+    {
+     "title": "ECO Applicant Selection Process",
+     "page": 15
+    },
+    {
+     "title": "Promotion",
+     "page": 17
+    },
+    {
+     "title": "Chain of Command and Organization Chart",
+     "page": 18
+    },
+    {
+     "title": "Disclaimer",
+     "page": 20
+    },
+    {
+     "title": "Job Descriptions",
+     "page": 21
+    },
+    {
+     "title": "Director Notification",
+     "page": 22
+    }
+   ]
+  },
+  {
+   "title": "Administration",
+   "src": "a",
+   "subs": [
+    {
+     "title": "Procedural Changes",
+     "page": 23
+    },
+    {
+     "title": "Orders and Memoranda",
+     "page": 24
+    },
+    {
+     "title": "F.C.C. Rules and Regulations",
+     "page": 25
+    },
+    {
+     "title": "Records and File Retention (Audio & NCIC)",
+     "page": 27
+    },
+    {
+     "title": "Forms",
+     "page": 28
+    },
+    {
+     "title": "Complaint Processing Procedure",
+     "page": 29
+    },
+    {
+     "title": "Standby and Low Person (Forced Overtime) Procedures",
+     "page": 32
+    },
+    {
+     "title": "Logging Overtime",
+     "page": 37
+    },
+    {
+     "title": "Shift Trades",
+     "page": 38
+    },
+    {
+     "title": "Volunteer Overtime Cancellation",
+     "page": 39
+    },
+    {
+     "title": "Relief after Traumatic Incidents",
+     "page": 40
+    },
+    {
+     "title": "Safety Monitor Program",
+     "page": 41
+    },
+    {
+     "title": "Cash Fund Management",
+     "page": 42
+    },
+    {
+     "title": "Distribution and Storage of Directives",
+     "page": 44
+    },
+    {
+     "title": "Computer Security and Back-up",
+     "page": 45
+    },
+    {
+     "title": "Grievance Review",
+     "page": 47
+    },
+    {
+     "title": "Administrative & Analytical Reporting Program",
+     "page": 48
+    },
+    {
+     "title": "ECO Conduct",
+     "page": 51
+    },
+    {
+     "title": "Terrorism Alerts",
+     "page": 52
+    },
+    {
+     "title": "E9-1-1 and Telephone Failure Procedures",
+     "page": 53
+    },
+    {
+     "title": "ECO Performance Evaluation",
+     "page": 57
+    },
+    {
+     "title": "Early Warning System",
+     "page": 59
+    },
+    {
+     "title": "Performance Measures",
+     "page": 61
+    },
+    {
+     "title": "Employee Assistance Program",
+     "page": 63
+    },
+    {
+     "title": "Dissemination of Data",
+     "page": 64
+    },
+    {
+     "title": "Quality Assurance Checks",
+     "page": 65
+    },
+    {
+     "title": "Emergency Communications Evacuation Plan",
+     "page": 67
+    }
+   ]
+  },
+  {
+   "title": "General Personnel Rules",
+   "src": "a",
+   "subs": [
+    {
+     "title": "General Rules",
+     "page": 74
+    },
+    {
+     "title": "Relief by On-Coming Shift",
+     "page": 78
+    },
+    {
+     "title": "Training",
+     "page": 79
+    },
+    {
+     "title": "Confidentially of Information",
+     "page": 80
+    },
+    {
+     "title": "Personal Phone Calls & Cell Phone Usage",
+     "page": 82
+    },
+    {
+     "title": "Current Address & Telephone Number",
+     "page": 83
+    },
+    {
+     "title": "Long Distance Phone Calls",
+     "page": 84
+    },
+    {
+     "title": "Employee Absence",
+     "page": 85
+    },
+    {
+     "title": "Breaks",
+     "page": 86
+    },
+    {
+     "title": "Smoking",
+     "page": 87
+    },
+    {
+     "title": "Food and Drink in Communications",
+     "page": 88
+    },
+    {
+     "title": "Weapons",
+     "page": 89
+    },
+    {
+     "title": "Drugs/Alcohol",
+     "page": 90
+    },
+    {
+     "title": "Profanity",
+     "page": 91
+    },
+    {
+     "title": "Medications",
+     "page": 92
+    },
+    {
+     "title": "Dress Codes",
+     "page": 93
+    },
+    {
+     "title": "“Fridays”",
+     "page": 94
+    },
+    {
+     "title": "Safety Rules",
+     "page": 95
+    },
+    {
+     "title": "Stand-by",
+     "page": 97
+    },
+    {
+     "title": "On Call Pager",
+     "page": 99
+    },
+    {
+     "title": "Equipment",
+     "page": 100
+    },
+    {
+     "title": "Gratuities",
+     "page": 101
+    },
+    {
+     "title": "Security Procedures",
+     "page": 102
+    },
+    {
+     "title": "Fax Machines",
+     "page": 104
+    },
+    {
+     "title": "Rules of Conduct",
+     "page": 105
+    },
+    {
+     "title": "Disciplinary Action",
+     "page": 108
+    },
+    {
+     "title": "Employee Recognition",
+     "page": 110
+    },
+    {
+     "title": "County Liability & Reporting Procedures",
+     "page": 112
+    },
+    {
+     "title": "Workplace Violence Reporting",
+     "page": 113
+    },
+    {
+     "title": "Social Media Policy",
+     "page": 114
+    }
+   ]
+  },
+  {
+   "title": "Telephone Procedures",
+   "src": "b",
+   "subs": [
+    {
+     "title": "Telephone Information Procedures",
+     "page": 1
+    },
+    {
+     "title": "Duties of the Phone ECO",
+     "page": 2
+    },
+    {
+     "title": "Operator Name and Number",
+     "page": 3
+    },
+    {
+     "title": "Vesta Phone System",
+     "page": 4
+    },
+    {
+     "title": "Emergency Rule",
+     "page": 8
+    },
+    {
+     "title": "Telephone Skills and Techniques",
+     "page": 10
+    },
+    {
+     "title": "Listening Skills",
+     "page": 12
+    },
+    {
+     "title": "Telephone Answering Instructions",
+     "page": 13
+    },
+    {
+     "title": "Telephone Courtesy",
+     "page": 15
+    },
+    {
+     "title": "Administrative and Information Calls",
+     "page": 16
+    },
+    {
+     "title": "9-1-1 Hang-up /Abandoned /Silent Calls/ANI – ALI, etc.",
+     "page": 17
+    },
+    {
+     "title": "Call Taking Procedures",
+     "page": 19
+    },
+    {
+     "title": "VoIP and Telematics Calls",
+     "page": 23
+    },
+    {
+     "title": "Logging Call/CAD information",
+     "page": 26
+    },
+    {
+     "title": "Transferring Calls",
+     "page": 28
+    },
+    {
+     "title": "Calls with Language Barriers",
+     "page": 30
+    },
+    {
+     "title": "Handling Medical and Fire Calls",
+     "page": 31
+    },
+    {
+     "title": "MDC (Metropolitan Detention Center) Incidents",
+     "page": 43
+    },
+    {
+     "title": "Missing Persons Calls for Service",
+     "page": 45
+    },
+    {
+     "title": "Lost Hiker Calls",
+     "page": 47
+    },
+    {
+     "title": "Mental Health calls & calls from NMCAL (NM Crisis and Access Line)",
+     "page": 49
+    },
+    {
+     "title": "Pajarito Mesa Structure ID’s",
+     "page": 51
+    },
+    {
+     "title": "Other Call Taking Concerns",
+     "page": 52
+    },
+    {
+     "title": "TDD/TTY",
+     "page": 55
+    },
+    {
+     "title": "Phonetic Alphabet",
+     "page": 57
+    },
+    {
+     "title": "Military Time",
+     "page": 58
+    }
+   ]
+  },
+  {
+   "title": "Media Requests and Response",
+   "src": "c",
+   "subs": [
+    {
+     "title": "Media Policy",
+     "page": 1
+    },
+    {
+     "title": "Authorized Release of Media Info",
+     "page": 3
+    },
+    {
+     "title": "News Media Information Guidelines, TV, etc.",
+     "page": 4
+    }
+   ]
+  },
+  {
+   "title": "Radio ECO Functions",
+   "src": "c",
+   "subs": [
+    {
+     "title": "Responsibilities of the Radio Dispatcher",
+     "page": 5
+    },
+    {
+     "title": "Terms of Use",
+     "page": 6
+    },
+    {
+     "title": "Use of Radio Equipment",
+     "page": 8
+    },
+    {
+     "title": "Basic Dispatch Protocols",
+     "page": 19
+    },
+    {
+     "title": "Law Dispatch Procedures",
+     "page": 27
+    },
+    {
+     "title": "Handling/Dispatching Traffic Stops",
+     "page": 33
+    },
+    {
+     "title": "Handling Priority and/or In-Progress Calls",
+     "page": 34
+    },
+    {
+     "title": "Requests for Emergency Air Clearance (10-3)",
+     "page": 36
+    },
+    {
+     "title": "Handling/Dispatching Pursuits",
+     "page": 37
+    },
+    {
+     "title": "Emergency Alert Activations and Roll Call",
+     "page": 39
+    },
+    {
+     "title": "Officer Involved Shootings",
+     "page": 42
+    },
+    {
+     "title": "Specialized Units (K9, Traffic, Air Support)",
+     "page": 44
+    },
+    {
+     "title": "Fire Dispatch Procedures",
+     "page": 46
+    },
+    {
+     "title": "Handling Lost Hiker Calls",
+     "page": 50
+    },
+    {
+     "title": "Automatic Aid Response with AFD",
+     "page": 51
+    },
+    {
+     "title": "Handling Mutual Aid Responses",
+     "page": 54
+    },
+    {
+     "title": "Handling Calls in Tijeras",
+     "page": 55
+    },
+    {
+     "title": "Handling calls received from Tohajillee and Laguna",
+     "page": 56
+    },
+    {
+     "title": "Handling Calls to DPC Industries – 3501 2nd St SW",
+     "page": 59
+    },
+    {
+     "title": "No Response from Dispatched BCFD Units",
+     "page": 60
+    },
+    {
+     "title": "Incorrect or depleted Station Recommendations",
+     "page": 61
+    },
+    {
+     "title": "Upgrading calls to a Bravo from Unknown Response",
+     "page": 63
+    },
+    {
+     "title": "Dispatching AAS to 69D Response",
+     "page": 64
+    },
+    {
+     "title": "Law and Fire Mutual Aid Requests",
+     "page": 65
+    },
+    {
+     "title": "Relief of Law and Fire Radio",
+     "page": 68,
+     "end": 69
+    },
+    {
+     "title": "Radio Dispatch Training",
+     "page": 70
+    },
+    {
+     "title": "CAD and MDT E-Mail Usage",
+     "page": 72
+    },
+    {
+     "title": "Special Events",
+     "page": 74
+    }
+   ]
+  },
+  {
+   "title": "9-1-1 Functions",
+   "src": "d",
+   "subs": [
+    {
+     "title": "Introduction",
+     "page": 1
+    },
+    {
+     "title": "E9-1-1 Procedures",
+     "page": 2
+    },
+    {
+     "title": "Glossary of 9-1-1 Terms",
+     "page": 9
+    }
+   ]
+  },
+  {
+   "title": "Law Procedures",
+   "src": "d",
+   "subs": [
+    {
+     "title": "Notification of Field Commanders",
+     "page": 13
+    },
+    {
+     "title": "Call Outs",
+     "page": 14
+    },
+    {
+     "title": "Phone Numbers",
+     "page": 16,
+     "end": 16
+    },
+    {
+     "title": "Priority Calls",
+     "page": 15,
+     "end": 15
+    },
+    {
+     "title": "Dispatching Priority & Non-Priority Calls",
+     "page": 17
+    },
+    {
+     "title": "Obtaining Description of Person/Vehicle",
+     "page": 20
+    },
+    {
+     "title": "Assignment & Request of Back-up Units",
+     "page": 21
+    },
+    {
+     "title": "Abandoned Vehicles",
+     "page": 22
+    },
+    {
+     "title": "Tow Log",
+     "page": 23
+    },
+    {
+     "title": "Missing, Runaway, Abandoned or Abducted Children",
+     "page": 26
+    },
+    {
+     "title": "Cabs-Private Ambulance-Human Services",
+     "page": 29
+    },
+    {
+     "title": "Alarms",
+     "page": 30
+    },
+    {
+     "title": "Residential/Commercial Alarms",
+     "page": 31
+    },
+    {
+     "title": "Notification Messages",
+     "page": 32
+    },
+    {
+     "title": "Attempt to Locate (ATL)",
+     "page": 34
+    },
+    {
+     "title": "Procedures for Hazardous Materials",
+     "page": 35
+    },
+    {
+     "title": "Hazardous Materials Emergency Response",
+     "page": 36
+    },
+    {
+     "title": "C.B.R.N.E. Awareness Level Guidelines",
+     "page": 40
+    },
+    {
+     "title": "Bomb Threats and Bomb Emergencies",
+     "page": 44
+    },
+    {
+     "title": "Special Weapons and Tactical Team",
+     "page": 46
+    },
+    {
+     "title": "Chaplain",
+     "page": 47
+    }
+   ]
+  },
+  {
+   "title": "Fire/EMS Communications Procedures",
+   "src": "d",
+   "subs": [
+    {
+     "title": "Sequence of Notification of Call",
+     "page": 49
+    },
+    {
+     "title": "Talk Group Assignments",
+     "page": 50
+    },
+    {
+     "title": "Mass Casualty Incident (MCI)",
+     "page": 52
+    },
+    {
+     "title": "Caller Cancellation",
+     "page": 54
+    },
+    {
+     "title": "Violent Calls or Alarms",
+     "page": 55
+    },
+    {
+     "title": "Fire/EMS Dispatch Procedures",
+     "page": 56
+    },
+    {
+     "title": "Status Checks",
+     "page": 57
+    },
+    {
+     "title": "Fire/EMS Call-Taking Protocols",
+     "page": 58
+    },
+    {
+     "title": "Contacting Battalion Commanders",
+     "page": 59
+    },
+    {
+     "title": "May-Day Procedures",
+     "page": 60
+    },
+    {
+     "title": "Emergency Alert Activations",
+     "page": 62
+    },
+    {
+     "title": "Personnel Accountability Report",
+     "page": 63
+    },
+    {
+     "title": "Albuquerque Ambulance Services (AAS) Response",
+     "page": 64
+    },
+    {
+     "title": "Units Not Advising/Logging Enroute",
+     "page": 65
+    },
+    {
+     "title": "BCFD Personnel Ride in with AAS",
+     "page": 66
+    },
+    {
+     "title": "Return of BCFD Personnel from AAS Transport",
+     "page": 67
+    }
+   ]
+  },
+  {
+   "title": "Training",
+   "src": "d",
+   "subs": [
+    {
+     "title": "Emergency Communications Training Program",
+     "page": 68
+    },
+    {
+     "title": "Training Committee",
+     "page": 72
+    },
+    {
+     "title": "Instructor Training",
+     "page": 73
+    },
+    {
+     "title": "N.M. Law Enforcement Academy",
+     "page": 74
+    },
+    {
+     "title": "Additional and Remedial Training",
+     "page": 75
+    },
+    {
+     "title": "Shift Training",
+     "page": 76
+    },
+    {
+     "title": "Accreditation",
+     "page": 77
+    },
+    {
+     "title": "Course Curriculum",
+     "page": 78
+    },
+    {
+     "title": "Specialized Training",
+     "page": 79
+    }
+   ]
+  },
+  {
+   "title": "P1 CAD",
+   "src": "d",
+   "subs": [
+    {
+     "title": "Protocol",
+     "page": 80
+    }
+   ]
+  },
+  {
+   "title": "National Crime Information Center (NCIC)",
+   "src": "d",
+   "subs": [
+    {
+     "title": "System Security",
+     "page": 86
+    },
+    {
+     "title": "System Discipline",
+     "page": 87
+    },
+    {
+     "title": "Security Risks and Threats",
+     "page": 88
+    },
+    {
+     "title": "Access to NCIC Area",
+     "page": 89
+    },
+    {
+     "title": "Reporting Security Risks",
+     "page": 90
+    },
+    {
+     "title": "Comm-Center Security",
+     "page": 91
+    },
+    {
+     "title": "Daily Operations",
+     "page": 94
+    },
+    {
+     "title": "Running Queries",
+     "page": 98
+    },
+    {
+     "title": "Hit Confirmations",
+     "page": 101
+    },
+    {
+     "title": "Admin Messages",
+     "page": 103
+    },
+    {
+     "title": "Background Checks aka “Triple I’s”",
+     "page": 106
+    },
+    {
+     "title": "Queries on CAD",
+     "page": 110
+    },
+    {
+     "title": "Other NCIC Rules",
+     "page": 112
+    }
+   ]
+  },
+  {
+   "title": "Addendum A: Emergency Fire Prevention Plan / Emergency Action Plan (EAP) / Threat Assessment Plan (TAP)",
+   "src": "d",
+   "restricted": true,
+   "subs": [
+    {
+     "title": "Emergency Action Plan",
+     "page": 114,
+     "header_cut": 900,
+     "marker_x": 0
+    }
+   ]
+  }
+ ]
+}

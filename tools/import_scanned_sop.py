@@ -20,7 +20,10 @@ import csv, json, re, sys, secrets
 def uid(): return secrets.token_hex(4)
 
 def page_lines(d, p):
-    rows = list(csv.DictReader(open(f'{d}/pg-{p:02d}.tsv', encoding='utf-8'), delimiter='\t', quoting=csv.QUOTE_NONE))
+    import glob, os
+    path = next((f for f in (f'{d}/pg-{p:02d}.tsv', f'{d}/pg-{p:03d}.tsv') if os.path.exists(f)), None)
+    if path is None: return []
+    rows = list(csv.DictReader(open(path, encoding='utf-8'), delimiter='\t', quoting=csv.QUOTE_NONE))
     L = {}
     for r in rows:
         if r['level'] != '5' or not (r['text'] or '').strip(): continue
@@ -67,7 +70,7 @@ def kind_of(m, stack):
             if k == 'a': return 'a' if last == 'h' else 'i'
     return 'a'
 
-def parse_sub(lines):
+def parse_sub(lines, marker_x=380):
     """Lines (with x, y, text) of one subsection -> PACT blocks.
     The marker style (A., 1., a.) decides the list level, as in the original; indentation and
     spacing decide whether a plain line continues the text above or starts something new."""
@@ -86,20 +89,28 @@ def parse_sub(lines):
         gap = ln['y'] - last['y'] if same_page else 0
         last = ln
         big = gap > 95
-        if x < 340 and re.match(r'^[\s.]*\d', t):
+        if x < 340 and marker_x >= 340 and re.match(r'^[\s.]*\d', t):
             m = NUM.match(t)
             if m: add_block('p', clean(m.group(1))); continue
-        mk = MARK.match(t) if x >= 380 else None
+        mk = MARK.match(t) if x >= marker_x else None
         if mk:
             if cur is None or cur['type'] == 'h': add_block('t', '')
             k = kind_of(mk.group(1), stack)
-            depth = next((i for i, e in enumerate(stack) if e[0] == k), len(stack))
+            same = [i for i, e in enumerate(stack) if e[0] == k]
+            near = [i for i in same if abs(stack[i][2] - x) <= 40]
+            if near: depth = near[-1]                  # same style, same indentation: same level
+            elif same and all(x > stack[i][2] + 40 for i in same) and stack and x > stack[-1][2] - 40:
+                depth = len(stack)                     # same style used again further in (1. > A. > 1.)
+            elif same: depth = same[0]
+            else: depth = len(stack)
             stack = stack[:depth]
             item = {'id': uid(), 'text': clean(mk.group(2)), 'items': []}
             (stack[-1][1]['items'] if stack else cur['items']).append(item)
             stack.append((k, item, x, mk.group(1))); continue
         if big and caps_heading(t):
             add_block('h', t); continue
+        if big and stack and len(t) < 70 and x > stack[-1][2] + 260 and not t.endswith('.'):
+            add_block('h', t); continue                   # a centered subheading inside a list
         item_text_x = stack[0][2] + 60 if stack else None
         starts_new = cur is None or (big and (not stack or x < item_text_x - 25)) or (big and cur['type'] == 't' and not stack and x < 400 and looks_heading(t))
         if starts_new:
@@ -107,9 +118,21 @@ def parse_sub(lines):
         if cur['type'] == 'h':
             add_block('t', t); continue
         target = stack[-1][1] if stack else cur
+        last_line = target['text'].rsplit('\n', 1)[-1]
+        if len(last_line) < 45 and len(t) < 45 and target['text']:
+            target['text'] += '\n' + t; continue          # short lines in a row: a table or column list
         sep = '' if target['text'].endswith('-') else ' '   # keep hyphens: "on-" + "duty" -> "on-duty"
         target['text'] = (target['text'] + sep + t).strip()
-    return [b for b in blocks if b['text'] or b['items']]
+    blocks = [b for b in blocks if b['text'] or b['items']]
+    # A table that follows a paragraph (short lines, e.g. a time chart) belongs to that paragraph.
+    out = []
+    for b in blocks:
+        short = lambda t: all(len(x) < 45 for x in t.split('\n'))
+        if out and b['type'] in ('h', 't') and not b['items'] and short(b['text']) and out[-1]['type'] == 'p' and (
+                '\n' in b['text'] or (len(out) >= 1 and b is not blocks[-1] and blocks[blocks.index(b) + 1]['type'] == 't' and '\n' in blocks[blocks.index(b) + 1]['text'])):
+            out[-1]['text'] += '\n' + b['text']; continue
+        out.append(b)
+    return out
 
 def strip_header(lines):
     cut = None
@@ -119,27 +142,38 @@ def strip_header(lines):
     if cut is None: cut = 680
     return [l for l in lines if l['y'] > cut]
 
-def main(outline_path, d):
+def main(outline_path, d=None):
+    """Outline format: {"org", "start", "sources": {"key": {"dir", "skip": [], "last_page"}},
+    "sections": [{"title", "src", "restricted"?, "subs": [{"title", "page", "end"?, "date"?, "header_cut"?}]}]}.
+    A subsection runs to the page before the next subsection from the same scan, unless "end" is given."""
     o = json.load(open(outline_path))
-    starts = [(u['page'], si, ui) for si, s in enumerate(o['sections']) for ui, u in enumerate(s['subs'])]
-    last_page = o.get('last_page')
-    skip = set(o.get('skip_pages', []))
+    if 'sources' not in o:  # older single-scan outline
+        o['sources'] = {'a': {'dir': d, 'skip': o.get('skip_pages', []), 'last_page': o.get('last_page')}}
+        for s_ in o['sections']: s_['src'] = 'a'
+    starts = {}
+    for s_ in o['sections']:
+        for u in s_['subs']: starts.setdefault(s_['src'], []).append(u['page'])
     secs = []
-    for si, s in enumerate(o['sections']):
+    for s_ in o['sections']:
+        src = o['sources'][s_['src']]
+        pages_sorted = sorted(starts[s_['src']])
         subs = []
-        for ui, u in enumerate(s['subs']):
-            k = next(i for i, st in enumerate(starts) if st[1:] == (si, ui))
-            end = starts[k + 1][0] - 1 if k + 1 < len(starts) else last_page
+        for u in s_['subs']:
+            nxt = [p for p in pages_sorted if p > u['page']]
+            end = u.get('end') or (nxt[0] - 1 if nxt else src['last_page'])
             lines = []
             for p in range(u['page'], end + 1):
-                if p in skip: continue
-                pl = page_lines(d, p)
-                if p == u['page']: pl = strip_header(pl)
+                if p in set(src.get('skip', [])): continue
+                pl = page_lines(src['dir'], p)
+                if p == u['page']:
+                    pl = [l for l in pl if l['y'] > u['header_cut']] if 'header_cut' in u else strip_header(pl)
                 lines += [{**l, 'page': p} for l in pl]
-            subs.append({'id': uid(), 'title': u['title'], 'by': u.get('by', ''), 'date': u.get('date', ''), 'blocks': parse_sub(lines)})
-        secs.append({'id': uid(), 'title': s['title'], 'subs': subs})
-    meta = {'org': o['org'], 'doc': 'SOP', 'start': o['start'], 'layout': 'classic', 'accent': '#0f3a44', 'appr': True, 'logoSet': 1}
+            subs.append({'id': uid(), 'title': u['title'], 'by': u.get('by', ''), 'date': u.get('date', '2017-12-11'), 'blocks': parse_sub(lines, u.get('marker_x', 380)), **({'restricted': True} if u.get('restricted') else {})})
+        sec = {'id': uid(), 'title': s_['title'], 'subs': subs}
+        if s_.get('restricted'): sec['restricted'] = True
+        secs.append(sec)
+    meta = {'org': o['org'], 'doc': o.get('doc', 'SOP'), 'start': o['start'], 'layout': 'classic', 'accent': '#0f3a44', 'appr': True, 'logoSet': 1}
     json.dump({'meta': meta, 'secs': secs, 'refs': [], 'memos': []}, sys.stdout, ensure_ascii=False, indent=1)
 
 if __name__ == '__main__':
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None)
