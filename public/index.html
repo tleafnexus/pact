@@ -199,6 +199,9 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .chg{position:relative}.chg::before{content:"";position:absolute;left:calc(-1 * var(--ind,0em) - 18px);top:2px;bottom:2px;width:3px;background:#3a3a3a}
 .chg.all,mark.chw{background:#e3e3e3;color:inherit;box-decoration-break:clone;-webkit-box-decoration-break:clone}mark.chw{padding:0 1px}
 .hx{cursor:pointer}.hx:hover{text-decoration:underline dotted}
+.toc h2{font-size:24px;text-align:center;margin:0 0 18px}.toc a{color:inherit;text-decoration:none}.toc a:hover{text-decoration:underline}
+.toc .tsec{font-weight:700;margin:14px 0 4px;text-transform:uppercase;font-size:14px;letter-spacing:.02em}.toc .tdep{font:600 11px "Hanken Grotesk",sans-serif;color:#7a2e00;text-transform:none;letter-spacing:0}
+.toc .tsub{list-style:none;margin:0;padding:0 0 0 1.4em}.toc .tsub li{margin:2px 0}.toc .tsub span{display:inline-block;min-width:3.4em;font-variant-numeric:tabular-nums}
 .sumc h2{font-size:22px;margin:0 0 4px}.sumc .lede2{color:#555;margin:0 0 16px}
 .sc{list-style:none;padding:0;margin:0}.sc li{padding:10px 0;border-top:1px solid #ddd}.sc .k{font-size:12px;font-weight:700;background:#eee;border-radius:8px;padding:1px 7px;margin-left:4px}
 .sc .ln{margin-left:1em;font-size:14px}.sc .ln span{font-weight:600}.sc .why{margin:4px 0 0 1em;font-size:14px;font-style:italic;color:#444}
@@ -285,6 +288,7 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
       <label>Accent color (modern)<input type="color" data-m="accent" id="f_accent"></label>
       <label>Logo (PNG or JPG)<input type="file" accept="image/png,image/jpeg,image/webp" id="f_logo"></label>
       <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_appr" data-m="appr"> Show approval line</span></label>
+      <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_toc" data-m="toc"> Include a table of contents</span></label>
       <label>Shade the whole paragraph when more than this much of it changed (%)<input type="number" min="0" max="100" step="5" data-m="chgAll" id="f_chg"></label>
     </div>
     <div class="hpv" id="hpv"></div>
@@ -641,6 +645,14 @@ function summaryHTML(){
     ${ord.filter(k=>e.lines[k]).map(k=>`<div class="ln"><span>${k}:</span> ${e.lines[k].join(', ')}</div>`).join('')}
     ${why.length?`<div class="why">Reason: ${why.map(esc).join(' · ')}</div>`:''}${e.kind==='removed'&&r?signoff(r):''}</li>`}).join('')}</ol>`:'<p>No changes.</p>'}</section>`;
 }
+/* ----- table of contents: built from the outline, so it renumbers itself ----- */
+function tocHTML(){
+  if(S.meta.toc===false||!S.secs.length)return'';
+  return`<section class="page toc" id="r-toc"><h2>Table of Contents</h2>
+  ${S.secs.map((s,si)=>`<div class="tsec"><a href="#r-${s.id}" data-go="${s.subs[0]?.id||s.id}">Section ${roman(secNum(si))} – ${s.placeholder?'Restricted':esc(s.title)}</a>${s.restricted&&!s.placeholder?' <span class="tdep">Department only</span>':''}</div>
+    <ol class="tsub">${s.subs.map((u,ui)=>`<li><a href="#r-${u.id}" data-go="${u.id}"><span>${subNum(si,ui)}</span>${u.placeholder?'<i>Restricted</i>':esc(u.title)}</a></li>`).join('')}</ol>`).join('')}
+  ${S.refs.length?`<div class="tsec"><a href="#r-wc" data-go="wc">Works Cited</a></div>`:''}</section>`;
+}
 function signoff(r){if(!SRV||SRV.view!=='draft')return'';
   return`<div class="rvs${r.approved?' ok':''}">${r.approved?`Signed off by ${esc(r.approved_by)}`:'Needs sign-off before this version can be published'}${SRV.can.approve?(r.approved?`<button data-rv="${r.id}" data-on="0">Undo sign-off</button>`:`<button class="pri" data-rv="${r.id}" data-on="1">Sign off</button>`):''}</div>`}
 function renderPreview(){refMap();
@@ -650,8 +662,8 @@ function renderPreview(){refMap();
   const f=$('#pvSel').value;citeInfo();
   const n=new Set(CI.order),rest=S.refs.filter(r=>!n.has(r.key)),cited=CI.order.map(k=>S.refs.find(r=>r.key===k)).filter(Boolean);
   const refLine=r=>[`<i>${esc(r.title)}</i>`,esc(r.by),esc(r.ver),r.url?`<a href="${esc(r.url)}">${esc(r.url)}</a>`:''].filter(Boolean).join('. ');
-  const wc=S.refs.length?`<section class="page wc"><h2>Works cited</h2><p>Numbers match the bracketed citations in the text.</p><ol>${cited.map(r=>`<li><b>[${CI.order.indexOf(r.key)+1}]</b><div>${refLine(r)}<div class="u">Cited in ${CI.used[r.key].join(', ')}</div></div></li>`).join('')}</ol>${rest.length?`<p style="margin-top:16px">Also referenced</p><ol>${rest.map(r=>`<li><b>·</b><div>${refLine(r)}</div></li>`).join('')}</ol>`:''}</section>`:'';
-  $('#pages').innerHTML=(f==='all'?summaryHTML():'')+S.secs.map((s,si)=>f!=='all'&&f!==s.id?'':s.subs.map((u,ui)=>u.placeholder?`<section class="page phd" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<b>${subNum(si,ui)}</b> Restricted to ${esc(SRV?SRV.doc.dept_code:'department')} staff.</section>`
+  const wc=S.refs.length?`<section class="page wc" id="r-wc"><h2>Works cited</h2><p>Numbers match the bracketed citations in the text.</p><ol>${cited.map(r=>`<li><b>[${CI.order.indexOf(r.key)+1}]</b><div>${refLine(r)}<div class="u">Cited in ${CI.used[r.key].join(', ')}</div></div></li>`).join('')}</ol>${rest.length?`<p style="margin-top:16px">Also referenced</p><ol>${rest.map(r=>`<li><b>·</b><div>${refLine(r)}</div></li>`).join('')}</ol>`:''}</section>`:'';
+  $('#pages').innerHTML=(f==='all'?summaryHTML()+tocHTML():'')+S.secs.map((s,si)=>f!=='all'&&f!==s.id?'':s.subs.map((u,ui)=>u.placeholder?`<section class="page phd" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<b>${subNum(si,ui)}</b> Restricted to ${esc(SRV?SRV.doc.dept_code:'department')} staff.</section>`
     :`<section class="page" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<button class="cp" data-act="copy" data-id="${u.id}">Copy text</button>${(r=>r?signoff(r):'')(SRV&&SRV.view==='draft'&&SRV.review&&SRV.review.find(x=>x.id===u.id))}${s.restricted||u.restricted?'<div class="deptonly">Department only</div>':''}${header(si,s,ui,u)}${bodyHTML(si,ui,u)}</section>`).join('')).join('')+(f==='all'?wc:'');
 }
 function plain(id){
@@ -771,14 +783,14 @@ document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('.o
 document.querySelectorAll('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.target===o)o.classList.remove('open')}));
 
 function drawHead(){
-  const m=S.meta;$('#f_org').value=m.org||'';$('#f_doc').value=m.doc||'';$('#f_start').value=m.start||1;$('#f_accent').value=m.accent||'#1d4f7a';$('#f_appr').checked=!!m.appr;$('#f_chg').value=m.chgAll??50;
+  const m=S.meta;$('#f_org').value=m.org||'';$('#f_doc').value=m.doc||'';$('#f_start').value=m.start||1;$('#f_accent').value=m.accent||'#1d4f7a';$('#f_appr').checked=!!m.appr;$('#f_chg').value=m.chgAll??50;$('#f_toc').checked=m.toc!==false;
   document.querySelectorAll('#lays button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lay===(m.layout||'classic')));
   const si=Math.max(0,S.secs.findIndex(s=>s.id===sel)),s=S.secs[si],u=s?.subs[0];
   $('#hpv').innerHTML=u?header(si,s,0,u):'<p>Add a subsection to see the header.</p>';
 }
 $('#bHead').onclick=()=>{drawHead();$('#ovHead').classList.add('open')};
 $('#lays').onclick=e=>{const b=e.target.closest('[data-lay]');if(!b)return;snap();S.meta.layout=b.dataset.lay;drawHead();renderAll();save()};
-$('#ovHead').addEventListener('input',e=>{const k=e.target.dataset.m;if(!k)return;snap();S.meta[k]=k==='appr'?e.target.checked:k==='chgAll'?Math.min(100,Math.max(0,parseInt(e.target.value)||0)):k==='start'?Math.max(1,parseInt(e.target.value)||1):e.target.value;
+$('#ovHead').addEventListener('input',e=>{const k=e.target.dataset.m;if(!k)return;snap();S.meta[k]=k==='appr'||k==='toc'?e.target.checked:k==='chgAll'?Math.min(100,Math.max(0,parseInt(e.target.value)||0)):k==='start'?Math.max(1,parseInt(e.target.value)||1):e.target.value;
   const keep=e.target;drawHead();keep.focus();renderAll();save()});
 $('#f_logo').onchange=e=>{const f=e.target.files[0];if(!f)return;if(f.size>1.5e6){$('#hpv').insertAdjacentHTML('afterbegin','<p style="color:#b00">That image is over 1.5 MB. Please use a smaller logo.</p>');return}
   const r=new FileReader();r.onload=()=>{snap();S.meta.logo=r.result;drawHead();renderAll();save()};r.readAsDataURL(f)};
