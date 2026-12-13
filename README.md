@@ -35,6 +35,8 @@ Who decides read-access requests (for example from union representatives) is a d
 
 Site administrators can do everything, add people and add departments.
 
+**Logos:** a site admin uploads the county logo, which is the default for every department. A department's approvers and admins can upload its own logo (Admin or Department → Logos). Every document shows its department's logo in its headers and on its cover, unless its Header template gives it its own logo or none.
+
 ## Running it on Nexus (Unraid)
 You need Docker Compose (on Unraid, the **Docker Compose Manager** plugin, or the command line).
 

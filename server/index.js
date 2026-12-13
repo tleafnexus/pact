@@ -150,15 +150,18 @@ app.post('/api/logout', wrap(async (req, res) => { await auth.endSession(req, re
 app.get('/api/me', wrap(async (req, res) => {
   const u = need(req);
   const ctx = await makeCtx(u);
-  const depts = await db('departments').orderBy('code');
+  const depts = await db('departments').orderBy('code').select('id', 'code', 'name', 'grant_role', 'logo_at', db.raw('case when logo is null then 0 else 1 end as has_logo'));
+  const county = await db('settings').where({ key: 'county_logo' }).first();
   const pending = await db('access_requests').where({ user_id: u.id, status: 'pending' }).select('dept_id');
   const can = await grantDepts(req);
   const waiting = can.length ? await db('access_requests').whereIn('dept_id', can).andWhere({ status: 'pending' }).select('dept_id') : [];
   res.json({
     user: publicUser(u),
     depts: depts.map(d => ({ id: d.id, code: d.code, name: d.name, rank: rankIn(ctx, d.id), role: u.is_admin ? 'admin' : Object.keys(RANK).find(k => RANK[k] === ctx.roles[d.id]) || null, grant: ctx.grants[d.id] || null, pending: pending.some(p => p.dept_id === d.id),
-      grant_role: d.grant_role || 'approver', can_grant: can.includes(d.id), requests_waiting: waiting.filter(w => w.dept_id === d.id).length })),
+      grant_role: d.grant_role || 'approver', can_grant: can.includes(d.id), requests_waiting: waiting.filter(w => w.dept_id === d.id).length,
+      logo_v: d.has_logo ? d.logo_at : null })),
     requests_waiting: waiting.length,
+    county_logo_v: county && county.value ? county.updated_at : null,
   });
 }));
 
@@ -685,6 +688,58 @@ app.post('/api/admin/depts', wrap(async (req, res) => {
   const [id] = (await db('departments').insert({ code, name, created_at: now() }).returning('id')).map(r => r.id ?? r);
   await audit(req, id, 'dept.create', code, { name });
   res.json({ id });
+}));
+
+/* ---------------- logos ----------------
+   The county logo is the default; a department can use its own. Approvers and admins of a
+   department set its logo; site admins set the county logo. Logos are small images stored
+   as data URLs and served as files, so every document of a department shows the current one. */
+const LOGO_RE = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/;
+function logoValue(v) {
+  if (v === null || v === '') return null;
+  const m = LOGO_RE.exec(String(v || ''));
+  if (!m) fail(400, 'Use a PNG, JPG or WebP image.');
+  if (v.length > 2e6) fail(400, 'That image is too large. Use one under about 1.5 MB.');
+  return v;
+}
+function sendLogo(res, v) {
+  const m = LOGO_RE.exec(v || '');
+  if (!m) return res.status(404).end();
+  res.setHeader('Content-Type', m[1]);
+  res.setHeader('Cache-Control', 'private, max-age=86400');
+  res.end(Buffer.from(m[2], 'base64'));
+}
+app.get('/api/logo/county', wrap(async (req, res) => {
+  need(req);
+  const c = await db('settings').where({ key: 'county_logo' }).first();
+  sendLogo(res, c && c.value);
+}));
+app.get('/api/logo/dept/:did', wrap(async (req, res) => {
+  need(req);
+  const d = await db('departments').where({ id: Number(req.params.did) }).select('logo').first();
+  if (!d) return res.status(404).end();
+  if (d.logo) return sendLogo(res, d.logo);
+  const c = await db('settings').where({ key: 'county_logo' }).first();
+  sendLogo(res, c && c.value);
+}));
+app.put('/api/depts/:did/logo', wrap(async (req, res) => {
+  const u = need(req), deptId = Number(req.params.did);
+  if (!(await db('departments').where({ id: deptId }).select('id').first())) fail(404, 'Department not found.');
+  const ctx = await makeCtx(u);
+  if (rankIn(ctx, deptId) < RANK.approver) fail(403, 'Only that department’s approvers and admins can change its logo.');
+  const logo = logoValue(req.body.logo);
+  await db('departments').where({ id: deptId }).update({ logo, logo_at: logo ? now() : null });
+  await audit(req, deptId, logo ? 'dept.logo' : 'dept.logo.county', `dept:${deptId}`);
+  res.json({ ok: true });
+}));
+app.put('/api/site/logo', wrap(async (req, res) => {
+  need(req); if (!req.user.is_admin) fail(403, 'Only site admins can change the county logo.');
+  const logo = logoValue(req.body.logo);
+  const row = { key: 'county_logo', value: logo, updated_at: now() };
+  if (await db('settings').where({ key: 'county_logo' }).first()) await db('settings').where({ key: 'county_logo' }).update(row);
+  else await db('settings').insert(row);
+  await audit(req, null, logo ? 'site.logo' : 'site.logo.remove', 'county logo');
+  res.json({ ok: true });
 }));
 
 app.put('/api/admin/depts/:did', wrap(async (req, res) => {

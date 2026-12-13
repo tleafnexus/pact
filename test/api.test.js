@@ -328,3 +328,30 @@ test('department admins can delete a document after typing its title', async () 
   const log = (await A('GET', '/api/audit')).body.find(a => a.action === 'doc.delete');
   assert.ok(log && /Throwaway test/.test(log.detail));
 });
+
+test('logos: county default, department logos set by approvers and admins', async () => {
+  const S2 = client();
+  const get = async (c, url) => { const r = await c('GET', url); return r.status; };
+  const sid = (await A('POST', '/api/admin/users', { username: 'logoappr', name: 'Lo Go', password: 'password123' })).body.id;
+  await A('PUT', `/api/admin/depts/${deptId}/members/${sid}`, { role: 'approver' });
+  assert.equal((await S2('POST', '/api/login', { username: 'logoappr', password: 'password123' })).status, 200);
+  assert.equal(await get(S2, `/api/logo/dept/${deptId}`), 404); // nothing set yet
+  const png = 'data:image/png;base64,' + Buffer.from('\x89PNG\r\n\x1a\nfake').toString('base64');
+  const png2 = 'data:image/png;base64,' + Buffer.from('\x89PNG\r\n\x1a\nother').toString('base64');
+  assert.equal((await E('PUT', '/api/site/logo', { logo: png })).status, 403);
+  assert.equal((await A('PUT', '/api/site/logo', { logo: 'data:text/html;base64,PGI+' })).status, 400);
+  assert.equal((await A('PUT', '/api/site/logo', { logo: png })).status, 200);
+  const me = (await S2('GET', '/api/me')).body;
+  assert.ok(me.county_logo_v); assert.equal(me.depts.find(d => d.id === deptId).logo_v, null);
+  // a department without its own logo serves the county logo
+  const img = await S2('GET', `/api/logo/dept/${deptId}`);
+  assert.equal(img.status, 200); assert.match(img.body, /fake/);
+  // editors can't change the department logo; approvers can
+  assert.equal((await E('PUT', `/api/depts/${deptId}/logo`, { logo: png2 })).status, 403);
+  assert.equal((await S2('PUT', `/api/depts/${deptId}/logo`, { logo: png2 })).status, 200);
+  assert.ok((await S2('GET', '/api/me')).body.depts.find(d => d.id === deptId).logo_v);
+  assert.equal((await O('PUT', `/api/depts/${deptId}/logo`, { logo: png })).status, 403); // other department's admin
+  assert.equal((await S2('PUT', `/api/depts/${deptId}/logo`, { logo: null })).status, 200); // back to the county logo
+  assert.equal((await S2('GET', '/api/me')).body.depts.find(d => d.id === deptId).logo_v, null);
+  assert.ok((await A('GET', '/api/audit')).body.some(a => a.action === 'dept.logo'));
+});

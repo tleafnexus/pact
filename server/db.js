@@ -155,6 +155,12 @@ const migrations = [
     // Who in a department may decide read-access requests and manage read access.
     await k.schema.alterTable('departments', t => { t.string('grant_role', 20).notNullable().defaultTo('approver'); });
   },
+  async function logos(k) {
+    // A department's own logo (an image data URL). Without one, the county logo is used.
+    await k.schema.alterTable('departments', t => { t.text('logo', 'longtext').nullable(); t.string('logo_at', 30).nullable(); });
+    // Site-wide settings, such as the county logo.
+    await k.schema.createTable('settings', t => { t.string('key', 60).primary(); t.text('value', 'longtext').nullable(); t.string('updated_at', 30).nullable(); });
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.

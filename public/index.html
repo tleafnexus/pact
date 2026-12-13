@@ -22,6 +22,9 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 <body>
 <style>
 #shell{display:none;min-height:100vh;background:var(--bg)}
+.lgrow{display:grid;grid-template-columns:120px minmax(0,1fr);gap:16px;align-items:center}.lgpv{width:120px;height:120px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px;display:block}
+.lgpv.none{display:grid;place-items:center;color:#777;font-size:13px}.lgtx{margin:4px 0 10px;font-size:14px;color:var(--mut)}
+label.btnlike{display:inline-flex;align-items:center;min-height:36px;padding:6px 14px;border:1px solid var(--line);border-radius:7px;cursor:pointer;font-weight:500;background:var(--card,transparent)}label.btnlike:hover{border-color:var(--ink)}
 .danger{margin-top:18px;padding:12px 14px;border:1px solid #d9a3a8;border-radius:8px}.danger p{margin:4px 0 10px;font-size:14px;color:var(--mut)}
 button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disabled{opacity:.45;cursor:not-allowed}
 .reqnote{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:12px 16px;margin:0 0 20px;border-radius:8px;background:#fff6bf;color:#111;border:1px solid #e0cf55}
@@ -308,7 +311,8 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
       <label>Document name<input type="text" data-m="doc" id="f_doc"></label>
       <label>First section number<input type="number" min="1" data-m="start" id="f_start"></label>
       <label>Accent color (modern)<input type="color" data-m="accent" id="f_accent"></label>
-      <label>Logo (PNG or JPG)<input type="file" accept="image/png,image/jpeg,image/webp" id="f_logo"></label>
+      <label id="lmWrap" hidden>Logo<select id="f_lmode"><option value="dept">The department’s logo (or the county logo)</option><option value="own">This document’s own logo</option><option value="none">No logo</option></select></label>
+      <label id="lfWrap">Logo (PNG or JPG)<input type="file" accept="image/png,image/jpeg,image/webp" id="f_logo"></label>
       <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_appr" data-m="appr"> Show approval line</span></label>
       <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_toc" data-m="toc"> Include a table of contents</span></label>
       <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_cover" data-m="cover"> Include a cover page</span></label>
@@ -488,6 +492,11 @@ function loadLocal(){
   if(!S.meta.logoSet){if(!S.meta.logo)S.meta.logo=LOGO;if(S.meta.accent==='#1d4f7a')S.meta.accent='#0f3a44';S.meta.logoSet=1}
   sel=S.secs[0]?.id;
 }
+/* Logos. On the server, a document shows its department's logo (or the county logo) unless its
+   header template gives it its own logo or none. Older documents that carry their own image keep it. */
+const deptLogoURL=id=>{if(!ME)return'';const d=ME.depts.find(x=>x.id===id),v=d&&d.logo_v||ME.county_logo_v;return v?`/api/logo/dept/${id}?v=${encodeURIComponent(v)}`:''};
+const logoMode=()=>S.meta.logoMode||(SRV&&!S.meta.logo?'dept':'own');
+function logoSrc(){const k=logoMode();if(k==='none')return'';if(k==='dept'&&SRV)return deptLogoURL(SRV.doc.dept_id);return S.meta.logo||''}
 function sampleContent(){const D=sample();extras(D);D.meta.logoSet=1;return D}
 let CI={order:[],used:{}};
 let XM={},XR={},XL=[];
@@ -591,7 +600,7 @@ const grow=t=>{t.style.height='auto';t.style.height=t.scrollHeight+2+'px'};
 
 /* ---------- preview ---------- */
 function header(si,s,ui,u){
-  const m=S.meta,R=roman(secNum(si)),N=subNum(si,ui),logo=m.logo?`<img src="${esc(m.logo)}" alt="">`:'',d=fmtDate(u.date);
+  const m=S.meta,R=roman(secNum(si)),N=subNum(si,ui),lsrc=logoSrc(),logo=lsrc?`<img src="${esc(lsrc)}" alt="">`:'',d=fmtDate(u.date);
   if(s.pre)return`<div class="hd prehd" style="--ac:${esc(m.accent||'#0f3a44')}">${logo||'<span></span>'}<div><div class="k">${esc(m.org)} ${esc(m.doc)}</div><div class="t">${esc(u.title)}</div></div><div class="r">${m.appr?`Approved: ${esc(u.by)||'________'}<br>Date: ${esc(d)}`:''}</div></div>`;
   if(m.layout==='modern')return`<div class="hd modern" style="--ac:${esc(m.accent||'#1d4f7a')}"><div class="top">${logo}<div><div class="org">${esc(m.org)}</div><div class="docn">${esc(m.doc)}</div></div><div class="sec"><b>Section ${R}</b>${esc(s.title)}</div></div>
     <div class="band"><span class="n">${N}</span><span class="t">${esc(u.title)}</span></div>${m.appr?`<div class="mt"><span>Approved: <span class="sig">${esc(u.by)}</span></span><span>Effective: ${esc(d)}</span></div>`:''}</div>`;
@@ -698,7 +707,7 @@ function coverHTML(){
   else if(SRV&&SRV.versionInfo){const i=SRV.versionInfo;line=`Version ${i.version} · Effective ${fmtDate(i.effective_on||i.published_at.slice(0,10))}`}
   else line=m.coverDate||fmtDate(today());
   return`<section class="page cover ${m.layout==='modern'?'cmod':''}" id="r-cover" style="--ac:${esc(m.accent||'#0f3a44')}">
-    ${m.logo?`<img src="${esc(m.logo)}" alt="">`:''}<div class="c-org">${esc(m.org)}</div><div class="c-title">${esc(title)}</div>${m.coverSub?`<div class="c-sub">${esc(m.coverSub)}</div>`:''}<div class="c-date">${esc(line)}</div></section>`;
+    ${logoSrc()?`<img src="${esc(logoSrc())}" alt="">`:''}<div class="c-org">${esc(m.org)}</div><div class="c-title">${esc(title)}</div>${m.coverSub?`<div class="c-sub">${esc(m.coverSub)}</div>`:''}<div class="c-date">${esc(line)}</div></section>`;
 }
 const backHTML=()=>S.meta.back===false?'':'<section class="page back" aria-hidden="true"><span>Blank back page (prints as an empty page)</span></section>';
 /* ----- table of contents: built from the outline, so it renumbers itself ----- */
@@ -847,6 +856,7 @@ document.querySelectorAll('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.
 function drawHead(){
   const m=S.meta;$('#f_org').value=m.org||'';$('#f_doc').value=m.doc||'';$('#f_start').value=m.start||1;$('#f_accent').value=m.accent||'#1d4f7a';$('#f_appr').checked=!!m.appr;$('#f_chg').value=m.chgAll??50;$('#f_toc').checked=m.toc!==false;$('#f_cover').checked=m.cover!==false;$('#f_back').checked=m.back!==false;$('#f_ctitle').value=m.coverTitle||'';$('#f_csub').value=m.coverSub||'';
   document.querySelectorAll('#lays button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lay===(m.layout||'classic')));
+  const lm=logoMode();$('#lmWrap').hidden=!SRV;$('#f_lmode').value=lm;$('#lfWrap').hidden=!!SRV&&lm!=='own';$('#logoRm').hidden=!!SRV;
   const si=Math.max(0,S.secs.findIndex(s=>s.id===sel)),s=S.secs[si],u=s?.subs[0];
   $('#hpv').innerHTML=u?header(si,s,0,u):'<p>Add a subsection to see the header.</p>';
 }
@@ -855,7 +865,8 @@ $('#lays').onclick=e=>{const b=e.target.closest('[data-lay]');if(!b)return;snap(
 $('#ovHead').addEventListener('input',e=>{const k=e.target.dataset.m;if(!k)return;snap();S.meta[k]=['appr','toc','cover','back'].includes(k)?e.target.checked:k==='chgAll'?Math.min(100,Math.max(0,parseInt(e.target.value)||0)):k==='start'?Math.max(1,parseInt(e.target.value)||1):e.target.value;
   const keep=e.target;drawHead();keep.focus();renderAll();save()});
 $('#f_logo').onchange=e=>{const f=e.target.files[0];if(!f)return;if(f.size>1.5e6){$('#hpv').insertAdjacentHTML('afterbegin','<p style="color:#b00">That image is over 1.5 MB. Please use a smaller logo.</p>');return}
-  const r=new FileReader();r.onload=()=>{snap();S.meta.logo=r.result;drawHead();renderAll();save()};r.readAsDataURL(f)};
+  const r=new FileReader();r.onload=()=>{snap();S.meta.logo=r.result;if(SRV)S.meta.logoMode='own';drawHead();renderAll();save()};r.readAsDataURL(f)};
+$('#f_lmode').onchange=e=>{snap();S.meta.logoMode=e.target.value;drawHead();renderAll();save()};
 $('#logoRm').onclick=()=>{snap();S.meta.logo='';$('#f_logo').value='';drawHead();renderAll();save()};
 
 const msg=t=>$('#dataMsg').textContent=t;
@@ -1013,6 +1024,7 @@ const typeName={sop:'SOP',training:'Training',reference:'Reference',other:'Other
 try{new ResizeObserver(()=>document.documentElement.style.setProperty('--toph',$('#top').offsetHeight+'px')).observe($('#top'))}catch(e){}
 const isAdminAny=()=>ME&&(ME.user.is_admin||ME.depts.some(d=>d.role==='admin'));
 const canGrantAny=()=>ME&&ME.depts.some(d=>d.can_grant);
+const canLogoAny=()=>ME&&(ME.user.is_admin||ME.depts.some(d=>d.rank>=3));
 const plus1y=()=>addDays(today(),365);
 function showShell(html){
   $('#shell').innerHTML=html;$('#shell').classList.add('on');
@@ -1027,7 +1039,7 @@ function alertBar(t){const n=$('#docbar .snote')||null;if(n){n.textContent=t;n.c
 function gen(html){$('#genBody').innerHTML=html;$('#ovGen').classList.add('open');$('#genBody').querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$('#ovGen').classList.remove('open'));const f=$('#genBody input,#genBody textarea,#genBody select');if(f)setTimeout(()=>f.focus())}
 const closeGen=()=>$('#ovGen').classList.remove('open');
 const topBar=()=>`<div class="sh-top"><h1>PACT <small>Policy Approval &amp; Creation Tracker</small></h1><span class="sp"></span>
-  ${ME?`<span class="who">${esc(ME.user.name)}</span><button data-go="home">Documents</button>${isAdminAny()?'<button data-go="admin">Admin</button>':canGrantAny()?'<button data-go="admin">Read access</button>':''}<button data-go="account">Account</button><button data-go="logout">Sign out</button>`:''}</div>`;
+  ${ME?`<span class="who">${esc(ME.user.name)}</span><button data-go="home">Documents</button>${isAdminAny()?'<button data-go="admin">Admin</button>':canGrantAny()||canLogoAny()?'<button data-go="admin">Department</button>':''}<button data-go="account">Account</button><button data-go="logout">Sign out</button>`:''}</div>`;
 document.addEventListener('click',e=>{const b=e.target.closest('#shell [data-go]');if(!b)return;const g=b.dataset.go;
   if(g==='logout')api('POST','/api/logout').finally(()=>{ME=null;location.hash='';route()});else location.hash=g==='home'?'home':g});
 
@@ -1103,7 +1115,8 @@ function newDocDialog(deptId){
   $('#jsonFile').onchange=e=>{const x=e.target.files[0];if(x)x.text().then(t=>f.json.value=t)};
   f.onsubmit=async e=>{e.preventDefault();let content;
     try{if(f.from.value==='sample')content=sampleContent();else if(f.from.value==='json'){content=JSON.parse(f.json.value);if(!Array.isArray(content.secs))throw 0}
-      else{content={meta:{...sampleContent().meta,org:ME.depts.find(d=>d.id===deptId).name},secs:[],refs:[],memos:[]}}}
+      else{content={meta:{...sampleContent().meta,org:ME.depts.find(d=>d.id===deptId).name},secs:[],refs:[],memos:[]}}
+      if(f.from.value!=='json'){content.meta.logo='';content.meta.logoMode='dept'}}
     catch(x){$('#eNew').textContent='That isn’t valid PACT data.';return}
     try{const r=await api('POST','/api/docs',{dept_id:deptId,title:f.title.value,type:f.type.value,visibility:f.visibility.value,content});closeGen();location.hash='doc-'+r.id}
     catch(x){$('#eNew').textContent=x.message}};
@@ -1119,11 +1132,11 @@ function requestDialog(d){
 let adminTab='requests';
 async function viewAdmin(){
   const adm=isAdminAny();
-  if(!adm&&!canGrantAny()){location.hash='home';return}
+  if(!adm&&!canGrantAny()&&!canLogoAny()){location.hash='home';return}
   const site=ME.user.is_admin,mine=ME.depts.filter(d=>site||d.role==='admin'),granting=ME.depts.filter(d=>d.can_grant);
-  const tabs=[['requests',`Access requests${ME.requests_waiting?` (${ME.requests_waiting})`:''}`],['grants','Read access'],...(adm?[['people','People and roles']]:[]),...(site?[['depts','Departments']]:[]),...(adm?[['log','Activity log']]:[])];
-  if(!tabs.some(t=>t[0]===adminTab))adminTab='requests';
-  showShell(`${topBar()}<div class="sh-main"><h2>${adm?'Admin':'Read access'}</h2><p class="lede">${site?'You’re a site administrator.':adm?'You administer '+mine.map(d=>esc(d.code)).join(', ')+'.':'You can decide read-access requests for '+granting.map(d=>esc(d.code)).join(', ')+'.'}</p>
+  const tabs=[...(adm||canGrantAny()?[['requests',`Access requests${ME.requests_waiting?` (${ME.requests_waiting})`:''}`],['grants','Read access']]:[]),...(canLogoAny()?[['logos','Logos']]:[]),...(adm?[['people','People and roles']]:[]),...(site?[['depts','Departments']]:[]),...(adm?[['log','Activity log']]:[])];
+  if(!tabs.some(t=>t[0]===adminTab))adminTab=tabs[0][0];
+  showShell(`${topBar()}<div class="sh-main"><h2>${adm?'Admin':'Department'}</h2><p class="lede">${site?'You’re a site administrator.':adm?'You administer '+mine.map(d=>esc(d.code)).join(', ')+'.':'Settings for the departments where you’re an approver.'}</p>
   <div class="tabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" data-tab="${k}" aria-selected="${k===adminTab}">${l}</button>`).join('')}</div><div id="adm">Loading…</div></div>`);
   $('#shell').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{adminTab=b.dataset.tab;viewAdmin()});
   const el=$('#adm');
@@ -1138,6 +1151,18 @@ async function viewAdmin(){
     el.querySelectorAll('[data-gr-role]').forEach(x=>x.onchange=async()=>{try{await api('PUT',`/api/admin/depts/${x.dataset.grRole}`,{grant_role:x.value});ME=await api('GET','/api/me')}catch(er){$('#eGR').textContent=er.message}});
     el.querySelectorAll('[data-ok],[data-no]').forEach(b=>b.onclick=async()=>{const id=b.dataset.ok||b.dataset.no;
       await api('POST',`/api/requests/${id}/decide`,{approve:!!b.dataset.ok,scope:el.querySelector(`[data-scope="${id}"]`).value,expires_on:el.querySelector(`[data-exp="${id}"]`).value});ME=await api('GET','/api/me');viewAdmin()})}
+  if(adminTab==='logos'){
+    const ld=ME.depts.filter(d=>site||d.rank>=3),cv=ME.county_logo_v;
+    const pic=src=>src?`<img class="lgpv" src="${esc(src)}" alt="">`:'<div class="lgpv none">No logo</div>';
+    el.innerHTML=`<p class="lede">Every document shows its department’s logo in its headers and on its cover. A department without its own logo uses the county logo. (A document can still be set to its own logo, or none, in its Header template.)</p>
+      ${site?`<div class="box lgrow"><div>${pic(cv?`/api/logo/county?v=${encodeURIComponent(cv)}`:'')}</div><div><b>County logo</b> (the default for every department)<p class="lgtx">${cv?'Used by every department that doesn’t have its own.':'None yet. Upload the county logo so departments without their own show it.'}</p>
+        <div class="row2"><label class="btnlike">Upload…<input type="file" accept="image/png,image/jpeg,image/webp" data-lg-up="county" hidden></label>${cv?'<button data-lg-rm="county">Remove</button>':''}</div></div></div>`:''}
+      ${ld.map(d=>`<div class="box lgrow"><div>${pic(deptLogoURL(d.id))}</div><div><b>${esc(d.code)} · ${esc(d.name)}</b><p class="lgtx">${d.logo_v?'Uses its own logo.':cv?'Uses the county logo.':'No logo yet: upload one here, or the county logo once a site admin adds it.'}</p>
+        <div class="row2"><label class="btnlike">Upload department logo…<input type="file" accept="image/png,image/jpeg,image/webp" data-lg-up="${d.id}" hidden></label>${d.logo_v?`<button data-lg-rm="${d.id}">Use the county logo instead</button>`:''}</div></div></div>`).join('')}
+      <div class="err" id="eLg"></div>`;
+    const put=(k,logo)=>api('PUT',k==='county'?'/api/site/logo':`/api/depts/${k}/logo`,{logo});
+    el.querySelectorAll('[data-lg-up]').forEach(x=>x.onchange=async()=>{const f=x.files[0];if(!f)return;try{await put(x.dataset.lgUp,await readLogo(f));ME=await api('GET','/api/me');viewAdmin()}catch(er){$('#eLg').textContent=er.message}});
+    el.querySelectorAll('[data-lg-rm]').forEach(x=>x.onclick=async()=>{try{await put(x.dataset.lgRm,null);ME=await api('GET','/api/me');viewAdmin()}catch(er){$('#eLg').textContent=er.message}})}
   if(adminTab==='grants'){const gs=await api('GET','/api/grants');
     el.innerHTML=gs.length?`<table class="tbl"><thead><tr><th>Person</th><th>Dept</th><th>Can see</th><th>Until</th><th>Reason</th><th></th></tr></thead><tbody>${gs.map(g=>`<tr><td>${esc(g.user_name)}</td><td>${esc(g.dept_code)}</td>
       <td><select data-gs="${g.id}"><option value="published"${g.scope==='published'?' selected':''}>Published SOPs</option><option value="restricted"${g.scope==='restricted'?' selected':''}>Plus department-only parts</option></select></td>
@@ -1168,6 +1193,11 @@ async function viewAdmin(){
     el.innerHTML=`<div class="scroll"><table class="tbl"><thead><tr><th>When</th><th>Who</th><th>Dept</th><th>What</th><th>Details</th></tr></thead><tbody>${lg.map(a=>`<tr><td style="white-space:nowrap">${esc(new Date(a.at).toLocaleString())}</td><td>${esc(a.user_name||'')}</td><td>${esc(a.dept_code||'')}</td><td>${esc(a.action)}</td><td style="font-size:13px;color:var(--mut)">${esc(a.target||'')} ${esc(a.detail||'')}</td></tr>`).join('')}</tbody></table></div>`}
   }catch(x){el.innerHTML=`<p class="err">${esc(x.message)}</p>`}
 }
+// Shrink an uploaded logo to at most 600 px on its longest side, keeping transparency.
+function readLogo(file){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{const k=Math.min(1,600/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+    c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);let d=c.toDataURL('image/webp',.92);if(!d.startsWith('data:image/webp'))d=c.toDataURL('image/png');ok(d)};
+  im.onerror=()=>{URL.revokeObjectURL(u);no(new Error('That file isn’t an image PACT can read. Use a PNG, JPG or WebP.'))};im.src=u})}
 const alert2=e=>gen(`<h2>That didn’t work</h2><p>${esc(e.message)}</p><div class="dfoot"><button class="pri" data-close>OK</button></div>`);
 
 /* ----- documents ----- */
