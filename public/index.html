@@ -35,7 +35,9 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .form{display:grid;gap:12px}
 .form label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
 .form input,.form select,.form textarea{font-size:16px;padding:9px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
-.form .chk{display:flex;gap:8px;align-items:center;color:var(--ink)}
+.form .chk{display:flex;gap:8px;align-items:flex-start;color:var(--ink)}
+.form input[type=radio],.form input[type=checkbox]{width:18px;height:18px;padding:0;margin-top:3px;flex:none}
+[hidden]{display:none!important}
 .err{color:#b00020;min-height:1.2em;font-size:15px}
 .ok{color:#1d6b3a;font-size:15px}
 .dl{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:12px}
@@ -522,7 +524,7 @@ function renderMain(){refMap();
       <div class="subhead"><span class="grip" draggable="true" data-k="sub" data-id="${u.id}">⠿</span><span class="num">${subNum(si,ui)}</span>
         <input class="ttl" data-f="title" data-id="${u.id}" value="${esc(u.title)}" placeholder="Subsection title" aria-label="Subsection title">
         ${tools(u.id,`${SRV?`<button data-act="reason" data-id="${u.id}" title="Say why this subsection changed">Reason</button>`:''}<button data-act="copy" data-id="${u.id}" title="Copy as plain text">Copy text</button>`)}
-        <div class="meta">${SRV?`<span>${u.by?`Approved by ${esc(u.by)}, ${esc(fmtDate(u.date))}`:'Not approved yet'}. Filled in when an approver publishes a change to this subsection.</span>`
+        <div class="meta">${SRV&&SRV.doc.latest_version?`<span>${u.by?`Approved by ${esc(u.by)}, ${esc(fmtDate(u.date))}`:'Not approved yet'}. Filled in when an approver publishes a change to this subsection.</span>`
           :`<label>Approved by <input data-f="by" data-id="${u.id}" value="${esc(u.by)}" placeholder="Name"></label><label>Date <input type="date" data-f="date" data-id="${u.id}" value="${esc(u.date)}"></label>`}
           <label class="dep" title="Only this department can read it. Others see a numbered placeholder."><input type="checkbox" data-f="restricted" data-id="${u.id}"${u.restricted||s.restricted?' checked':''}${s.restricted?' disabled':''}> Department only${s.restricted?' (whole section is)':''}</label></div>
         ${SRV?`<label class="reason" id="rs-${u.id}"${u.note?'':' hidden'}>Reason for this change (optional; shown in the summary of changes)<input data-f="note" data-id="${u.id}" value="${esc(u.note||'')}" maxlength="300" placeholder="Leave blank if it speaks for itself"></label>`:''}
@@ -552,7 +554,8 @@ function header(si,s,ui,u){
 }
 /* ----- marking changes: word-level shading, whole paragraph past a cut-off, margin bars ----- */
 let CMP=null; // {idx:Map(id->{text,label}), base, title, notesFor(subId)->[text]}
-const tok=t=>t.match(/\[[#@][^\]]*\]|\s+|[A-Za-z0-9'’]+|[^\sA-Za-z0-9]/g)||[];
+// Whole words (anything between spaces), so "24-hour" or "(see 6.2)" is marked as one word.
+const tok=t=>t.match(/\s+|\S+/g)||[];
 function wdiff(a,b){
   const A=tok(a),B=tok(b),n=A.length,m=B.length,word=t=>/\S/.test(t);
   const nwB=B.filter(word).length,nwA=A.filter(word).length;
@@ -1007,8 +1010,8 @@ function newDocDialog(deptId){
   gen(`<h2>New document</h2><form class="form" id="fNew"><label>Title<input name="title" required placeholder="Standard Operating Procedures"></label>
   <label>Type<select name="type"><option value="sop">SOP</option><option value="training">Training</option><option value="reference">Reference</option><option value="other">Other</option></select></label>
   <label>Who can read it once it’s published<select name="visibility"><option value="all">Everyone with a PACT account</option><option value="department">This department only</option></select></label>
-  <label>Start from<select name="from"><option value="blank">A blank document</option><option value="sample">The sample SOP (Sections V and VI)</option><option value="json">Data saved from the browser version of PACT</option></select></label>
-  <label id="jsonWrap" hidden>Paste the data, or open the .json file<textarea name="json" rows="5" style="font:13px ui-monospace,monospace"></textarea><input type="file" id="jsonFile" accept=".json,application/json"></label>
+  <label>Start from<select name="from"><option value="blank">A blank document</option><option value="sample">The sample SOP (Sections V and VI)</option><option value="json">A PACT data file (.json): an imported SOP, or data saved from the browser version</option></select></label>
+  <label id="jsonWrap" hidden>Open the .json file, or paste its contents<textarea name="json" rows="5" style="font:13px ui-monospace,monospace"></textarea><input type="file" id="jsonFile" accept=".json,application/json"></label>
   <div class="err" id="eNew"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Create</button></div></form>`);
   const f=$('#fNew');f.type.onchange=()=>{f.visibility.value=f.type.value==='sop'?'all':'department'};
   f.from.onchange=()=>$('#jsonWrap').hidden=f.from.value!=='json';
@@ -1168,6 +1171,20 @@ async function stateDialog(kind){
 async function publishDialog(){
   await flushSave();await refreshReview();
   const rv=SRV.review,open=rv.filter(r=>!r.approved).length;
+  if(!SRV.doc.latest_version){
+    const dated=allSubs().filter(u=>u.date).length;
+    gen(`<h2>Publish the first version</h2><p class="sub2">Is this a new document, or an SOP that was already approved before PACT (for example, imported from the binder)?</p>
+      <form class="form" id="fPub"><label class="chk"><input type="radio" name="kind" value="baseline"${dated?' checked':''}> <span><b>The existing approved SOP.</b> It becomes version 1 exactly as it stands, and each subsection keeps its original approval name and date (${dated} of ${allSubs().length} subsections have a date). Proofread it against the original first: future changes are marked against this version.</span></label>
+      <label class="chk"><input type="radio" name="kind" value="new"${dated?'':' checked'}> <span><b>A new document.</b> Every subsection is approved in your name, dated when it takes effect.</span></label>
+      <label id="effWrap"${dated?' hidden':''}>Takes effect on<input type="date" name="eff" value="${today()}" min="${today()}"></label>
+      <label>Note for the version history (optional)<textarea name="note" rows="2"></textarea></label><div class="err" id="ePub"></div>
+      <div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Publish version 1</button></div></form>`);
+    const f=$('#fPub');f.querySelectorAll('[name=kind]').forEach(r=>r.onchange=()=>$('#effWrap').hidden=f.kind.value==='baseline');
+    f.onsubmit=async e=>{e.preventDefault();const base=f.kind.value==='baseline';
+      try{await api('POST',`/api/docs/${SRV.doc.id}/publish`,base?{baseline:true,note:f.note.value}:{approve_rest:true,note:f.note.value,effective_on:f.eff.value});closeGen();await openDoc(SRV.doc.id);
+        $('#docbar').insertAdjacentHTML('beforeend',`<div class="snote">Version 1 is published${base?' as the approved baseline. From now on, every change is marked against it':''}.</div>`)}catch(x){$('#ePub').textContent=x.message}};
+    return;
+  }
   gen(`<h2>Publish the whole draft</h2><p class="sub2">Everything in this draft becomes the new version at once. Until it takes effect, everyone keeps reading the current version.</p>
     <p><b>${rv.length-open} of ${rv.length}</b> changed subsection${rv.length===1?'':'s'} signed off.${open?` The other ${open} will be signed off in your name when you publish.`:''}</p>
     <form class="form" id="fPub"><label>Takes effect on<input type="date" name="eff" value="${today()}" min="${today()}" required></label>

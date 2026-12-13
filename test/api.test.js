@@ -212,3 +212,20 @@ test('changes since a version and the history of one paragraph', async () => {
   assert.equal((await O('GET', `/api/docs/${docId}/changes?since=1&upto=3`)).body.notes.length, 0);
   assert.deepEqual((await O('GET', `/api/docs/${docId}/trace/b2`)).body, []);
 });
+
+test('an existing approved SOP can be issued as version 1 with its original dates', async () => {
+  const content = { meta: { start: 5 }, refs: [], secs: [{ id: 'x1', title: 'Old section', subs: [{ id: 'y1', title: 'Old policy', by: '', date: '2017-12-11', blocks: [{ id: 'z1', type: 'p', text: 'As approved in 2017', items: [] }] }] }] };
+  const r = await E('POST', '/api/docs', { dept_id: deptId, title: 'Imported SOP', type: 'sop', content });
+  assert.equal((await E('POST', `/api/docs/${r.body.id}/publish`, { baseline: true })).status, 403);
+  const b = await A('POST', `/api/docs/${r.body.id}/publish`, { baseline: true });
+  assert.equal(b.status, 200); assert.equal(b.body.version, 1);
+  const v1 = (await O('GET', `/api/docs/${r.body.id}`)).body;
+  assert.equal(v1.content.secs[0].subs[0].date, '2017-12-11'); assert.equal(v1.content.secs[0].subs[0].by, '');
+  assert.equal((await A('POST', `/api/docs/${r.body.id}/publish`, { baseline: true })).status, 409);
+  // the next revision is compared against the baseline
+  const d = (await E('GET', `/api/docs/${r.body.id}`)).body;
+  assert.equal(d.review.length, 0);
+  d.content.secs[0].subs[0].blocks[0].text = 'Revised in PACT';
+  await E('PUT', `/api/docs/${r.body.id}/draft`, { content: d.content, rev: d.rev });
+  assert.equal((await A('GET', `/api/docs/${r.body.id}`)).body.review.length, 1);
+});

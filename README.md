@@ -59,6 +59,14 @@ Open `http://<server>:7228` (7228 spells PACT on a phone keypad). The first visi
 | `TRUST_PROXY` | off | Set to `1` behind a reverse proxy |
 | `SESSION_DAYS` | `7` | How long a sign-in lasts |
 
+## Bringing in an existing SOP
+1. Get the SOP into PACT data (`.json`):
+   - **Scanned PDF:** `tools/import_scanned_sop.py` runs on OCR output (see the comments at the top of the file). You give it an outline listing each subsection's title and starting page; `tools/outline-sections-v-vi.json` is the one used for Sections V–VI. The converter ignores the scan's paragraph numbers (PACT renumbers), uses the indentation for structure, and treats A/1/a markers as list levels.
+   - **Word originals,** if they exist, convert more accurately than scans.
+2. **New document → Start from: a PACT data file**, then open the `.json`.
+3. Proofread it against the binder. Until the first publish, the original approval names and dates can be edited.
+4. **Publish → The existing approved SOP.** It becomes version 1 as it stands, keeping the original approval dates. Every revision after that is marked against it.
+
 ## The browser-only version
 Opening `public/index.html` straight from disk (without the server) runs the original single-browser version. It saves only in that browser, and its **Save / load** data can be brought into the server version with **New document → Start from: data saved from the browser version**.
 

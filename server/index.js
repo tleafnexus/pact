@@ -327,6 +327,21 @@ app.post('/api/docs/:id/publish', wrap(async (req, res) => {
   if (!acc.approve) fail(403, 'Only approvers can publish.');
   const draft = JSON.parse(doc.draft);
   const { list } = await reviewState(doc, draft);
+  // An existing, already-approved SOP brought into PACT becomes version 1 as it stands:
+  // its subsections keep their original approval names and dates.
+  const baseline = !!req.body.baseline;
+  if (baseline && doc.latest_version) fail(409, 'Only a document that has never been published can be issued as the approved baseline.');
+  if (baseline) {
+    const version = 1, note = str(req.body.note, 2000) || 'Existing approved SOP brought into PACT as the baseline.';
+    const next = JSON.parse(JSON.stringify(draft));
+    next.secs.forEach(s => s.subs.forEach(u => { delete u.note; }));
+    await db.transaction(async trx => {
+      await trx('doc_versions').insert({ doc_id: doc.id, version, content: JSON.stringify(draft), note, submitted_by: doc.submitted_by, published_by: req.user.id, published_at: now(), effective_on: null });
+      await trx('docs').where({ id: doc.id }).update({ draft: JSON.stringify(next), draft_rev: doc.draft_rev + 1, draft_state: 'editing', state_note: null, published_version: version, submitted_by: null, submitted_at: null, reviews: null });
+    });
+    await audit(req, doc.dept_id, 'doc.baseline', `doc:${doc.id}`, { subsections: list.length, note });
+    return res.json({ version, changed: list.length, baseline: true });
+  }
   const open = list.filter(c => !c.approved);
   if (open.length && !req.body.approve_rest) return res.status(409).json({ error: `${open.length} changed subsection${open.length > 1 ? 's still need' : ' still needs'} sign-off.`, open: open.map(c => c.id) });
   let eff = req.body.effective_on || null;
