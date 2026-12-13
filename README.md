@@ -92,3 +92,4 @@ Opening `public/index.html` straight from disk (without the server) runs the ori
 - Optional union review step before publishing
 - Email through SMTP (county mail server or any provider): notices for drafts waiting for approval, sent-back drafts, memo reviews and expirations, read-access requests and expiring access, plus password resets
 - Sharing a department document with specific people
+- Recycle bin: deleted documents are held for 30 days, so a department admin can restore one before it is removed for good
