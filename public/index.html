@@ -22,6 +22,7 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 <body>
 <style>
 #shell{display:none;min-height:100vh;background:var(--bg)}
+.sw{width:26px;height:26px;min-height:0;padding:0;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--line)}.sw[aria-pressed=true]{box-shadow:0 0 0 2px var(--ink)}
 .lgrow{display:grid;grid-template-columns:120px minmax(0,1fr);gap:16px;align-items:center}.lgpv{width:120px;height:120px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px;display:block}
 .lgpv.none{display:grid;place-items:center;color:#777;font-size:13px}.lgtx{margin:4px 0 10px;font-size:14px;color:var(--mut)}
 label.btnlike{display:inline-flex;align-items:center;min-height:36px;padding:6px 14px;border:1px solid var(--line);border-radius:7px;cursor:pointer;font-weight:500;background:var(--card,transparent)}label.btnlike:hover{border-color:var(--ink)}
@@ -198,7 +199,7 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
 #pvbar{max-width:816px;margin:0 auto 16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #pvbar select{padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);min-height:36px}
 #pvnote{font-size:13px;color:var(--mut)}
-.page{background:#fff;color:#151515;max-width:816px;margin:0 auto 24px;padding:48px 56px 56px;box-shadow:0 1px 3px rgba(0,0,0,.2);font:15px/1.5 "Source Sans 3",Verdana,sans-serif;color-scheme:light}
+.page{background:#fff;color:#151515;max-width:816px;margin:0 auto 24px;padding:48px 56px 56px;box-shadow:0 1px 3px rgba(0,0,0,.2);font:15px/1.5 var(--pf,Arial,"Liberation Sans",Helvetica,sans-serif);color-scheme:light}
 .page .cp{float:right;margin:-36px -40px 0 0;font:13px "Hanken Grotesk",sans-serif;background:#fff;color:#151515;border-color:#bbb}
 .doc p{margin:0}
 .pp{display:grid;grid-template-columns:4.2em minmax(0,1fr);margin:0 0 14px}
@@ -280,7 +281,7 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
 .fgrid input[type=text],.fgrid input[type=number]{font-size:16px;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
 .lays{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
 .lays button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-.hpv{background:#fff;padding:20px;border:1px solid var(--line);border-radius:8px;color-scheme:light;font-family:"Source Sans 3",Verdana,sans-serif}
+.hpv{background:#fff;padding:20px;border:1px solid var(--line);border-radius:8px;color-scheme:light;font-family:var(--pf,Arial,"Liberation Sans",Helvetica,sans-serif)}
 .dfoot{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
 #jsonBox{width:100%;height:240px;font:13px/1.4 ui-monospace,Menlo,monospace;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
 #dataMsg{font-size:14px;color:var(--mut);margin-right:auto;align-self:center}
@@ -310,7 +311,8 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
       <label>Organization<input type="text" data-m="org" id="f_org"></label>
       <label>Document name<input type="text" data-m="doc" id="f_doc"></label>
       <label>First section number<input type="number" min="1" data-m="start" id="f_start"></label>
-      <label>Accent color (modern)<input type="color" data-m="accent" id="f_accent"></label>
+      <label>Accent color (modern and preamble headers)<span style="display:flex;gap:6px;align-items:center"><input type="color" data-m="accent" id="f_accent"><span id="swatches" style="display:flex;gap:4px"></span></span></label>
+      <label>Page font<select data-m="font" id="f_font"><option value="arial">Arial (county standard)</option><option value="calibri">Calibri (county standard)</option><option value="source">Source Sans (web font)</option></select></label>
       <label id="lmWrap" hidden>Logo<select id="f_lmode"><option value="dept">The department’s logo (or the county logo)</option><option value="own">This document’s own logo</option><option value="none">No logo</option></select></label>
       <label id="lfWrap">Logo (PNG or JPG)<input type="file" accept="image/png,image/jpeg,image/webp" id="f_logo"></label>
       <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_appr" data-m="appr"> Show approval line</span></label>
@@ -720,7 +722,11 @@ function tocHTML(){
 }
 function signoff(r){if(!SRV||SRV.view!=='draft')return'';
   return`<div class="rvs${r.approved?' ok':''}">${r.approved?`Signed off by ${esc(r.approved_by)}`:'Needs sign-off before this version can be published'}${SRV.can.approve?(r.approved?`<button data-rv="${r.id}" data-on="0">Undo sign-off</button>`:`<button class="pri" data-rv="${r.id}" data-on="1">Sign off</button>`):''}</div>`}
-function renderPreview(){refMap();
+// Printed-page font. Bernalillo County's brand guide asks for Arial or Calibri in editable documents.
+const FONTS={arial:'Arial,"Liberation Sans",Helvetica,sans-serif',calibri:'Calibri,Carlito,"Segoe UI",sans-serif',source:'"Source Sans 3",Verdana,sans-serif'};
+// Bernalillo County brand colors (brand guide, color palette).
+const BRAND=[['Bosque Green','#285952'],['Cypress','#013942'],['Sage','#96aa94'],['Terracotta','#e47756'],['Black','#3d3935']];
+function renderPreview(){refMap();document.documentElement.style.setProperty('--pf',FONTS[S.meta.font]||FONTS.arial);
   const v=$('#pvSel').value||'all';
   $('#pvSel').innerHTML=`<option value="all">Whole manual</option>`+S.secs.map((s,si)=>`<option value="${s.id}">${s.pre?'Preamble':'Section '+roman(secNum(si))}: ${s.placeholder?'Restricted':esc(s.title)}</option>`).join('');
   $('#pvSel').value=S.secs.some(s=>s.id===v)?v:'all';
@@ -854,7 +860,8 @@ document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('.o
 document.querySelectorAll('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.target===o)o.classList.remove('open')}));
 
 function drawHead(){
-  const m=S.meta;$('#f_org').value=m.org||'';$('#f_doc').value=m.doc||'';$('#f_start').value=m.start||1;$('#f_accent').value=m.accent||'#1d4f7a';$('#f_appr').checked=!!m.appr;$('#f_chg').value=m.chgAll??50;$('#f_toc').checked=m.toc!==false;$('#f_cover').checked=m.cover!==false;$('#f_back').checked=m.back!==false;$('#f_ctitle').value=m.coverTitle||'';$('#f_csub').value=m.coverSub||'';
+  const m=S.meta;$('#f_org').value=m.org||'';$('#f_doc').value=m.doc||'';$('#f_start').value=m.start||1;$('#f_accent').value=m.accent||'#1d4f7a';$('#f_font').value=m.font||'arial';document.documentElement.style.setProperty('--pf',FONTS[m.font]||FONTS.arial);
+  $('#swatches').innerHTML=BRAND.map(([n,c])=>`<button type="button" class="sw" data-sw="${c}" title="${n} ${c}" aria-label="${n}" style="background:${c}"${(m.accent||'').toLowerCase()===c?' aria-pressed="true"':''}></button>`).join('');$('#f_appr').checked=!!m.appr;$('#f_chg').value=m.chgAll??50;$('#f_toc').checked=m.toc!==false;$('#f_cover').checked=m.cover!==false;$('#f_back').checked=m.back!==false;$('#f_ctitle').value=m.coverTitle||'';$('#f_csub').value=m.coverSub||'';
   document.querySelectorAll('#lays button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lay===(m.layout||'classic')));
   const lm=logoMode();$('#lmWrap').hidden=!SRV;$('#f_lmode').value=lm;$('#lfWrap').hidden=!!SRV&&lm!=='own';$('#logoRm').hidden=!!SRV;
   const si=Math.max(0,S.secs.findIndex(s=>s.id===sel)),s=S.secs[si],u=s?.subs[0];
@@ -866,6 +873,7 @@ $('#ovHead').addEventListener('input',e=>{const k=e.target.dataset.m;if(!k)retur
   const keep=e.target;drawHead();keep.focus();renderAll();save()});
 $('#f_logo').onchange=e=>{const f=e.target.files[0];if(!f)return;if(f.size>1.5e6){$('#hpv').insertAdjacentHTML('afterbegin','<p style="color:#b00">That image is over 1.5 MB. Please use a smaller logo.</p>');return}
   const r=new FileReader();r.onload=()=>{snap();S.meta.logo=r.result;if(SRV)S.meta.logoMode='own';drawHead();renderAll();save()};r.readAsDataURL(f)};
+$('#swatches').onclick=e=>{const b=e.target.closest('[data-sw]');if(!b)return;snap();S.meta.accent=b.dataset.sw;drawHead();renderAll();save()};
 $('#f_lmode').onchange=e=>{snap();S.meta.logoMode=e.target.value;drawHead();renderAll();save()};
 $('#logoRm').onclick=()=>{snap();S.meta.logo='';$('#f_logo').value='';drawHead();renderAll();save()};
 
