@@ -1063,8 +1063,14 @@ async function viewHome(){
   const [docs,me]=await Promise.all([api('GET','/api/docs'),api('GET','/api/me').catch(()=>ME)]);ME=me;
   const nReq=ME.requests_waiting||0;
   const waiting=docs.filter(d=>d.can.approve&&d.draft_state==='submitted');
-  const byDept=ME.depts.map(dp=>({dp,list:docs.filter(d=>d.dept_id===dp.id)})).filter(x=>x.list.length||x.dp.rank>=2);
-  const outside=ME.depts.filter(d=>!d.rank&&!d.grant);
+  // Your own departments first, highest role first; then departments you have read access to;
+  // then every other department once, with whatever it publishes to everyone.
+  const listOf=dp=>docs.filter(d=>d.dept_id===dp.id);
+  const mine=ME.depts.filter(d=>d.rank>0||d.role).sort((a,b)=>(b.rank||0)-(a.rank||0)||a.code.localeCompare(b.code));
+  const granted=ME.depts.filter(d=>!mine.includes(d)&&d.grant);
+  const outside=ME.depts.filter(d=>!mine.includes(d)&&!d.grant);
+  const deptBox=(dp,tag,btn,empty)=>`<div class="dl"><div class="dh"><span>${esc(dp.code)} · ${esc(dp.name)}</span><span class="row2">${tag}${btn}</span></div>
+    ${listOf(dp).map(row).join('')||`<div class="drow" style="cursor:default;color:var(--mut)">${empty}</div>`}</div>`;
   const row=d=>`<div class="drow" data-doc="${d.id}" role="link" tabindex="0"><span class="t">${esc(d.title)}</span>
     <span class="tag">${typeName[d.type]||d.type}</span>${d.visibility==='department'?'<span class="tag dept">Department only</span>':''}
     ${d.published_version?`<span class="tag good">Published v${d.published_version}</span>`:'<span class="tag">Not published</span>'}
@@ -1072,11 +1078,11 @@ async function viewHome(){
   showShell(`${topBar()}<div class="sh-main"><h2>Documents</h2><p class="lede">Published SOPs are open to everyone. Drafts, department-only documents and department-only sections stay inside their department.</p>
   ${nReq?`<div class="reqnote" role="status"><span><b>${nReq} read-access request${nReq>1?'s are':' is'} waiting</b> for ${ME.depts.filter(d=>d.requests_waiting).map(d=>esc(d.code)).join(', ')}.</span><button class="pri" id="goReq">Review</button></div>`:''}
   ${waiting.length?`<h3>Waiting for your approval</h3><div class="dl">${waiting.map(row).join('')}</div>`:''}
-  ${byDept.map(({dp,list})=>`<div class="dl"><div class="dh"><span>${esc(dp.code)} · ${esc(dp.name)}</span><span class="row2">${dp.role?`<span class="tag">${roleName[dp.role]}</span>`:dp.grant?`<span class="tag">Read access</span>`:''}${dp.rank>=2?`<button data-new="${dp.id}">+ New document</button>`:''}</span></div>
-    ${list.map(row).join('')||'<div class="drow" style="cursor:default;color:var(--mut)">No documents yet.</div>'}</div>`).join('')}
-  ${docs.filter(d=>!ME.depts.some(dp=>dp.id===d.dept_id)).length?'':''}
-  ${outside.length?`<h3>Other departments</h3><p class="lede">Need to read another department’s SOPs, for example as a union representative? Ask for read-only access, and that department decides.</p>
-    <div class="dl">${outside.map(d=>`<div class="drow" style="cursor:default"><span class="t">${esc(d.code)} · ${esc(d.name)}</span>${d.pending?'<span class="tag warn">Request sent</span>':`<button data-req="${d.id}">Request read access</button>`}</div>`).join('')}</div>`:''}
+  ${mine.length?`<h3>${mine.length>1?'Your departments':'Your department'}</h3>`:''}
+  ${mine.map(dp=>deptBox(dp,`<span class="tag">${roleName[dp.role]||'Member'}</span>`,dp.rank>=2?`<button data-new="${dp.id}">+ New document</button>`:'','No documents yet.')).join('')}
+  ${granted.length?`<h3>Read access</h3>${granted.map(dp=>deptBox(dp,`<span class="tag">${dp.grant==='restricted'?'Read access, including department-only parts':'Read access'}</span>`,'','Nothing published yet.')).join('')}`:''}
+  ${outside.length?`<h3>Other departments</h3><p class="lede">Their published SOPs are listed here. Need to read the rest, for example as a union representative? Ask for read-only access, and that department decides.</p>
+    ${outside.map(dp=>deptBox(dp,'',dp.pending?'<span class="tag warn">Request sent</span>':`<button data-req="${dp.id}">Request read access</button>`,'Nothing published for everyone.')).join('')}`:''}
   </div>`);
   $('#shell').querySelectorAll('[data-doc]').forEach(r=>{r.onclick=()=>location.hash='doc-'+r.dataset.doc;r.onkeydown=e=>{if(e.key==='Enter')r.click()}});
   $('#shell').querySelectorAll('[data-new]').forEach(b=>b.onclick=()=>newDocDialog(+b.dataset.new));
