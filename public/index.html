@@ -212,7 +212,8 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
 .lst li>.lst{grid-column:2}
 .page .mb{margin:0 0 10px}.pp .mb{margin:0 0 6px}
 .xref{color:#0b4f8a;text-decoration:underline;font-weight:600}@media print{.xref{color:inherit;text-decoration:none}}
-.cite{font-size:.72em;vertical-align:super;line-height:0;margin-left:1px}.badcite{color:#b00020;font-weight:700}
+.cite{font-size:.72em;vertical-align:super;line-height:0;margin-left:1px}a.cite{color:#0b4f8a;text-decoration:none;font-weight:600}a.cite:hover{text-decoration:underline}
+@media print{a.cite{color:inherit;font-weight:inherit}}.badcite{color:#b00020;font-weight:700}
 .chg{position:relative}.chg::before{content:"";position:absolute;left:calc(-1 * var(--ind,0em) - 18px);top:2px;bottom:2px;width:3px;background:#3a3a3a}
 .chg.all,mark.chw{background:#e3e3e3;color:inherit;box-decoration-break:clone;-webkit-box-decoration-break:clone}mark.chw{padding:0 1px}
 .hx{cursor:pointer}.hx:hover{text-decoration:underline dotted}
@@ -516,7 +517,13 @@ const secOf=id=>S.secs.find(s=>s.id===id||JSON.stringify(s).includes(`"id":"${id
 function citeInfo(){const order=[],used={};const scan=(t,lab)=>(t.match(/\[@([\w.\-]+)\]/g)||[]).forEach(x=>{const k=x.slice(2,-1);if(!used[k]){used[k]=[];order.push(k)}if(!used[k].includes(lab))used[k].push(lab)});
   S.secs.forEach((s,si)=>s.subs.forEach((u,ui)=>{let pn=0;u.blocks.forEach(b=>{const lab=b.type==='p'?parLab(si,ui,++pn):subLab(si,ui);const w=its=>its.forEach(i=>{scan(i.text,lab);w(i.items)});scan(b.text,lab);w(b.items)})}));
   return CI={order,used}}
-function cites(h){return h.replace(/\[@([\w.\-]+)\]/g,(x,k)=>{const r=S.refs.find(r=>r.key===k);return r?`${esc(r.key)}<span class="cite">[${CI.order.indexOf(k)+1}]</span>`:`<span class="badcite">[@${esc(k)}?]</span>`})}
+// A citation's number opens the source's web address in a new tab; without one (or for a file
+// location), it jumps to the source's entry in Works cited. Hovering shows the full citation.
+const webURL=u=>/^https?:\/\/\S+$/i.test(String(u||'').trim())?String(u).trim():'';
+const citeText=r=>[r.title,r.by,r.ver,r.url].filter(Boolean).join('. ');
+function cites(h){return h.replace(/\[@([\w.\-]+)\]/g,(x,k)=>{const r=S.refs.find(r=>r.key===k);if(!r)return`<span class="badcite">[@${esc(k)}?]</span>`;
+  const n=CI.order.indexOf(k)+1,u=webURL(r.url),tip=esc(citeText(r)+(u?' (opens in a new tab)':''));
+  return`${esc(r.key)}${u?`<a class="cite" href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="${tip}">[${n}]</a>`:`<a class="cite" href="#wc-${esc(k)}" data-wc="${esc(k)}" title="${tip}">[${n}]</a>`}`})}
 function numMap(){const m={};S.secs.forEach((s,si)=>s.subs.forEach((u,ui)=>{m[u.id]={lab:subLab(si,ui),t:u.title,k:'sub'};let pn=0;u.blocks.forEach(b=>{if(b.type==='p')m[b.id]={lab:parLab(si,ui,++pn),t:b.text,k:'p',sub:u.id}})}));return m}
 function mstat(m){if(m.state)return m.state;const t=today();if(m.expires&&t>m.expires)return'lapsed';if(m.review&&t>=m.review)return'review';return'active'}
 const live=m=>['active','review','lapsed'].includes(mstat(m));
@@ -733,8 +740,8 @@ function renderPreview(){refMap();document.documentElement.style.setProperty('--
   $('#pvSel').value=S.secs.some(s=>s.id===v)?v:'all';
   const f=$('#pvSel').value;citeInfo();
   const n=new Set(CI.order),rest=S.refs.filter(r=>!n.has(r.key)),cited=CI.order.map(k=>S.refs.find(r=>r.key===k)).filter(Boolean);
-  const refLine=r=>[`<i>${esc(r.title)}</i>`,esc(r.by),esc(r.ver),r.url?`<a href="${esc(r.url)}">${esc(r.url)}</a>`:''].filter(Boolean).join('. ');
-  const wc=S.refs.length?`<section class="page wc" id="r-wc"><h2>Works cited</h2><p>Numbers match the bracketed citations in the text.</p><ol>${cited.map(r=>`<li><b>[${CI.order.indexOf(r.key)+1}]</b><div>${refLine(r)}<div class="u">Cited in ${CI.used[r.key].join(', ')}</div></div></li>`).join('')}</ol>${rest.length?`<p style="margin-top:16px">Also referenced</p><ol>${rest.map(r=>`<li><b>·</b><div>${refLine(r)}</div></li>`).join('')}</ol>`:''}</section>`:'';
+  const refLine=r=>[`<i>${esc(r.title)}</i>`,esc(r.by),esc(r.ver),r.url?(webURL(r.url)?`<a href="${esc(webURL(r.url))}" target="_blank" rel="noopener noreferrer">${esc(r.url)}</a>`:esc(r.url)):''].filter(Boolean).join('. ');
+  const wc=S.refs.length?`<section class="page wc" id="r-wc"><h2>Works cited</h2><p>Numbers match the bracketed citations in the text.</p><ol>${cited.map(r=>`<li id="wc-${esc(r.key)}"><b>[${CI.order.indexOf(r.key)+1}]</b><div>${refLine(r)}<div class="u">Cited in ${CI.used[r.key].join(', ')}</div></div></li>`).join('')}</ol>${rest.length?`<p style="margin-top:16px">Also referenced</p><ol>${rest.map(r=>`<li><b>·</b><div>${refLine(r)}</div></li>`).join('')}</ol>`:''}</section>`:'';
   $('#pages').innerHTML=(f==='all'?coverHTML()+summaryHTML()+tocHTML():'')+S.secs.map((s,si)=>f!=='all'&&f!==s.id?'':s.subs.map((u,ui)=>u.placeholder?`<section class="page phd" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<b>${subNum(si,ui)||'Preamble'}</b> Restricted to ${esc(SRV?SRV.doc.dept_code:'department')} staff.</section>`
     :`<section class="page" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<button class="cp" data-act="copy" data-id="${u.id}">Copy text</button>${(r=>r?signoff(r):'')(SRV&&SRV.view==='draft'&&SRV.review&&SRV.review.find(x=>x.id===u.id))}${s.restricted||u.restricted?'<div class="deptonly">Department only</div>':''}${header(si,s,ui,u)}${bodyHTML(si,ui,u)}</section>`).join('')).join('')+(f==='all'?wc+backHTML():'');
 }
@@ -917,6 +924,8 @@ function openLink(bid,btn){refMap();openCite(bid,btn);const c=$('#cite');
   const q=$('#lkq');q.oninput=()=>c.querySelector('.lst2').innerHTML=linkList(q.value);setTimeout(()=>q.focus())}
 function goTo(id){const s=secOf(id);if(!s)return;sel=s.id;const tu=s.subs.find(u=>u.id===id||JSON.stringify(u).includes(`"id":"${id}"`));if(tu&&EC.delete(tu.id))saveCollapse();setMode('edit');const el=document.querySelector(`#main [data-k][data-id="${id}"]`)||document.querySelector(`#main [data-id="${id}"]`);
   if(el){el.scrollIntoView({block:'center'});const h=el.querySelector(':scope>.row,:scope>.subhead')||el;h.classList.remove('flash');void h.offsetWidth;h.classList.add('flash')}}
+$('#pages').addEventListener('click',e=>{const w=e.target.closest('[data-wc]');if(w){e.preventDefault();const el=document.getElementById('wc-'+w.dataset.wc);
+  if(el){el.scrollIntoView({block:'center'});el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}return}});
 $('#pages').addEventListener('click',e=>{const a=e.target.closest('[data-go]');if(!a)return;e.preventDefault();let el=document.getElementById('r-'+a.dataset.go);
   if(!el){$('#pvSel').value='all';renderPreview();el=document.getElementById('r-'+a.dataset.go)}
   if(el){el.scrollIntoView({block:'center'});el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}});
