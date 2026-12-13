@@ -28,8 +28,10 @@
 |---|---|
 | Viewer | Read published documents, including department-only parts |
 | Editor | Also change drafts, send them for approval, write memos and upload signed memos |
-| Approver | Also publish, send drafts back, and adopt, extend or rescind memos |
-| Admin | Also assign roles and handle read-access requests |
+| Approver | Also publish, send drafts back, adopt, extend or rescind memos, and decide read-access requests |
+| Admin | Also assign roles |
+
+Who decides read-access requests (for example from union representatives) is a department setting: approvers and admins by default, or editors and up, or admins only. People who can decide see a notice on the Documents page when a request is waiting.
 
 Site administrators can do everything, add people and add departments.
 

@@ -22,6 +22,7 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 <body>
 <style>
 #shell{display:none;min-height:100vh;background:var(--bg)}
+.reqnote{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:12px 16px;margin:0 0 20px;border-radius:8px;background:#fff6bf;color:#111;border:1px solid #e0cf55}
 #shell.on{display:block}
 .sh-top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line)}
 .sh-top h1{font-size:22px;margin:0;font-weight:700}.sh-top h1 small{font-size:13px;font-weight:500;color:var(--mut);margin-left:6px}
@@ -57,8 +58,9 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .row2{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #docbar{display:none;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:8px 16px;background:var(--conc);border-bottom:1px solid var(--line)}
 #docbar.on{display:flex}
-#docbar .dt2{font-weight:700;font-size:16px}#docbar .st2{font-size:14px;color:var(--mut)}
-#docbar .sp{flex:1}
+#docbar .dt2{font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:22em}
+#docbar .st2{font-size:14px;color:var(--mut);flex:1 1 0;min-width:8em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#docbar .sp{flex:0}#docbar>button,#docbar .seg button{min-height:32px;padding:4px 12px}
 #docbar .seg{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
 #docbar .seg button{border:0;border-radius:0;min-height:32px}#docbar .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 #docbar .snote{flex-basis:100%;font-size:14px;padding:6px 10px;border-radius:6px;background:#fff1d6;color:#3a2600}
@@ -68,7 +70,8 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 <div id="shell"></div>
 
 <style>
-#bar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--line)}
+#top{position:sticky;top:0;z-index:20}
+#bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--line)}
 #bar h1{font-size:20px;font-weight:700;margin:0 12px 0 0;letter-spacing:-.01em}#bar h1 small{font-size:13px;font-weight:500;color:var(--mut);margin-left:6px}
 .badge{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:10px;background:var(--hi);color:#111;font-size:13px;font-weight:700;text-align:center}
 #notice{display:none;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 16px;background:#fff6bf;color:#111;border-bottom:1px solid #e0cf55;font-size:15px}#notice.on{display:flex}#notice button{background:#fff;color:#111;border-color:#b9a72c}
@@ -79,6 +82,7 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 #status{font-size:13px;color:var(--mut)}
 @media(max-width:1440px){#bar h1 small{display:none}#bar button{padding:6px 10px}}
 </style>
+<div id="top">
 <header id="bar">
   <h1>PACT <small>Policy Approval &amp; Creation Tracker</small></h1>
   <div class="seg" role="group" aria-label="View">
@@ -97,10 +101,12 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 </header>
 <div id="docbar" role="region" aria-label="Document status"></div>
 <div id="notice" role="status"><span id="noticeTxt"></span><button id="noticeGo">Review memos</button><button id="noticeX" aria-label="Dismiss">Later</button></div>
+</div>
 
 <style>
-#app{display:grid;grid-template-columns:300px minmax(0,1fr);min-height:calc(100vh - 58px)}
-#side{background:var(--conc);padding:16px 12px;border-right:1px solid var(--line)}
+#app{display:grid;grid-template-columns:300px minmax(0,1fr);align-items:start;min-height:calc(100vh - var(--toph,58px))}
+#side{background:var(--conc);padding:16px 12px;border-right:1px solid var(--line);position:sticky;top:var(--toph,58px);height:calc(100vh - var(--toph,58px));overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box}
+#main [id],#pages [id]{scroll-margin-top:calc(var(--toph,58px) + 12px)}
 #side h2{font-size:13px;font-weight:600;color:var(--mut);margin:0 4px 10px}
 .osec{margin-bottom:6px;border-radius:6px}
 .osec>.orow{display:flex;gap:6px;align-items:center;padding:6px;border-radius:6px;cursor:pointer;font-weight:600}
@@ -118,7 +124,7 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .collapsed{padding:10px 14px;color:var(--mut);font-size:14px;cursor:pointer}.collapsed:hover{background:var(--card)}
 .grip{cursor:grab;color:var(--mut);user-select:none;flex:none;width:22px;text-align:center;font-size:14px;line-height:28px;border-radius:4px}
 .grip:hover{background:var(--line);color:var(--ink)}
-@media(max-width:820px){#app{grid-template-columns:1fr}#side{border-right:0;border-bottom:1px solid var(--line)}}
+@media(max-width:820px){#app{grid-template-columns:1fr}#side{border-right:0;border-bottom:1px solid var(--line);position:static;height:auto;max-height:45vh}#top{position:static}}
 </style>
 <div id="app">
   <nav id="side" aria-label="Outline">
@@ -1002,7 +1008,9 @@ async function api(method,url,body){
 let ME=null;
 const roleName={viewer:'Viewer',editor:'Editor',approver:'Approver',admin:'Admin'};
 const typeName={sop:'SOP',training:'Training',reference:'Reference',other:'Other'};
+try{new ResizeObserver(()=>document.documentElement.style.setProperty('--toph',$('#top').offsetHeight+'px')).observe($('#top'))}catch(e){}
 const isAdminAny=()=>ME&&(ME.user.is_admin||ME.depts.some(d=>d.role==='admin'));
+const canGrantAny=()=>ME&&ME.depts.some(d=>d.can_grant);
 const plus1y=()=>addDays(today(),365);
 function showShell(html){
   $('#shell').innerHTML=html;$('#shell').classList.add('on');
@@ -1017,7 +1025,7 @@ function alertBar(t){const n=$('#docbar .snote')||null;if(n){n.textContent=t;n.c
 function gen(html){$('#genBody').innerHTML=html;$('#ovGen').classList.add('open');$('#genBody').querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$('#ovGen').classList.remove('open'));const f=$('#genBody input,#genBody textarea,#genBody select');if(f)setTimeout(()=>f.focus())}
 const closeGen=()=>$('#ovGen').classList.remove('open');
 const topBar=()=>`<div class="sh-top"><h1>PACT <small>Policy Approval &amp; Creation Tracker</small></h1><span class="sp"></span>
-  ${ME?`<span class="who">${esc(ME.user.name)}</span><button data-go="home">Documents</button>${isAdminAny()?'<button data-go="admin">Admin</button>':''}<button data-go="account">Account</button><button data-go="logout">Sign out</button>`:''}</div>`;
+  ${ME?`<span class="who">${esc(ME.user.name)}</span><button data-go="home">Documents</button>${isAdminAny()?'<button data-go="admin">Admin</button>':canGrantAny()?'<button data-go="admin">Read access</button>':''}<button data-go="account">Account</button><button data-go="logout">Sign out</button>`:''}</div>`;
 document.addEventListener('click',e=>{const b=e.target.closest('#shell [data-go]');if(!b)return;const g=b.dataset.go;
   if(g==='logout')api('POST','/api/logout').finally(()=>{ME=null;location.hash='';route()});else location.hash=g==='home'?'home':g});
 
@@ -1052,7 +1060,8 @@ function viewAccount(forced){
 
 /* ----- home: documents ----- */
 async function viewHome(){
-  const docs=await api('GET','/api/docs');
+  const [docs,me]=await Promise.all([api('GET','/api/docs'),api('GET','/api/me').catch(()=>ME)]);ME=me;
+  const nReq=ME.requests_waiting||0;
   const waiting=docs.filter(d=>d.can.approve&&d.draft_state==='submitted');
   const byDept=ME.depts.map(dp=>({dp,list:docs.filter(d=>d.dept_id===dp.id)})).filter(x=>x.list.length||x.dp.rank>=2);
   const outside=ME.depts.filter(d=>!d.rank&&!d.grant);
@@ -1061,15 +1070,17 @@ async function viewHome(){
     ${d.published_version?`<span class="tag good">Published v${d.published_version}</span>`:'<span class="tag">Not published</span>'}
     ${d.can.readDraft&&d.draft_state==='submitted'?'<span class="tag warn">Waiting for approval</span>':''}${d.open_memos?`<span class="tag">${d.open_memos} memo${d.open_memos>1?'s':''}</span>`:''}</div>`;
   showShell(`${topBar()}<div class="sh-main"><h2>Documents</h2><p class="lede">Published SOPs are open to everyone. Drafts, department-only documents and department-only sections stay inside their department.</p>
+  ${nReq?`<div class="reqnote" role="status"><span><b>${nReq} read-access request${nReq>1?'s are':' is'} waiting</b> for ${ME.depts.filter(d=>d.requests_waiting).map(d=>esc(d.code)).join(', ')}.</span><button class="pri" id="goReq">Review</button></div>`:''}
   ${waiting.length?`<h3>Waiting for your approval</h3><div class="dl">${waiting.map(row).join('')}</div>`:''}
   ${byDept.map(({dp,list})=>`<div class="dl"><div class="dh"><span>${esc(dp.code)} · ${esc(dp.name)}</span><span class="row2">${dp.role?`<span class="tag">${roleName[dp.role]}</span>`:dp.grant?`<span class="tag">Read access</span>`:''}${dp.rank>=2?`<button data-new="${dp.id}">+ New document</button>`:''}</span></div>
     ${list.map(row).join('')||'<div class="drow" style="cursor:default;color:var(--mut)">No documents yet.</div>'}</div>`).join('')}
   ${docs.filter(d=>!ME.depts.some(dp=>dp.id===d.dept_id)).length?'':''}
-  ${outside.length?`<h3>Other departments</h3><p class="lede">Need to read another department’s SOPs, for example as a union representative? Ask for read-only access; that department’s admin decides.</p>
+  ${outside.length?`<h3>Other departments</h3><p class="lede">Need to read another department’s SOPs, for example as a union representative? Ask for read-only access, and that department decides.</p>
     <div class="dl">${outside.map(d=>`<div class="drow" style="cursor:default"><span class="t">${esc(d.code)} · ${esc(d.name)}</span>${d.pending?'<span class="tag warn">Request sent</span>':`<button data-req="${d.id}">Request read access</button>`}</div>`).join('')}</div>`:''}
   </div>`);
   $('#shell').querySelectorAll('[data-doc]').forEach(r=>{r.onclick=()=>location.hash='doc-'+r.dataset.doc;r.onkeydown=e=>{if(e.key==='Enter')r.click()}});
   $('#shell').querySelectorAll('[data-new]').forEach(b=>b.onclick=()=>newDocDialog(+b.dataset.new));
+  if($('#goReq'))$('#goReq').onclick=()=>{adminTab='requests';location.hash='admin'};
   $('#shell').querySelectorAll('[data-req]').forEach(b=>b.onclick=()=>requestDialog(ME.depts.find(d=>d.id===+b.dataset.req)));
 }
 function newDocDialog(deptId){
@@ -1090,7 +1101,7 @@ function newDocDialog(deptId){
     catch(x){$('#eNew').textContent=x.message}};
 }
 function requestDialog(d){
-  gen(`<h2>Request read access</h2><p class="sub2">${esc(d.code)} · ${esc(d.name)}. If approved, you can read its published SOPs. An admin there decides, and access lasts up to a year before it’s renewed.</p>
+  gen(`<h2>Request read access</h2><p class="sub2">${esc(d.code)} · ${esc(d.name)}. If approved, you can read its published SOPs. Someone there who handles access decides, and access lasts up to a year before it’s renewed.</p>
   <form class="form" id="fReq"><label>Who you are and why you need access<textarea name="reason" rows="3" required placeholder="Union steward representing ECD dispatchers"></textarea></label>
   <div class="err" id="eReq"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Send request</button></div></form>`);
   $('#fReq').onsubmit=async e=>{e.preventDefault();try{await api('POST','/api/requests',{dept_id:d.id,reason:e.target.reason.value});closeGen();ME=await api('GET','/api/me');viewHome()}catch(x){$('#eReq').textContent=x.message}};
@@ -1099,20 +1110,26 @@ function requestDialog(d){
 /* ----- admin ----- */
 let adminTab='requests';
 async function viewAdmin(){
-  if(!isAdminAny()){location.hash='home';return}
-  const site=ME.user.is_admin,mine=ME.depts.filter(d=>site||d.role==='admin');
-  const tabs=[['requests','Access requests'],['grants','Read access'],['people','People and roles'],...(site?[['depts','Departments']]:[]),['log','Activity log']];
-  showShell(`${topBar()}<div class="sh-main"><h2>Admin</h2><p class="lede">${site?'You’re a site administrator.':'You administer '+mine.map(d=>esc(d.code)).join(', ')+'.'}</p>
+  const adm=isAdminAny();
+  if(!adm&&!canGrantAny()){location.hash='home';return}
+  const site=ME.user.is_admin,mine=ME.depts.filter(d=>site||d.role==='admin'),granting=ME.depts.filter(d=>d.can_grant);
+  const tabs=[['requests',`Access requests${ME.requests_waiting?` (${ME.requests_waiting})`:''}`],['grants','Read access'],...(adm?[['people','People and roles']]:[]),...(site?[['depts','Departments']]:[]),...(adm?[['log','Activity log']]:[])];
+  if(!tabs.some(t=>t[0]===adminTab))adminTab='requests';
+  showShell(`${topBar()}<div class="sh-main"><h2>${adm?'Admin':'Read access'}</h2><p class="lede">${site?'You’re a site administrator.':adm?'You administer '+mine.map(d=>esc(d.code)).join(', ')+'.':'You can decide read-access requests for '+granting.map(d=>esc(d.code)).join(', ')+'.'}</p>
   <div class="tabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" data-tab="${k}" aria-selected="${k===adminTab}">${l}</button>`).join('')}</div><div id="adm">Loading…</div></div>`);
   $('#shell').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{adminTab=b.dataset.tab;viewAdmin()});
   const el=$('#adm');
   try{
   if(adminTab==='requests'){const rq=await api('GET','/api/requests');
-    el.innerHTML=rq.length?rq.map(r=>`<div class="box"><div class="row2"><b>${esc(r.user_name)}</b><span class="tag">${esc(r.username)}</span><span class="tag">${esc(r.dept_code)}</span><span style="color:var(--mut);font-size:14px">${esc(fmtDate(r.created_at.slice(0,10)))}</span></div>
+    const who={editor:'Editors and up',approver:'Approvers and admins',admin:'Admins only'};
+    const setting=mine.length?`<div class="box"><b>Who can decide these requests</b><p style="margin:4px 0 8px;font-size:14px;color:var(--mut)">They can approve or deny read access and change or remove it later. Everything they decide is in the activity log.</p>
+      ${mine.map(d=>`<label class="dep" style="margin-right:16px">${esc(d.code)} <select data-gr-role="${d.id}">${Object.entries(who).map(([k,l])=>`<option value="${k}"${d.grant_role===k?' selected':''}>${l}</option>`).join('')}</select></label>`).join('')}<span class="err" id="eGR"></span></div>`:'';
+    el.innerHTML=setting+(rq.length?rq.map(r=>`<div class="box"><div class="row2"><b>${esc(r.user_name)}</b><span class="tag">${esc(r.username)}</span><span class="tag">${esc(r.dept_code)}</span><span style="color:var(--mut);font-size:14px">${esc(fmtDate(r.created_at.slice(0,10)))}</span></div>
       <p style="margin:8px 0">${esc(r.reason)}</p><div class="row2"><label class="dep">Can see <select data-scope="${r.id}"><option value="published">Published SOPs</option><option value="restricted">Published SOPs and department-only parts</option></select></label>
-      <label class="dep">Until <input type="date" data-exp="${r.id}" value="${plus1y()}"></label><button class="pri" data-ok="${r.id}">Approve</button><button data-no="${r.id}">Deny</button></div></div>`).join(''):'<p class="lede">No requests waiting.</p>';
+      <label class="dep">Until <input type="date" data-exp="${r.id}" value="${plus1y()}"></label><button class="pri" data-ok="${r.id}">Approve</button><button data-no="${r.id}">Deny</button></div></div>`).join(''):'<p class="lede">No requests waiting.</p>');
+    el.querySelectorAll('[data-gr-role]').forEach(x=>x.onchange=async()=>{try{await api('PUT',`/api/admin/depts/${x.dataset.grRole}`,{grant_role:x.value});ME=await api('GET','/api/me')}catch(er){$('#eGR').textContent=er.message}});
     el.querySelectorAll('[data-ok],[data-no]').forEach(b=>b.onclick=async()=>{const id=b.dataset.ok||b.dataset.no;
-      await api('POST',`/api/requests/${id}/decide`,{approve:!!b.dataset.ok,scope:el.querySelector(`[data-scope="${id}"]`).value,expires_on:el.querySelector(`[data-exp="${id}"]`).value});viewAdmin()})}
+      await api('POST',`/api/requests/${id}/decide`,{approve:!!b.dataset.ok,scope:el.querySelector(`[data-scope="${id}"]`).value,expires_on:el.querySelector(`[data-exp="${id}"]`).value});ME=await api('GET','/api/me');viewAdmin()})}
   if(adminTab==='grants'){const gs=await api('GET','/api/grants');
     el.innerHTML=gs.length?`<table class="tbl"><thead><tr><th>Person</th><th>Dept</th><th>Can see</th><th>Until</th><th>Reason</th><th></th></tr></thead><tbody>${gs.map(g=>`<tr><td>${esc(g.user_name)}</td><td>${esc(g.dept_code)}</td>
       <td><select data-gs="${g.id}"><option value="published"${g.scope==='published'?' selected':''}>Published SOPs</option><option value="restricted"${g.scope==='restricted'?' selected':''}>Plus department-only parts</option></select></td>
@@ -1128,7 +1145,7 @@ async function viewAdmin(){
       <div class="scroll"><table class="tbl"><thead><tr><th>Person</th>${mine.map(d=>`<th>${esc(d.code)} role</th>`).join('')}${site?'<th>Account</th>':''}</tr></thead><tbody>${us.map(u=>`<tr><td><b>${esc(u.name)}</b><br><span style="color:var(--mut);font-size:13px">${esc(u.username)}${u.is_admin?' · site admin':''}${u.active?'':' · deactivated'}</span></td>
       ${mine.map(d=>`<td><select data-role="${d.id}:${u.id}"><option value="">None</option>${Object.keys(roleName).map(k=>`<option value="${k}"${u.roles[d.id]===k?' selected':''}>${roleName[k]}</option>`).join('')}</select></td>`).join('')}
       ${site?`<td><div class="row2"><button data-reset="${u.id}">Reset password</button><button data-act2="${u.id}" data-on="${u.active?0:1}">${u.active?'Deactivate':'Reactivate'}</button>${u.id!==ME.user.id?`<button data-sa="${u.id}" data-on="${u.is_admin?0:1}">${u.is_admin?'Remove site admin':'Make site admin'}</button>`:''}</div></td>`:''}</tr>`).join('')}</tbody></table></div>
-      <p style="font-size:14px;color:var(--mut)">Viewer: reads published and department-only parts. Editor: changes drafts and writes memos. Approver: publishes, sends drafts back and decides on memos. Admin: also manages roles and read-access requests.</p>`;
+      <p style="font-size:14px;color:var(--mut)">Viewer: reads published and department-only parts. Editor: changes drafts and writes memos. Approver: publishes, sends drafts back, decides on memos and, unless the department chooses otherwise under Access requests, decides read-access requests. Admin: also manages roles.</p>`;
     if(site)$('#fUser').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));try{await api('POST','/api/admin/users',{...f,is_admin:!!f.is_admin});viewAdmin()}catch(x){$('#eUser').textContent=x.message}};
     el.querySelectorAll('[data-role]').forEach(x=>x.onchange=async()=>{const [d,u]=x.dataset.role.split(':');try{await api('PUT',`/api/admin/depts/${d}/members/${u}`,{role:x.value||null})}catch(e){x.closest('td').insertAdjacentHTML('beforeend',`<div class="err">${esc(e.message)}</div>`)}});
     el.querySelectorAll('[data-reset]').forEach(x=>x.onclick=()=>{gen(`<h2>Reset password</h2><form class="form" id="fRs"><label>New temporary password<input name="p" required minlength="10"></label><p class="sub2">They’ll pick their own password at their next sign-in. Any open sessions are signed out.</p><div class="err" id="eRs"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Reset</button></div></form>`);
@@ -1214,7 +1231,7 @@ function srvBar(){
   if(v==='draft'&&SRV.review.length){const ok=SRV.review.filter(r=>r.approved).length;st+=` · ${ok} of ${SRV.review.length} changed subsection${SRV.review.length>1?'s':''} signed off`}
   if(d.upcoming&&c.member&&!(v==='version'&&SRV.version===d.upcoming.version))note=(note?note+' ':'')+`Version ${d.upcoming.version} is approved and takes effect ${esc(fmtDate(d.upcoming.effective_on))}. Until then, readers see version ${d.published_version||'—'}.`;
   if(SRV.filtered)note=(note?note+' ':'')+`Some parts are for ${esc(d.dept_code)} staff only and are shown as placeholders.`;
-  el.innerHTML=`<button id="dbHome">← Documents</button><span class="dt2">${esc(d.title)}</span><span class="tag">${esc(d.dept_code)}</span><span class="st2">${st}</span><span class="sp"></span>
+  el.innerHTML=`<button id="dbHome">← Documents</button><span class="dt2">${esc(d.title)}</span><span class="tag">${esc(d.dept_code)}</span><span class="st2" title="${st}">${st}</span><span class="sp"></span>
     ${c.readDraft?`<div class="seg" role="group" aria-label="Version"><button data-v="draft" aria-pressed="${v==='draft'}">Draft</button><button data-v="published" aria-pressed="${v==='published'||(v==='version'&&!(d.upcoming&&SRV.version===d.upcoming.version))}"${d.published_version?'':' disabled'}>Published</button>${d.upcoming?`<button data-ver="${d.upcoming.version}" aria-pressed="${v==='version'&&SRV.version===d.upcoming.version}">Upcoming</button>`:''}</div>`:''}
     ${v==='draft'&&d.draft_state==='editing'&&c.edit?'<button id="dbSubmit">Send for approval</button>':''}
     ${v==='draft'&&c.approve?`${d.draft_state==='submitted'?'<button id="dbReturn">Send back</button>':''}<button class="pri" id="dbPublish">${d.draft_state==='submitted'?'Approve and publish':'Publish'}</button>`:''}

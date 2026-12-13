@@ -278,3 +278,35 @@ test('an imported version 1 can be corrected in place until version 2 is publish
   assert.equal((await A('GET', `/api/docs/${id}`)).body.doc.baseline_fixable, false);
   assert.equal((await A('POST', `/api/docs/${id}/publish`, { correct_baseline: true, note: 'late fix' })).status, 409);
 });
+
+test('read-access requests: approvers decide by default; each department picks who can', async () => {
+  const S = client(), R = client();
+  for (const [c, u, n] of [[S, 'super', 'Sue Supervisor'], [R, 'rep', 'Ray Rep']]) {
+    ids[u] = (await A('POST', '/api/admin/users', { username: u, name: n, password: 'password123' })).body.id;
+    assert.equal((await c('POST', '/api/login', { username: u, password: 'password123' })).status, 200);
+  }
+  await A('PUT', `/api/admin/depts/${deptId}/members/${ids.super}`, { role: 'approver' });
+  assert.equal((await R('POST', '/api/requests', { dept_id: deptId, reason: 'Union rep' })).status, 200);
+  // the Documents page count, for people who can decide
+  const me = (await S('GET', '/api/me')).body;
+  assert.equal(me.requests_waiting, 1);
+  assert.equal(me.depts.find(d => d.id === deptId).can_grant, true);
+  assert.equal((await E('GET', '/api/me')).body.requests_waiting, 0);
+  assert.equal((await E('GET', '/api/requests')).body.length, 0);
+  // only a department admin changes the setting
+  assert.equal((await S('PUT', `/api/admin/depts/${deptId}`, { grant_role: 'editor' })).status, 403);
+  assert.equal((await A('PUT', `/api/admin/depts/${deptId}`, { grant_role: 'viewer' })).status, 400);
+  assert.equal((await A('PUT', `/api/admin/depts/${deptId}`, { grant_role: 'admin' })).status, 200);
+  assert.equal((await S('GET', '/api/requests')).body.length, 0);
+  const rid = (await A('GET', '/api/requests')).body.find(r => r.username === 'rep').id;
+  assert.equal((await S('POST', `/api/requests/${rid}/decide`, { approve: true })).status, 403);
+  assert.equal((await A('PUT', `/api/admin/depts/${deptId}`, { grant_role: 'editor' })).status, 200);
+  assert.equal((await E('GET', '/api/requests')).body.length, 1);
+  assert.equal((await A('PUT', `/api/admin/depts/${deptId}`, { grant_role: 'approver' })).status, 200);
+  assert.equal((await S('POST', `/api/requests/${rid}/decide`, { approve: true })).status, 200);
+  assert.equal((await S('GET', '/api/me')).body.requests_waiting, 0);
+  const g = (await S('GET', '/api/grants')).body.find(x => x.username === 'rep');
+  assert.ok(g); assert.equal((await S('PUT', `/api/grants/${g.id}`, { revoke: true })).status, 200);
+  assert.equal((await S('GET', '/api/audit')).status, 403); // still not an admin
+  assert.ok((await A('GET', '/api/audit')).body.some(a => a.action === 'dept.grant_role'));
+});

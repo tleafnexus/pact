@@ -152,9 +152,13 @@ app.get('/api/me', wrap(async (req, res) => {
   const ctx = await makeCtx(u);
   const depts = await db('departments').orderBy('code');
   const pending = await db('access_requests').where({ user_id: u.id, status: 'pending' }).select('dept_id');
+  const can = await grantDepts(req);
+  const waiting = can.length ? await db('access_requests').whereIn('dept_id', can).andWhere({ status: 'pending' }).select('dept_id') : [];
   res.json({
     user: publicUser(u),
-    depts: depts.map(d => ({ id: d.id, code: d.code, name: d.name, rank: rankIn(ctx, d.id), role: u.is_admin ? 'admin' : Object.keys(RANK).find(k => RANK[k] === ctx.roles[d.id]) || null, grant: ctx.grants[d.id] || null, pending: pending.some(p => p.dept_id === d.id) })),
+    depts: depts.map(d => ({ id: d.id, code: d.code, name: d.name, rank: rankIn(ctx, d.id), role: u.is_admin ? 'admin' : Object.keys(RANK).find(k => RANK[k] === ctx.roles[d.id]) || null, grant: ctx.grants[d.id] || null, pending: pending.some(p => p.dept_id === d.id),
+      grant_role: d.grant_role || 'approver', can_grant: can.includes(d.id), requests_waiting: waiting.filter(w => w.dept_id === d.id).length })),
+    requests_waiting: waiting.length,
   });
 }));
 
@@ -552,13 +556,25 @@ async function adminDepts(req) {
   if (req.user.is_admin) return (await db('departments').select('id')).map(d => d.id);
   return (await db('memberships').where({ user_id: req.user.id, role: 'admin' }).select('dept_id')).map(m => m.dept_id);
 }
+// Departments where this person may decide read-access requests and manage read access:
+// their role there is at least the department's grant_role (approver by default).
+async function grantDepts(req) {
+  need(req);
+  const depts = await db('departments').select('id', 'grant_role');
+  if (req.user.is_admin) return depts.map(d => d.id);
+  const mem = await db('memberships').where({ user_id: req.user.id });
+  return depts.filter(d => { const m = mem.find(x => x.dept_id === d.id); return m && RANK[m.role] >= RANK[d.grant_role || 'approver']; }).map(d => d.id);
+}
+async function mustGrant(req, deptId) {
+  if (!(await grantDepts(req)).includes(Number(deptId))) fail(403, 'You can’t decide read access for that department.');
+}
 async function mustAdmin(req, deptId) {
   const ids = await adminDepts(req);
   if (!ids.includes(Number(deptId))) fail(403, 'You need to be an admin of that department.');
 }
 
 app.get('/api/requests', wrap(async (req, res) => {
-  const ids = await adminDepts(req);
+  const ids = await grantDepts(req);
   const rows = ids.length ? await db('access_requests').join('users', 'users.id', 'access_requests.user_id').join('departments', 'departments.id', 'access_requests.dept_id')
     .whereIn('access_requests.dept_id', ids).andWhere('access_requests.status', 'pending')
     .select('access_requests.*', 'users.name as user_name', 'users.username', 'departments.code as dept_code') : [];
@@ -568,7 +584,7 @@ app.get('/api/requests', wrap(async (req, res) => {
 app.post('/api/requests/:rid/decide', wrap(async (req, res) => {
   const r = await db('access_requests').where({ id: Number(req.params.rid) }).first();
   if (!r || r.status !== 'pending') fail(404, 'Request not found.');
-  await mustAdmin(req, r.dept_id);
+  await mustGrant(req, r.dept_id);
   const approve = !!req.body.approve;
   const note = str(req.body.note, 1000);
   await db.transaction(async trx => {
@@ -584,7 +600,7 @@ app.post('/api/requests/:rid/decide', wrap(async (req, res) => {
 }));
 
 app.get('/api/grants', wrap(async (req, res) => {
-  const ids = await adminDepts(req);
+  const ids = await grantDepts(req);
   const rows = ids.length ? await db('grants').join('users', 'users.id', 'grants.user_id').join('departments', 'departments.id', 'grants.dept_id')
     .whereIn('grants.dept_id', ids).andWhere('grants.revoked', false).orderBy('grants.expires_on')
     .select('grants.*', 'users.name as user_name', 'users.username', 'departments.code as dept_code') : [];
@@ -594,7 +610,7 @@ app.get('/api/grants', wrap(async (req, res) => {
 app.put('/api/grants/:gid', wrap(async (req, res) => {
   const g = await db('grants').where({ id: Number(req.params.gid) }).first();
   if (!g) fail(404, 'Grant not found.');
-  await mustAdmin(req, g.dept_id);
+  await mustGrant(req, g.dept_id);
   if (req.body.revoke) { await db('grants').where({ id: g.id }).update({ revoked: true }); await audit(req, g.dept_id, 'access.revoke', `user:${g.user_id}`); }
   else {
     const up = {};
@@ -650,6 +666,16 @@ app.post('/api/admin/depts', wrap(async (req, res) => {
   const [id] = (await db('departments').insert({ code, name, created_at: now() }).returning('id')).map(r => r.id ?? r);
   await audit(req, id, 'dept.create', code, { name });
   res.json({ id });
+}));
+
+app.put('/api/admin/depts/:did', wrap(async (req, res) => {
+  const deptId = Number(req.params.did);
+  await mustAdmin(req, deptId);
+  const role = req.body.grant_role;
+  if (!['editor', 'approver', 'admin'].includes(role)) fail(400, 'Choose editors, approvers or admins.');
+  await db('departments').where({ id: deptId }).update({ grant_role: role });
+  await audit(req, deptId, 'dept.grant_role', `dept:${deptId}`, { grant_role: role });
+  res.json({ ok: true });
 }));
 
 app.put('/api/admin/depts/:did/members/:uid', wrap(async (req, res) => {

@@ -151,6 +151,10 @@ const migrations = [
       if (eff) await k('doc_versions').where({ id: v.id }).update({ effective_on: eff });
     }
   },
+  async function grantRole(k) {
+    // Who in a department may decide read-access requests and manage read access.
+    await k.schema.alterTable('departments', t => { t.string('grant_role', 20).notNullable().defaultTo('approver'); });
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.
