@@ -281,6 +281,7 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
 .fgrid input[type=text],.fgrid input[type=number]{font-size:16px;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
 .lays{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
 .lays button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.hpvlab{margin:18px 0 8px;font:13px "Hanken Grotesk",sans-serif;color:#666}
 .hpv{background:#fff;padding:20px;border:1px solid var(--line);border-radius:8px;color-scheme:light;font-family:var(--pf,Arial,"Liberation Sans",Helvetica,sans-serif)}
 .dfoot{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
 #jsonBox{width:100%;height:240px;font:13px/1.4 ui-monospace,Menlo,monospace;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
@@ -864,8 +865,13 @@ function drawHead(){
   $('#swatches').innerHTML=BRAND.map(([n,c])=>`<button type="button" class="sw" data-sw="${c}" title="${n} ${c}" aria-label="${n}" style="background:${c}"${(m.accent||'').toLowerCase()===c?' aria-pressed="true"':''}></button>`).join('');$('#f_appr').checked=!!m.appr;$('#f_chg').value=m.chgAll??50;$('#f_toc').checked=m.toc!==false;$('#f_cover').checked=m.cover!==false;$('#f_back').checked=m.back!==false;$('#f_ctitle').value=m.coverTitle||'';$('#f_csub').value=m.coverSub||'';
   document.querySelectorAll('#lays button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lay===(m.layout||'classic')));
   const lm=logoMode();$('#lmWrap').hidden=!SRV;$('#f_lmode').value=lm;$('#lfWrap').hidden=!!SRV&&lm!=='own';$('#logoRm').hidden=!!SRV;
-  const si=Math.max(0,S.secs.findIndex(s=>s.id===sel)),s=S.secs[si],u=s?.subs[0];
-  $('#hpv').innerHTML=u?header(si,s,0,u):'<p>Add a subsection to see the header.</p>';
+  // Preview a numbered section's header (the selected one if it's numbered): preamble pages have
+  // their own fixed header that doesn't change with the style, so it's shown separately below.
+  const has=i=>i>=0&&S.secs[i]&&S.secs[i].subs.length;
+  let si=S.secs.findIndex(s=>s.id===sel);if(!has(si)||S.secs[si].pre)si=S.secs.findIndex((s,i)=>!s.pre&&has(i));
+  const pi=S.secs.findIndex((s,i)=>s.pre&&has(i));
+  $('#hpv').innerHTML=(si>=0?header(si,S.secs[si],0,S.secs[si].subs[0]):'<p>Add a numbered section with a subsection to see the header.</p>')
+    +(pi>=0?`<p class="hpvlab">Preamble pages (same for every style)</p>${header(pi,S.secs[pi],0,S.secs[pi].subs[0])}`:'');
 }
 $('#bHead').onclick=()=>{drawHead();$('#ovHead').classList.add('open')};
 $('#lays').onclick=e=>{const b=e.target.closest('[data-lay]');if(!b)return;snap();S.meta.layout=b.dataset.lay;drawHead();renderAll();save()};
