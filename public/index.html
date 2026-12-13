@@ -1147,7 +1147,7 @@ const alert2=e=>gen(`<h2>That didn’t work</h2><p>${esc(e.message)}</p><div cla
 
 /* ----- documents ----- */
 let saving=false,dirty=false,blocked=false;
-async function openDoc(id,opt={}){
+async function openDoc(id,opt={}){if(!SRV||SRV.doc.id!==id)FLASH=null;
   if(SRV&&SRV.doc.id!==id)await flushSave();
   const q=opt.version?`?version=${opt.version}`:opt.view==='published'?'?view=published':'';
   let d;try{d=await api('GET',`/api/docs/${id}${q}`)}catch(x){showShell(`${topBar()}<div class="sh-main"><h2>Can’t open that document</h2><p class="lede">${esc(x.message)}</p><button data-go="home">Back to documents</button></div>`);return}
@@ -1200,6 +1200,9 @@ async function traceDialog(id,label){
       ${x.note?`<div style="font-style:italic;font-size:14px">Reason: ${esc(x.note)}</div>`:''}</td></tr>`).reverse().join('')}</tbody></table>`:'<p>No published history yet.</p>'}
     <div class="dfoot"><button class="pri" data-close>Close</button></div>`);
 }
+// A confirmation ("Version 1 is corrected…") that survives the bar being redrawn, for 30 seconds.
+let FLASH=null,flashT=null;
+function barNote(h){FLASH=h;clearTimeout(flashT);flashT=setTimeout(()=>{FLASH=null;if(SRV)srvBar()},30000);srvBar()}
 function srvBar(){
   const d=SRV.doc,c=SRV.can,v=SRV.view,el=$('#docbar');el.classList.add('on');
   let st,note='';
@@ -1216,7 +1219,7 @@ function srvBar(){
     ${v==='draft'&&d.draft_state==='editing'&&c.edit?'<button id="dbSubmit">Send for approval</button>':''}
     ${v==='draft'&&c.approve?`${d.draft_state==='submitted'?'<button id="dbReturn">Send back</button>':''}<button class="pri" id="dbPublish">${d.draft_state==='submitted'?'Approve and publish':'Publish'}</button>`:''}
     ${c.member||d.published_version?'<button id="dbHist">History</button>':''}${c.approve?'<button id="dbSet">Settings</button>':''}
-    ${note?`<div class="snote">${note}</div>`:''}`;
+    ${note?`<div class="snote">${note}</div>`:''}${FLASH?`<div class="snote">${FLASH}</div>`:''}`;
   const on=(id,f)=>{const b=el.querySelector(id);if(b)b.onclick=f};
   on('#dbHome',()=>{location.hash='home'});
   el.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>openDoc(d.id,{view:b.dataset.v}));
@@ -1232,7 +1235,7 @@ async function stateDialog(kind){
   gen(`<h2>${t[0]}</h2><p class="sub2">${t[1]}</p><form class="form" id="fSt"><label>${t[2]}<textarea name="note" rows="3"></textarea></label><div class="err" id="eSt"></div>
     <div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">${t[3]}</button></div></form>`);
   $('#fSt').onsubmit=async e=>{e.preventDefault();try{const r=await api('POST',`/api/docs/${SRV.doc.id}/${kind}`,{note:e.target.note.value});closeGen();await openDoc(SRV.doc.id);
-    if(kind==='publish'){const n=$('#docbar');n.insertAdjacentHTML('beforeend',`<div class="snote">Published version ${r.version}. ${r.changed} subsection${r.changed===1?'':'s'} got your approval stamp.</div>`)}}catch(x){$('#eSt').textContent=x.message}};
+    if(kind==='publish'){barNote(`Published version ${r.version}. ${r.changed} subsection${r.changed===1?'':'s'} got your approval stamp.`)}}catch(x){$('#eSt').textContent=x.message}};
 }
 async function publishDialog(){
   await flushSave();await refreshReview();
@@ -1250,17 +1253,34 @@ async function publishDialog(){
     const f=$('#fPub');f.querySelectorAll('[name=kind]').forEach(r=>r.onchange=()=>{$('#effWrap').hidden=f.kind.value==='baseline';$('#fillWrap').hidden=f.kind.value!=='baseline'});
     f.onsubmit=async e=>{e.preventDefault();const base=f.kind.value==='baseline';
       try{await api('POST',`/api/docs/${SRV.doc.id}/publish`,base?{baseline:true,note:f.note.value,fill_by:f.fby?f.fby.value.trim():'',fill_on:f.fon?f.fon.value:''}:{approve_rest:true,note:f.note.value,effective_on:f.eff.value});closeGen();await openDoc(SRV.doc.id);
-        $('#docbar').insertAdjacentHTML('beforeend',`<div class="snote">Version 1 is published${base?' as the approved baseline. From now on, every change is marked against it':''}.</div>`)}catch(x){$('#ePub').textContent=x.message}};
+        barNote(`Version 1 is published${base?' as the approved baseline. From now on, every change is marked against it':''}.`)}catch(x){$('#ePub').textContent=x.message}};
     return;
   }
+  if(SRV.doc.baseline_fixable&&!await correctChoice())return;
   gen(`<h2>Publish the whole draft</h2><p class="sub2">Everything in this draft becomes the new version at once. Until it takes effect, everyone keeps reading the current version.</p>
     <p><b>${rv.length-open} of ${rv.length}</b> changed subsection${rv.length===1?'':'s'} signed off.${open?` The other ${open} will be signed off in your name when you publish.`:''}</p>
     <form class="form" id="fPub"><label>Takes effect on<input type="date" name="eff" value="${today()}" min="${today()}" required></label>
     <label>Note for the version history (optional)<textarea name="note" rows="2"></textarea></label><div class="err" id="ePub"></div>
     <div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">${open?`Sign off the remaining ${open} and publish`:'Publish'}</button></div></form>`);
   $('#fPub').onsubmit=async e=>{e.preventDefault();try{const r=await api('POST',`/api/docs/${SRV.doc.id}/publish`,{note:e.target.note.value,effective_on:e.target.eff.value,approve_rest:true});closeGen();await openDoc(SRV.doc.id);
-    $('#docbar').insertAdjacentHTML('beforeend',`<div class="snote">Version ${r.version} approved${r.effective_on?`; it takes effect ${esc(fmtDate(r.effective_on))}`:' and in effect now'}. ${r.changed} changed subsection${r.changed===1?'':'s'}.</div>`)}catch(x){$('#ePub').textContent=x.message}};
+    barNote(`Version ${r.version} approved${r.effective_on?`; it takes effect ${esc(fmtDate(r.effective_on))}`:' and in effect now'}. ${r.changed} changed subsection${r.changed===1?'':'s'}.`)}catch(x){$('#ePub').textContent=x.message}};
 }
+// Version 1 was imported and nothing newer is out yet: fix import mistakes in place, or issue version 2.
+function correctChoice(){return new Promise(done=>{
+  const subs=allSubs(),noName=subs.filter(u=>!(u.by||'').trim()).length,noDate=subs.filter(u=>!u.date).length;
+  gen(`<h2>Correct version 1, or publish version 2?</h2><p class="sub2">Version 1 was imported from the existing SOP, and nothing newer has been published.</p>
+    <form class="form" id="fCor"><label class="chk"><input type="radio" name="kind" value="fix" checked> <span><b>Correct version 1.</b> For import mistakes, like a missing page or a stray OCR fragment. Version 1 is replaced with this draft and keeps its original approval names and dates. No new version, nothing marked as changed. The correction is noted in the version history.</span></label>
+    <label class="chk"><input type="radio" name="kind" value="new"> <span><b>Publish version 2.</b> For real policy changes: they get new approvals and are marked as changes.</span></label>
+    <div id="corWrap"><label>What was corrected (required; goes in the version history)<textarea name="note" rows="2" placeholder="For example: restored the Code of Ethics page; removed an OCR fragment in 4.2"></textarea></label>
+    ${noName||noDate?`<p class="sub2" style="margin:4px 0">${noName?`${noName} subsection${noName>1?'s have':' has'} no approver name`:''}${noName&&noDate?' and ':''}${noDate?`${noDate} ${noDate>1?'have':'has'} no date`:''} (likely the parts you added). Fill them in (optional):</p>
+    <div class="row2">${noName?'<label>Approved by<input name="fby" maxlength="120"></label>':''}${noDate?'<label>Approval date<input type="date" name="fon"></label>':''}</div>`:''}</div>
+    <div class="err" id="eCor"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri" id="corGo">Correct version 1</button></div></form>`);
+  const f=$('#fCor');f.querySelectorAll('[name=kind]').forEach(r=>r.onchange=()=>{const fix=f.kind.value==='fix';$('#corWrap').hidden=!fix;$('#corGo').textContent=fix?'Correct version 1':'Continue'});
+  f.querySelector('[data-close]').addEventListener('click',()=>done(false));
+  f.onsubmit=async e=>{e.preventDefault();if(f.kind.value==='new'){closeGen();done(true);return}
+    try{const r=await api('POST',`/api/docs/${SRV.doc.id}/publish`,{correct_baseline:true,note:f.note.value,fill_by:f.fby?f.fby.value.trim():'',fill_on:f.fon?f.fon.value:''});closeGen();done(false);await openDoc(SRV.doc.id);
+      barNote(`Version 1 is corrected. It keeps its original approval dates${r.filled?`; ${r.filled} subsection${r.filled>1?'s were':' was'} filled in`:''}.`)}catch(x){$('#eCor').textContent=x.message}};
+})}
 async function historyDialog(){
   let vs;try{vs=await api('GET',`/api/docs/${SRV.doc.id}/versions`)}catch(x){alert2(x);return}
   gen(`<h2>Version history</h2><p class="sub2">${esc(SRV.doc.title)}</p>${vs.length?`<table class="tbl"><thead><tr><th>Version</th><th>Published</th><th>Approved by</th><th>Note</th><th></th></tr></thead><tbody>${vs.map(v=>`<tr><td>${v.version}</td><td>${esc(fmtDate(v.published_at.slice(0,10)))}</td><td>${esc(v.published_by)}${v.effective_on?`<br><span style="font-size:13px;color:var(--mut)">effective ${esc(fmtDate(v.effective_on))}</span>`:''}${v.submitted_by?`<br><span style="font-size:13px;color:var(--mut)">sent by ${esc(v.submitted_by)}</span>`:''}</td><td>${esc(v.note||'')}${v.current?' <span class="tag good">In effect</span>':''}</td><td><button data-ver="${v.version}">View</button></td></tr>`).join('')}</tbody></table>`:'<p>Nothing has been published yet.</p>'}

@@ -248,3 +248,33 @@ test('baseline can fill one approver name for every blank subsection; preamble i
   assert.equal(L.get('u1').label, '1.1'); assert.equal(L.get('q1').label, '1.1.1');
   assert.equal(L.get('pm').label, 'Mission Statement'); assert.equal(L.get('pp').label, 'Mission Statement ¶1');
 });
+
+test('an imported version 1 can be corrected in place until version 2 is published', async () => {
+  const content = { meta: {}, refs: [], secs: [{ id: 'cs', title: 'Front', subs: [{ id: 'cu', title: 'Values', by: 'Dir', date: '2017-12-11', blocks: [{ id: 'cb', type: 'p', text: 'Good text', items: [] }, { id: 'cj', type: 'p', text: 'kw |.', items: [] }] }] }] };
+  const r = await E('POST', '/api/docs', { dept_id: deptId, title: 'Correctable SOP', type: 'sop', content });
+  const id = r.body.id;
+  await A('POST', `/api/docs/${id}/publish`, { baseline: true });
+  let d = (await A('GET', `/api/docs/${id}`)).body;
+  assert.equal(d.doc.baseline_fixable, true);
+  // fix the import: drop the OCR fragment, add the missing page
+  d.content.secs[0].subs[0].blocks.pop();
+  d.content.secs[0].subs.push({ id: 'ce', title: 'Code of Ethics', by: '', date: '', blocks: [{ id: 'cf', type: 't', text: 'Ethics', items: [] }] });
+  await E('PUT', `/api/docs/${id}/draft`, { content: d.content, rev: d.rev });
+  assert.equal((await E('POST', `/api/docs/${id}/publish`, { correct_baseline: true, note: 'fix' })).status, 403);
+  assert.equal((await A('POST', `/api/docs/${id}/publish`, { correct_baseline: true, note: '' })).status, 400);
+  const c = await A('POST', `/api/docs/${id}/publish`, { correct_baseline: true, note: 'Restored Code of Ethics; removed OCR fragment', fill_by: 'Dir', fill_on: '2017-12-11' });
+  assert.equal(c.status, 200); assert.equal(c.body.filled, 1);
+  const v = (await O('GET', `/api/docs/${id}`)).body;
+  assert.equal(v.version, 1); assert.equal(v.versionInfo.effective_on, '2017-12-11');
+  assert.deepEqual(v.content.secs[0].subs.map(u => [u.title, u.by, u.date]), [['Values', 'Dir', '2017-12-11'], ['Code of Ethics', 'Dir', '2017-12-11']]);
+  assert.equal(v.content.secs[0].subs[0].blocks.length, 1);
+  assert.match(v.versionInfo.note, /Corrected .*Restored Code of Ethics/);
+  d = (await A('GET', `/api/docs/${id}`)).body;
+  assert.equal(d.review.length, 0); // nothing left marked as changed
+  // once version 2 is out, version 1 is history and can't be corrected
+  d.content.secs[0].subs[0].blocks[0].text = 'Better text';
+  await E('PUT', `/api/docs/${id}/draft`, { content: d.content, rev: d.rev });
+  assert.equal((await A('POST', `/api/docs/${id}/publish`, { approve_rest: true })).body.version, 2);
+  assert.equal((await A('GET', `/api/docs/${id}`)).body.doc.baseline_fixable, false);
+  assert.equal((await A('POST', `/api/docs/${id}/publish`, { correct_baseline: true, note: 'late fix' })).status, 409);
+});

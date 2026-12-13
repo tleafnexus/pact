@@ -249,7 +249,8 @@ app.get('/api/docs/:id', wrap(async (req, res) => {
       latest_version: acc.member ? doc.latest_version : undefined, upcoming: acc.member ? doc.upcoming : undefined,
       draft_state: acc.readDraft ? doc.draft_state : undefined, state_note: acc.readDraft ? doc.state_note : undefined,
       submitted_by: acc.readDraft ? nm[doc.submitted_by] || null : undefined, submitted_at: acc.readDraft ? doc.submitted_at : undefined,
-      updated_at: acc.readDraft ? doc.updated_at : undefined, updated_by: acc.readDraft ? nm[doc.updated_by] || null : undefined },
+      updated_at: acc.readDraft ? doc.updated_at : undefined, updated_by: acc.readDraft ? nm[doc.updated_by] || null : undefined,
+      baseline_fixable: acc.approve && view === 'draft' ? await baselineFixable(doc) : undefined },
     view, version, versionInfo, rev: view === 'draft' ? doc.draft_rev : null, base, review,
     can: { edit: acc.edit && view === 'draft' && doc.draft_state === 'editing', approve: acc.approve, manage: acc.manage, readDraft: acc.readDraft, memos: acc.edit, decide: acc.approve, member: acc.member },
     filtered, content, memos,
@@ -322,11 +323,48 @@ app.post('/api/docs/:id/review', wrap(async (req, res) => {
 
 // Publishing issues the whole draft as one new version, once every changed subsection is signed off.
 // Each changed subsection gets the name of whoever signed it off and the effective date.
+// One approver name and date for every subsection that has none (scanned signatures don't
+// come through an import), so nobody has to type it 100+ times.
+function fillBlanks(draft, body) {
+  const fillBy = str(body.fill_by, 120), fillOn = /^\d{4}-\d{2}-\d{2}$/.test(body.fill_on || '') ? body.fill_on : '';
+  let filled = 0;
+  draft.secs.forEach(s => s.subs.forEach(u => {
+    let f = 0;
+    if (fillBy && !(u.by || '').trim()) { u.by = fillBy; f = 1; }
+    if (fillOn && !u.date) { u.date = fillOn; f = 1; }
+    filled += f;
+  }));
+  return { filled, fillBy, fillOn };
+}
+// Version 1 came from an import and nothing newer has been published yet.
+async function baselineFixable(doc) {
+  if (doc.latest_version !== 1) return false;
+  return !!(await db('audit').where({ action: 'doc.baseline', target: `doc:${doc.id}` }).first());
+}
+
 app.post('/api/docs/:id/publish', wrap(async (req, res) => {
   const { doc, acc } = await ctxDoc(req, req.params.id);
   if (!acc.approve) fail(403, 'Only approvers can publish.');
   const draft = JSON.parse(doc.draft);
   const { list } = await reviewState(doc, draft);
+  // Correcting an imported baseline (a missed page, an OCR fragment) before anything newer
+  // is published: version 1 is replaced in place and keeps its original approval dates.
+  if (req.body.correct_baseline) {
+    if (!(await baselineFixable(doc))) fail(409, 'Only an imported version 1 can be corrected, and only until version 2 is published.');
+    const reason = str(req.body.note, 2000);
+    if (reason.length < 3) fail(400, 'Say briefly what was corrected. It goes in the version history.');
+    const { filled } = fillBlanks(draft, req.body);
+    const old = await db('doc_versions').where({ doc_id: doc.id, version: 1 }).first();
+    const note = `${old.note || ''}\nCorrected ${today()} by ${req.user.name}: ${reason}`.trim();
+    const next = JSON.parse(JSON.stringify(draft));
+    next.secs.forEach(s => s.subs.forEach(u => { delete u.note; }));
+    await db.transaction(async trx => {
+      await trx('doc_versions').where({ id: old.id }).update({ content: JSON.stringify(draft), note, effective_on: baselineDate(draft) });
+      await trx('docs').where({ id: doc.id }).update({ draft: JSON.stringify(next), draft_rev: doc.draft_rev + 1, draft_state: 'editing', state_note: null, submitted_by: null, submitted_at: null, reviews: null });
+    });
+    await audit(req, doc.dept_id, 'doc.baseline.correct', `doc:${doc.id}`, { reason, subsections: list.length, filled });
+    return res.json({ version: 1, corrected: true, changed: list.length, filled });
+  }
   // An existing, already-approved SOP brought into PACT becomes version 1 as it stands:
   // its subsections keep their original approval names and dates.
   const baseline = !!req.body.baseline;
@@ -335,14 +373,7 @@ app.post('/api/docs/:id/publish', wrap(async (req, res) => {
     const version = 1, note = str(req.body.note, 2000) || 'Existing approved SOP brought into PACT as the baseline.';
     // Optional: one approver name and date for every subsection that has none (scanned
     // signatures don't come through the import), so nobody has to type it 100+ times.
-    const fillBy = str(req.body.fill_by, 120), fillOn = /^\d{4}-\d{2}-\d{2}$/.test(req.body.fill_on || '') ? req.body.fill_on : '';
-    let filled = 0;
-    draft.secs.forEach(s => s.subs.forEach(u => {
-      let f = 0;
-      if (fillBy && !(u.by || '').trim()) { u.by = fillBy; f = 1; }
-      if (fillOn && !u.date) { u.date = fillOn; f = 1; }
-      filled += f;
-    }));
+    const { filled, fillBy, fillOn } = fillBlanks(draft, req.body);
     const next = JSON.parse(JSON.stringify(draft));
     next.secs.forEach(s => s.subs.forEach(u => { delete u.note; }));
     await db.transaction(async trx => {
