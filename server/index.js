@@ -4,7 +4,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const express = require('express');
 const multer = require('multer');
-const { db, migrate, DATA_DIR } = require('./db');
+const { db, migrate, DATA_DIR, baselineDate } = require('./db');
 const auth = require('./auth');
 const { RANK, makeCtx, rankIn, docAccess, filterRestricted, filterMemos, today } = require('./access');
 const changes = require('./changes');
@@ -346,7 +346,7 @@ app.post('/api/docs/:id/publish', wrap(async (req, res) => {
     const next = JSON.parse(JSON.stringify(draft));
     next.secs.forEach(s => s.subs.forEach(u => { delete u.note; }));
     await db.transaction(async trx => {
-      await trx('doc_versions').insert({ doc_id: doc.id, version, content: JSON.stringify(draft), note, submitted_by: doc.submitted_by, published_by: req.user.id, published_at: now(), effective_on: null });
+      await trx('doc_versions').insert({ doc_id: doc.id, version, content: JSON.stringify(draft), note, submitted_by: doc.submitted_by, published_by: req.user.id, published_at: now(), effective_on: baselineDate(draft) });
       await trx('docs').where({ id: doc.id }).update({ draft: JSON.stringify(next), draft_rev: doc.draft_rev + 1, draft_state: 'editing', state_note: null, published_version: version, submitted_by: null, submitted_at: null, reviews: null });
     });
     await audit(req, doc.dept_id, 'doc.baseline', `doc:${doc.id}`, { subsections: list.length, note, filled, fill_by: fillBy || undefined, fill_on: fillOn || undefined });

@@ -221,6 +221,7 @@ test('an existing approved SOP can be issued as version 1 with its original date
   assert.equal(b.status, 200); assert.equal(b.body.version, 1);
   const v1 = (await O('GET', `/api/docs/${r.body.id}`)).body;
   assert.equal(v1.content.secs[0].subs[0].date, '2017-12-11'); assert.equal(v1.content.secs[0].subs[0].by, '');
+  assert.equal(v1.versionInfo.effective_on, '2017-12-11'); // the cover shows the original approval date, not upload day
   assert.equal((await A('POST', `/api/docs/${r.body.id}/publish`, { baseline: true })).status, 409);
   // the next revision is compared against the baseline
   const d = (await E('GET', `/api/docs/${r.body.id}`)).body;

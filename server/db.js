@@ -139,7 +139,28 @@ const migrations = [
     await k.schema.alterTable('docs', t => { t.text('reviews').nullable(); });
     await k.schema.alterTable('doc_versions', t => { t.string('effective_on', 10).nullable(); });
   },
+  async function baselineEffectiveDates(k) {
+    // Existing SOPs published as the baseline used to get no effective date, so the cover
+    // showed the day they were uploaded. Give them the newest original approval date instead.
+    const rows = await k('audit').where({ action: 'doc.baseline' }).select('target');
+    for (const r of rows) {
+      const id = Number(String(r.target || '').replace('doc:', ''));
+      const v = await k('doc_versions').where({ doc_id: id, version: 1 }).whereNull('effective_on').first();
+      if (!v) continue;
+      const eff = baselineDate(JSON.parse(v.content));
+      if (eff) await k('doc_versions').where({ id: v.id }).update({ effective_on: eff });
+    }
+  },
 ];
+
+// The date an imported, already-approved SOP took effect: its newest subsection approval date.
+function baselineDate(content) {
+  let max = '';
+  ((content && content.secs) || []).forEach(s => (s.subs || []).forEach(u => {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(u.date || '') && u.date > max) max = u.date;
+  }));
+  return max || null;
+}
 
 async function migrate() {
   if (!(await db.schema.hasTable('pact_migrations'))) {
@@ -155,4 +176,4 @@ async function migrate() {
   }
 }
 
-module.exports = { db, migrate, DATA_DIR };
+module.exports = { db, migrate, DATA_DIR, baselineDate };
