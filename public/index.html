@@ -111,13 +111,18 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .osec.on .osub.on{box-shadow:inset 3px 0 0 var(--hi)}
 #side .add{width:100%;margin-top:8px;background:transparent;border-style:dashed}
 .hint{font-size:13px;color:var(--mut);margin:14px 4px 0;line-height:1.45}
+.tog{border:0;background:transparent;min-height:28px;width:24px;padding:0;color:var(--mut);font-size:13px;flex:none}.tog:hover{color:var(--ink);background:var(--line)}
+.mini{min-height:28px;padding:2px 8px;font-size:12px;font-weight:500;background:transparent}
+.ocount{padding:0 6px 4px 54px;font-size:13px;color:var(--mut)}
+.eall{display:flex;gap:6px;margin:0 0 12px}
+.collapsed{padding:10px 14px;color:var(--mut);font-size:14px;cursor:pointer}.collapsed:hover{background:var(--card)}
 .grip{cursor:grab;color:var(--mut);user-select:none;flex:none;width:22px;text-align:center;font-size:14px;line-height:28px;border-radius:4px}
 .grip:hover{background:var(--line);color:var(--ink)}
 @media(max-width:820px){#app{grid-template-columns:1fr}#side{border-right:0;border-bottom:1px solid var(--line)}}
 </style>
 <div id="app">
   <nav id="side" aria-label="Outline">
-    <h2>Outline</h2>
+    <h2 style="display:flex;gap:6px;align-items:center">Outline<span style="flex:1"></span><button class="mini" data-act="oall" data-v="0" title="Collapse every section">Collapse all</button><button class="mini" data-act="oall" data-v="1" title="Expand every section">Expand all</button></h2>
     <div id="outline"></div>
     <button class="add" data-act="addsec">+ Section</button>
     <p class="hint">Drag the ⠿ handles to move anything. Numbers update on their own. In a list item: Enter adds the next item, Tab indents, Shift+Tab outdents. Text: **bold**, __underline__, *italic*. Cite a source with [@KEY], like [@IPRA]. Link to another part of the SOP with [#6.3.1 C] or the Link button; links follow the paragraph if it moves.</p>
@@ -199,6 +204,11 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .chg{position:relative}.chg::before{content:"";position:absolute;left:calc(-1 * var(--ind,0em) - 18px);top:2px;bottom:2px;width:3px;background:#3a3a3a}
 .chg.all,mark.chw{background:#e3e3e3;color:inherit;box-decoration-break:clone;-webkit-box-decoration-break:clone}mark.chw{padding:0 1px}
 .hx{cursor:pointer}.hx:hover{text-decoration:underline dotted}
+.page.cover{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;min-height:900px;gap:18px}
+.cover img{max-width:240px;max-height:280px;margin-bottom:24px}.cover .c-org{font-size:28px;font-weight:700;text-transform:uppercase;letter-spacing:.02em;max-width:560px;line-height:1.2}
+.cover .c-title{font-size:22px;font-weight:700;text-transform:uppercase;margin-top:12px}.cover .c-sub{font-size:17px;color:#444}.cover .c-date{font-size:17px;font-weight:600;margin-top:90px}
+.cover.cmod{border-top:14px solid var(--ac)}.cover.cmod .c-title{color:var(--ac)}
+.page.back{min-height:120px;display:flex;align-items:center;justify-content:center;color:#999;font-size:14px;font-style:italic}
 .toc h2{font-size:24px;text-align:center;margin:0 0 18px}.toc a{color:inherit;text-decoration:none}.toc a:hover{text-decoration:underline}
 .toc .tsec{font-weight:700;margin:14px 0 4px;text-transform:uppercase;font-size:14px;letter-spacing:.02em}.toc .tdep{font:600 11px "Hanken Grotesk",sans-serif;color:#7a2e00;text-transform:none;letter-spacing:0}
 .toc .tsub{list-style:none;margin:0;padding:0 0 0 1.4em}.toc .tsub li{margin:2px 0}.toc .tsub span{display:inline-block;min-width:3.4em;font-variant-numeric:tabular-nums}
@@ -267,7 +277,8 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
   #pv{display:block!important;padding:0;background:#fff}
   .page{box-shadow:none;margin:0;max-width:none;padding:0 0 0 28px;break-after:page}
   .hd{break-inside:avoid}.pp,.lst li{break-inside:avoid}
-  .page.phd{break-after:auto;padding:6px 0}.rvs,.sc .rvs{display:none!important}
+  .page.phd{break-after:auto;padding:6px 0}
+  .page.cover{min-height:9.3in;padding:0}.page.back{break-before:page;min-height:9.3in}.page.back span{display:none}.rvs,.sc .rvs{display:none!important}
   .chg.all,mark.chw{background:#e3e3e3!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.chg::before{-webkit-print-color-adjust:exact;print-color-adjust:exact}.deptonly{margin:0 0 6px}
   @page{size:letter;margin:.6in .7in}
 }
@@ -289,6 +300,10 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
       <label>Logo (PNG or JPG)<input type="file" accept="image/png,image/jpeg,image/webp" id="f_logo"></label>
       <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_appr" data-m="appr"> Show approval line</span></label>
       <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_toc" data-m="toc"> Include a table of contents</span></label>
+      <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_cover" data-m="cover"> Include a cover page</span></label>
+      <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_back" data-m="back"> Add a blank back page when printing</span></label>
+      <label>Cover title (blank uses the document's title)<input type="text" data-m="coverTitle" id="f_ctitle" placeholder="Standard Operating Procedures"></label>
+      <label>Cover subtitle (optional)<input type="text" data-m="coverSub" id="f_csub"></label>
       <label>Shade the whole paragraph when more than this much of it changed (%)<input type="number" min="0" max="100" step="5" data-m="chgAll" id="f_chg"></label>
     </div>
     <div class="hpv" id="hpv"></div>
@@ -505,10 +520,15 @@ const secNum=si=>(+S.meta.start||1)+si;
 const subNum=(si,ui)=>secNum(si)+'.'+(ui+1);
 
 /* ---------- edit view ---------- */
+/* collapsed sections (sidebar) and subsections (editor), remembered per document in this browser */
+let OC=new Set(),EC=new Set();
+const ckey=()=>'pact-collapse-'+(SRV?SRV.doc.id:'local');
+function loadCollapse(){try{const c=JSON.parse(localStorage.getItem(ckey())||'{}');OC=new Set(c.o||[]);EC=new Set(c.e||[])}catch(e){OC=new Set();EC=new Set()}}
+function saveCollapse(){try{localStorage.setItem(ckey(),JSON.stringify({o:[...OC],e:[...EC]}))}catch(e){}}
 function renderOutline(){
   $('#outline').innerHTML=S.secs.map((s,si)=>`<div class="osec${s.id===sel?' on':''}" data-k="sec" data-id="${s.id}">
-    <div class="orow" data-act="selsec" data-id="${s.id}"><span class="grip" draggable="true" data-k="sec" data-id="${s.id}" title="Drag to move">⠿</span><span>${roman(secNum(si))}</span><span>${esc(s.title)||'<i>Untitled</i>'}</span>${s.restricted?'<span class="dchip" title="Department only">Dept</span>':''}</div>
-    ${s.subs.map((u,ui)=>`<div class="osub" data-k="sub" data-id="${u.id}" data-act="selsub"><span class="grip" draggable="true" data-k="sub" data-id="${u.id}" title="Drag to move">⠿</span><span class="n">${subNum(si,ui)}</span><span>${esc(u.title)||'<i>Untitled</i>'}</span>${u.restricted?'<span class="dchip" title="Department only">Dept</span>':''}${SRV&&SRV.baseSig&&SRV.view==='draft'?(b=>!b?'<span class="cchip" title="New in this draft">New</span>':b!==JSON.stringify([u.title,u.blocks,!!u.restricted])?'<span class="cchip" title="Changed in this draft">Changed</span>':'')(SRV.baseSig.get(u.id)):''}${S.memos.some(m=>live(m)&&(m.targets.includes(u.id)||u.blocks.some(b=>m.targets.includes(b.id))))?'<span class="mdot" title="A memo applies">Memo</span>':''}</div>`).join('')}
+    <div class="orow" data-act="selsec" data-id="${s.id}"><button class="tog" data-act="otog" data-id="${s.id}" aria-expanded="${!OC.has(s.id)}" aria-label="${OC.has(s.id)?'Expand':'Collapse'} section" title="${OC.has(s.id)?'Show':'Hide'} subsections">${OC.has(s.id)?'▸':'▾'}</button><span class="grip" draggable="true" data-k="sec" data-id="${s.id}" title="Drag to move">⠿</span><span>${roman(secNum(si))}</span><span>${esc(s.title)||'<i>Untitled</i>'}</span>${s.restricted?'<span class="dchip" title="Department only">Dept</span>':''}</div>
+    ${OC.has(s.id)?(s.subs.length?`<div class="ocount">${s.subs.length} subsection${s.subs.length>1?'s':''}</div>`:''):s.subs.map((u,ui)=>`<div class="osub" data-k="sub" data-id="${u.id}" data-act="selsub"><span class="grip" draggable="true" data-k="sub" data-id="${u.id}" title="Drag to move">⠿</span><span class="n">${subNum(si,ui)}</span><span>${esc(u.title)||'<i>Untitled</i>'}</span>${u.restricted?'<span class="dchip" title="Department only">Dept</span>':''}${SRV&&SRV.baseSig&&SRV.view==='draft'?(b=>!b?'<span class="cchip" title="New in this draft">New</span>':b!==JSON.stringify([u.title,u.blocks,!!u.restricted])?'<span class="cchip" title="Changed in this draft">Changed</span>':'')(SRV.baseSig.get(u.id)):''}${S.memos.some(m=>live(m)&&(m.targets.includes(u.id)||u.blocks.some(b=>m.targets.includes(b.id))))?'<span class="mdot" title="A memo applies">Memo</span>':''}</div>`).join('')}
   </div>`).join('');
 }
 const tools=(id,extra='')=>`<div class="tools">${extra}<button data-act="up" data-id="${id}" title="Move up" aria-label="Move up">↑</button><button data-act="down" data-id="${id}" title="Move down" aria-label="Move down">↓</button><button data-act="del" data-id="${id}" title="Delete" aria-label="Delete">✕</button></div>`;
@@ -523,16 +543,17 @@ function renderMain(){refMap();
   $('#main').innerHTML=`<div class="sechead"><span class="lab">Section ${roman(secNum(si))}</span><input data-f="title" data-id="${s.id}" value="${esc(s.title)}" placeholder="Section title" aria-label="Section title">
     <label class="dep" title="Only this department can read it. Others see a numbered placeholder."><input type="checkbox" data-f="restricted" data-id="${s.id}"${s.restricted?' checked':''}> Department only</label>
     ${tools(s.id)}</div>
-    ${SRV?'':'<p class="sample">Sample content: Sections V and VI from the 2017 SOP. Note 6.2 now numbers cleanly; the original repeated 6.2.1 and 6.2.2.</p>'}
+    <div class="eall"><button class="mini" data-act="eall" data-v="0" data-id="${s.id}">Collapse all subsections</button><button class="mini" data-act="eall" data-v="1" data-id="${s.id}">Expand all</button></div>
+
     ${s.subs.map((u,ui)=>{let pn=0;return`<article class="sub" data-k="sub" data-id="${u.id}" id="a-${u.id}">
-      <div class="subhead"><span class="grip" draggable="true" data-k="sub" data-id="${u.id}">⠿</span><span class="num">${subNum(si,ui)}</span>
+      <div class="subhead"><button class="tog" data-act="ctog" data-id="${u.id}" aria-expanded="${!EC.has(u.id)}" aria-label="${EC.has(u.id)?'Expand':'Collapse'} subsection" title="${EC.has(u.id)?'Show':'Hide'} this subsection's text">${EC.has(u.id)?'▸':'▾'}</button><span class="grip" draggable="true" data-k="sub" data-id="${u.id}">⠿</span><span class="num">${subNum(si,ui)}</span>
         <input class="ttl" data-f="title" data-id="${u.id}" value="${esc(u.title)}" placeholder="Subsection title" aria-label="Subsection title">
         ${tools(u.id,`${SRV?`<button data-act="reason" data-id="${u.id}" title="Say why this subsection changed">Reason</button>`:''}<button data-act="copy" data-id="${u.id}" title="Copy as plain text">Copy text</button>`)}
         <div class="meta">${SRV&&SRV.doc.latest_version?`<span>${u.by?`Approved by ${esc(u.by)}, ${esc(fmtDate(u.date))}`:'Not approved yet'}. Filled in when an approver publishes a change to this subsection.</span>`
           :`<label>Approved by <input data-f="by" data-id="${u.id}" value="${esc(u.by)}" placeholder="Name"></label><label>Date <input type="date" data-f="date" data-id="${u.id}" value="${esc(u.date)}"></label>`}
           <label class="dep" title="Only this department can read it. Others see a numbered placeholder."><input type="checkbox" data-f="restricted" data-id="${u.id}"${u.restricted||s.restricted?' checked':''}${s.restricted?' disabled':''}> Department only${s.restricted?' (whole section is)':''}</label></div>
         ${SRV?`<label class="reason" id="rs-${u.id}"${u.note?'':' hidden'}>Reason for this change (optional; shown in the summary of changes)<input data-f="note" data-id="${u.id}" value="${esc(u.note||'')}" maxlength="300" placeholder="Leave blank if it speaks for itself"></label>`:''}
-      </div>${banner(u.id,'section')}
+      </div>${EC.has(u.id)?`<div class="collapsed" data-act="ctog" data-id="${u.id}">${u.blocks.filter(b=>b.type==='p').length} numbered paragraphs hidden. Click to show.</div></article>`:`${banner(u.id,'section')}
       <div class="blocks">${u.blocks.map(b=>{const n=b.type==='p'?`${subNum(si,ui)}.${++pn}`:b.type==='h'?'Head':'Text';
         return`<div class="blk ${b.type}" data-k="blk" data-id="${b.id}"><div class="row"><span class="grip" draggable="true" data-k="blk" data-id="${b.id}">⠿</span><span class="num${b.type==='p'?'':' u'}">${n}</span>
           ${ta(b.id,b.text,b.type==='h'?'Heading':'Paragraph text')}
@@ -540,7 +561,7 @@ function renderMain(){refMap();
           ${(l=>l.length?`<div class="xrefs">Links to:${l.map(i=>`<button data-act="goto" data-id="${i}">${XM[i]?esc(XM[i]):'deleted part'}</button>`).join('')}</div>`:'')(linksIn(b))}
           ${b.type==='p'?banner(b.id,'paragraph'):''}${itemsHTML(b.items,0)}</div>`}).join('')}
         <div class="zone" data-k="blkzone" data-id="${u.id}">Add: <button data-act="addblk" data-t="p" data-id="${u.id}">Numbered paragraph</button><button data-act="addblk" data-t="t" data-id="${u.id}">Plain text</button><button data-act="addblk" data-t="h" data-id="${u.id}">Heading</button></div>
-      </div></article>`}).join('')}
+      </div></article>`}`}).join('')}
     <button class="addsub" data-act="addsub" data-id="${s.id}">+ Subsection in Section ${roman(secNum(si))}</button>`;
   document.querySelectorAll('#main textarea').forEach(grow);
   if(pendingFocus){const el=document.querySelector(`#main [data-f][data-id="${pendingFocus}"]`);if(el){el.focus();const l=el.value.length;try{el.setSelectionRange(l,l)}catch(e){}}pendingFocus=null}
@@ -645,6 +666,18 @@ function summaryHTML(){
     ${ord.filter(k=>e.lines[k]).map(k=>`<div class="ln"><span>${k}:</span> ${e.lines[k].join(', ')}</div>`).join('')}
     ${why.length?`<div class="why">Reason: ${why.map(esc).join(' · ')}</div>`:''}${e.kind==='removed'&&r?signoff(r):''}</li>`}).join('')}</ol>`:'<p>No changes.</p>'}</section>`;
 }
+/* ----- cover page and blank back page ----- */
+function coverHTML(){
+  const m=S.meta;if(m.cover===false)return'';
+  const title=m.coverTitle||(SRV?SRV.doc.title:'Standard Operating Procedures');
+  let line='';
+  if(SRV&&SRV.view==='draft')line=`Draft · ${fmtDate(today())}`;
+  else if(SRV&&SRV.versionInfo){const i=SRV.versionInfo;line=`Version ${i.version} · Effective ${fmtDate(i.effective_on||i.published_at.slice(0,10))}`}
+  else line=m.coverDate||fmtDate(today());
+  return`<section class="page cover ${m.layout==='modern'?'cmod':''}" id="r-cover" style="--ac:${esc(m.accent||'#0f3a44')}">
+    ${m.logo?`<img src="${esc(m.logo)}" alt="">`:''}<div class="c-org">${esc(m.org)}</div><div class="c-title">${esc(title)}</div>${m.coverSub?`<div class="c-sub">${esc(m.coverSub)}</div>`:''}<div class="c-date">${esc(line)}</div></section>`;
+}
+const backHTML=()=>S.meta.back===false?'':'<section class="page back" aria-hidden="true"><span>Blank back page (prints as an empty page)</span></section>';
 /* ----- table of contents: built from the outline, so it renumbers itself ----- */
 function tocHTML(){
   if(S.meta.toc===false||!S.secs.length)return'';
@@ -663,8 +696,8 @@ function renderPreview(){refMap();
   const n=new Set(CI.order),rest=S.refs.filter(r=>!n.has(r.key)),cited=CI.order.map(k=>S.refs.find(r=>r.key===k)).filter(Boolean);
   const refLine=r=>[`<i>${esc(r.title)}</i>`,esc(r.by),esc(r.ver),r.url?`<a href="${esc(r.url)}">${esc(r.url)}</a>`:''].filter(Boolean).join('. ');
   const wc=S.refs.length?`<section class="page wc" id="r-wc"><h2>Works cited</h2><p>Numbers match the bracketed citations in the text.</p><ol>${cited.map(r=>`<li><b>[${CI.order.indexOf(r.key)+1}]</b><div>${refLine(r)}<div class="u">Cited in ${CI.used[r.key].join(', ')}</div></div></li>`).join('')}</ol>${rest.length?`<p style="margin-top:16px">Also referenced</p><ol>${rest.map(r=>`<li><b>·</b><div>${refLine(r)}</div></li>`).join('')}</ol>`:''}</section>`:'';
-  $('#pages').innerHTML=(f==='all'?summaryHTML()+tocHTML():'')+S.secs.map((s,si)=>f!=='all'&&f!==s.id?'':s.subs.map((u,ui)=>u.placeholder?`<section class="page phd" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<b>${subNum(si,ui)}</b> Restricted to ${esc(SRV?SRV.doc.dept_code:'department')} staff.</section>`
-    :`<section class="page" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<button class="cp" data-act="copy" data-id="${u.id}">Copy text</button>${(r=>r?signoff(r):'')(SRV&&SRV.view==='draft'&&SRV.review&&SRV.review.find(x=>x.id===u.id))}${s.restricted||u.restricted?'<div class="deptonly">Department only</div>':''}${header(si,s,ui,u)}${bodyHTML(si,ui,u)}</section>`).join('')).join('')+(f==='all'?wc:'');
+  $('#pages').innerHTML=(f==='all'?coverHTML()+summaryHTML()+tocHTML():'')+S.secs.map((s,si)=>f!=='all'&&f!==s.id?'':s.subs.map((u,ui)=>u.placeholder?`<section class="page phd" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<b>${subNum(si,ui)}</b> Restricted to ${esc(SRV?SRV.doc.dept_code:'department')} staff.</section>`
+    :`<section class="page" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<button class="cp" data-act="copy" data-id="${u.id}">Copy text</button>${(r=>r?signoff(r):'')(SRV&&SRV.view==='draft'&&SRV.review&&SRV.review.find(x=>x.id===u.id))}${s.restricted||u.restricted?'<div class="deptonly">Department only</div>':''}${header(si,s,ui,u)}${bodyHTML(si,ui,u)}</section>`).join('')).join('')+(f==='all'?wc+backHTML():'');
 }
 function plain(id){
   const L=locate(id),s=L.owner,si=S.secs.indexOf(s),ui=L.i,u=L.n;let pn=0;
@@ -685,7 +718,11 @@ function setMode(m){if(RO())m='prev';const was=mode;mode=m;
 const newItem=()=>({id:uid(),text:'',items:[]});
 function act(a,id,el){
   if(a==='selsec'){sel=id;renderAll();return}
-  if(a==='selsub'){const L=locate(id);sel=L.owner.id;setMode('edit');document.querySelectorAll('.osub').forEach(o=>o.classList.toggle('on',o.dataset.id===id));document.getElementById('a-'+id)?.scrollIntoView({block:'start'});return}
+  if(a==='otog'){OC.has(id)?OC.delete(id):OC.add(id);saveCollapse();renderOutline();return}
+  if(a==='oall'){OC=el.dataset.v==='1'?new Set():new Set(S.secs.map(x=>x.id));saveCollapse();renderOutline();return}
+  if(a==='ctog'){EC.has(id)?EC.delete(id):EC.add(id);saveCollapse();renderMain();document.getElementById('a-'+id)?.scrollIntoView({block:'nearest'});return}
+  if(a==='eall'){const sec=S.secs.find(x=>x.id===id);sec.subs.forEach(u=>el.dataset.v==='1'?EC.delete(u.id):EC.add(u.id));saveCollapse();renderMain();return}
+  if(a==='selsub'){const L=locate(id);sel=L.owner.id;if(EC.delete(id))saveCollapse();setMode('edit');document.querySelectorAll('.osub').forEach(o=>o.classList.toggle('on',o.dataset.id===id));document.getElementById('a-'+id)?.scrollIntoView({block:'start'});return}
   if(a==='viewmemo'){viewMemo(id);return}
   if(a==='cite'){openCite(id,el);return}
   if(a==='link'){openLink(id,el);return}
@@ -783,14 +820,14 @@ document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('.o
 document.querySelectorAll('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.target===o)o.classList.remove('open')}));
 
 function drawHead(){
-  const m=S.meta;$('#f_org').value=m.org||'';$('#f_doc').value=m.doc||'';$('#f_start').value=m.start||1;$('#f_accent').value=m.accent||'#1d4f7a';$('#f_appr').checked=!!m.appr;$('#f_chg').value=m.chgAll??50;$('#f_toc').checked=m.toc!==false;
+  const m=S.meta;$('#f_org').value=m.org||'';$('#f_doc').value=m.doc||'';$('#f_start').value=m.start||1;$('#f_accent').value=m.accent||'#1d4f7a';$('#f_appr').checked=!!m.appr;$('#f_chg').value=m.chgAll??50;$('#f_toc').checked=m.toc!==false;$('#f_cover').checked=m.cover!==false;$('#f_back').checked=m.back!==false;$('#f_ctitle').value=m.coverTitle||'';$('#f_csub').value=m.coverSub||'';
   document.querySelectorAll('#lays button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lay===(m.layout||'classic')));
   const si=Math.max(0,S.secs.findIndex(s=>s.id===sel)),s=S.secs[si],u=s?.subs[0];
   $('#hpv').innerHTML=u?header(si,s,0,u):'<p>Add a subsection to see the header.</p>';
 }
 $('#bHead').onclick=()=>{drawHead();$('#ovHead').classList.add('open')};
 $('#lays').onclick=e=>{const b=e.target.closest('[data-lay]');if(!b)return;snap();S.meta.layout=b.dataset.lay;drawHead();renderAll();save()};
-$('#ovHead').addEventListener('input',e=>{const k=e.target.dataset.m;if(!k)return;snap();S.meta[k]=k==='appr'||k==='toc'?e.target.checked:k==='chgAll'?Math.min(100,Math.max(0,parseInt(e.target.value)||0)):k==='start'?Math.max(1,parseInt(e.target.value)||1):e.target.value;
+$('#ovHead').addEventListener('input',e=>{const k=e.target.dataset.m;if(!k)return;snap();S.meta[k]=['appr','toc','cover','back'].includes(k)?e.target.checked:k==='chgAll'?Math.min(100,Math.max(0,parseInt(e.target.value)||0)):k==='start'?Math.max(1,parseInt(e.target.value)||1):e.target.value;
   const keep=e.target;drawHead();keep.focus();renderAll();save()});
 $('#f_logo').onchange=e=>{const f=e.target.files[0];if(!f)return;if(f.size>1.5e6){$('#hpv').insertAdjacentHTML('afterbegin','<p style="color:#b00">That image is over 1.5 MB. Please use a smaller logo.</p>');return}
   const r=new FileReader();r.onload=()=>{snap();S.meta.logo=r.result;drawHead();renderAll();save()};r.readAsDataURL(f)};
@@ -828,7 +865,7 @@ function linkList(q){const n=q.trim().toLowerCase();return XL.filter(x=>!n||(x.l
 function openLink(bid,btn){refMap();openCite(bid,btn);const c=$('#cite');
   c.innerHTML=`<input id="lkq" placeholder="Search by number or words" aria-label="Find the part to link to"><div class="lst2">${linkList('')}</div>`;
   const q=$('#lkq');q.oninput=()=>c.querySelector('.lst2').innerHTML=linkList(q.value);setTimeout(()=>q.focus())}
-function goTo(id){const s=secOf(id);if(!s)return;sel=s.id;setMode('edit');const el=document.querySelector(`#main [data-k][data-id="${id}"]`)||document.querySelector(`#main [data-id="${id}"]`);
+function goTo(id){const s=secOf(id);if(!s)return;sel=s.id;const tu=s.subs.find(u=>u.id===id||JSON.stringify(u).includes(`"id":"${id}"`));if(tu&&EC.delete(tu.id))saveCollapse();setMode('edit');const el=document.querySelector(`#main [data-k][data-id="${id}"]`)||document.querySelector(`#main [data-id="${id}"]`);
   if(el){el.scrollIntoView({block:'center'});const h=el.querySelector(':scope>.row,:scope>.subhead')||el;h.classList.remove('flash');void h.offsetWidth;h.classList.add('flash')}}
 $('#pages').addEventListener('click',e=>{const a=e.target.closest('[data-go]');if(!a)return;e.preventDefault();let el=document.getElementById('r-'+a.dataset.go);
   if(!el){$('#pvSel').value='all';renderPreview();el=document.getElementById('r-'+a.dataset.go)}
@@ -1099,7 +1136,7 @@ async function openDoc(id,opt={}){
   let d;try{d=await api('GET',`/api/docs/${id}${q}`)}catch(x){showShell(`${topBar()}<div class="sh-main"><h2>Can’t open that document</h2><p class="lede">${esc(x.message)}</p><button data-go="home">Back to documents</button></div>`);return}
   SRV={doc:d.doc,view:d.view,version:d.version,versionInfo:d.versionInfo,rev:d.rev,can:d.can,filtered:d.filtered,base:d.base,review:d.review||[]};
   SRV.baseSig=d.base?new Map(d.base.secs.flatMap(s=>s.subs.map(u=>[u.id,JSON.stringify([u.title,u.blocks,!!u.restricted])]))):null;
-  S=norm(d.content);S.memos=d.memos||[];sel=S.secs[0]?.id;hist=[];fut=[];blocked=false;dirty=false;snooze=false;
+  S=norm(d.content);S.memos=d.memos||[];sel=S.secs[0]?.id;loadCollapse();hist=[];fut=[];blocked=false;dirty=false;snooze=false;
   showEditor();document.title=`${d.doc.title} · PACT`;
   ['#mEdit','#bUndo','#bRedo','#bHead','#bData'].forEach(x=>$(x).hidden=RO());$('#dReset').hidden=true;
   $('#status').textContent=SRV.view==='draft'?(RO()?'':'Saved'):'';
@@ -1257,7 +1294,7 @@ window.srvBar=srvBar;
   // the Claude viewer) it falls back to the single-browser version.
   let server=false;
   if(location.protocol.startsWith('http')){try{const r=await fetch('/api/setup',{credentials:'same-origin'});server=r.ok&&(r.headers.get('content-type')||'').includes('json')}catch(e){}}
-  if(!server){loadLocal();renderAll();$('#status').textContent='Saved in this browser';return}
+  if(!server){loadLocal();loadCollapse();renderAll();$('#status').textContent='Saved in this browser';return}
   window.addEventListener('hashchange',route);route();
 })();
 

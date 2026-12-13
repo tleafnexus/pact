@@ -19,7 +19,8 @@
   - Readers see a notice on those spots.
   - Approvers adopt, extend or rescind memos. PACT prompts when a memo's yearly review is due or its days run out, and nothing is deleted without a confirmation.
 - **Works cited and internal links:** cite sources as `[@KEY]` and link to other parts as `[#6.3.1 C]`. Links follow their target when it moves.
-- **Header template, preview, print to PDF, copy text with numbers.**
+- **Header template, cover page, automatic table of contents, blank back page, preview, print to PDF, copy text with numbers.**
+- **Collapsible outline and editor:** fold sections in the sidebar and subsections in the editor; PACT remembers what you folded.
 - **Activity log** of sign-ins, edits, approvals, memo decisions and access changes.
 
 ## Roles (per department)
@@ -86,5 +87,5 @@ Opening `public/index.html` straight from disk (without the server) runs the ori
 ## Roadmap
 - County single sign-on (Entra ID / AD) and AD-group role mapping
 - Optional union review step before publishing
-- Email notices for approvals, memo reviews and access requests
+- Email through SMTP (county mail server or any provider): notices for drafts waiting for approval, sent-back drafts, memo reviews and expirations, read-access requests and expiring access, plus password resets
 - Sharing a department document with specific people

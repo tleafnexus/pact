@@ -123,7 +123,8 @@ def parse_sub(lines, marker_x=380):
             target['text'] += '\n' + t; continue          # short lines in a row: a table or column list
         sep = '' if target['text'].endswith('-') else ' '   # keep hyphens: "on-" + "duty" -> "on-duty"
         target['text'] = (target['text'] + sep + t).strip()
-    blocks = [b for b in blocks if b['text'] or b['items']]
+    # drop empty blocks and specks OCR read as text ("t", "kw", ". ,")
+    blocks = [b for b in blocks if b['items'] or (b['text'] and (len(re.sub(r'[^A-Za-z0-9]', '', b['text'])) > 3 or b['type'] == 'p'))]
     # A table that follows a paragraph (short lines, e.g. a time chart) belongs to that paragraph.
     out = []
     for b in blocks:
