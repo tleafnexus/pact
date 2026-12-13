@@ -333,14 +333,24 @@ app.post('/api/docs/:id/publish', wrap(async (req, res) => {
   if (baseline && doc.latest_version) fail(409, 'Only a document that has never been published can be issued as the approved baseline.');
   if (baseline) {
     const version = 1, note = str(req.body.note, 2000) || 'Existing approved SOP brought into PACT as the baseline.';
+    // Optional: one approver name and date for every subsection that has none (scanned
+    // signatures don't come through the import), so nobody has to type it 100+ times.
+    const fillBy = str(req.body.fill_by, 120), fillOn = /^\d{4}-\d{2}-\d{2}$/.test(req.body.fill_on || '') ? req.body.fill_on : '';
+    let filled = 0;
+    draft.secs.forEach(s => s.subs.forEach(u => {
+      let f = 0;
+      if (fillBy && !(u.by || '').trim()) { u.by = fillBy; f = 1; }
+      if (fillOn && !u.date) { u.date = fillOn; f = 1; }
+      filled += f;
+    }));
     const next = JSON.parse(JSON.stringify(draft));
     next.secs.forEach(s => s.subs.forEach(u => { delete u.note; }));
     await db.transaction(async trx => {
       await trx('doc_versions').insert({ doc_id: doc.id, version, content: JSON.stringify(draft), note, submitted_by: doc.submitted_by, published_by: req.user.id, published_at: now(), effective_on: null });
       await trx('docs').where({ id: doc.id }).update({ draft: JSON.stringify(next), draft_rev: doc.draft_rev + 1, draft_state: 'editing', state_note: null, published_version: version, submitted_by: null, submitted_at: null, reviews: null });
     });
-    await audit(req, doc.dept_id, 'doc.baseline', `doc:${doc.id}`, { subsections: list.length, note });
-    return res.json({ version, changed: list.length, baseline: true });
+    await audit(req, doc.dept_id, 'doc.baseline', `doc:${doc.id}`, { subsections: list.length, note, filled, fill_by: fillBy || undefined, fill_on: fillOn || undefined });
+    return res.json({ version, changed: list.length, baseline: true, filled });
   }
   const open = list.filter(c => !c.approved);
   if (open.length && !req.body.approve_rest) return res.status(409).json({ error: `${open.length} changed subsection${open.length > 1 ? 's still need' : ' still needs'} sign-off.`, open: open.map(c => c.id) });

@@ -52,7 +52,7 @@ function filterRestricted(content) {
   };
   const ph = u => { hideAll(u); return { id: u.id, title: '', by: '', date: '', blocks: [], restricted: true, placeholder: true }; };
   const secs = (content.secs || []).map(s => {
-    if (s.restricted) { hidden.add(s.id); return { id: s.id, title: '', restricted: true, placeholder: true, subs: s.subs.map(ph) }; }
+    if (s.restricted) { hidden.add(s.id); return { id: s.id, title: '', pre: !!s.pre, restricted: true, placeholder: true, subs: s.subs.map(ph) }; }
     return { ...s, subs: s.subs.map(u => (u.restricted ? ph(u) : u)) };
   });
   return { content: { ...content, secs }, hidden };

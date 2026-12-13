@@ -229,3 +229,21 @@ test('an existing approved SOP can be issued as version 1 with its original date
   await E('PUT', `/api/docs/${r.body.id}/draft`, { content: d.content, rev: d.rev });
   assert.equal((await A('GET', `/api/docs/${r.body.id}`)).body.review.length, 1);
 });
+
+test('baseline can fill one approver name for every blank subsection; preamble is not numbered', async () => {
+  const content = { meta: { start: 1 }, refs: [], secs: [
+    { id: 'pa', title: 'Mission and Values', pre: true, subs: [{ id: 'pm', title: 'Mission Statement', by: '', date: '2017-12-11', blocks: [{ id: 'pp', type: 'p', text: 'We serve', items: [] }] }] },
+    { id: 's1', title: 'General', subs: [
+      { id: 'u1', title: 'Purpose', by: '', date: '2017-12-11', blocks: [{ id: 'q1', type: 'p', text: 'First rule', items: [] }] },
+      { id: 'u2', title: 'Signed', by: 'Someone Else', date: '', blocks: [] }] }] };
+  const r = await E('POST', '/api/docs', { dept_id: deptId, title: 'Preamble SOP', type: 'sop', content });
+  const b = await A('POST', `/api/docs/${r.body.id}/publish`, { baseline: true, fill_by: 'Director 2017', fill_on: '2017-12-11' });
+  assert.equal(b.status, 200); assert.equal(b.body.filled, 3);
+  const subs = (await O('GET', `/api/docs/${r.body.id}`)).body.content.secs.flatMap(s => s.subs);
+  assert.deepEqual(subs.map(u => [u.by, u.date]), [['Director 2017', '2017-12-11'], ['Director 2017', '2017-12-11'], ['Someone Else', '2017-12-11']]);
+  // numbering starts after the preamble: Purpose is 1.1, the mission paragraph goes by its title
+  const { labels } = require('../server/changes');
+  const L = labels(content);
+  assert.equal(L.get('u1').label, '1.1'); assert.equal(L.get('q1').label, '1.1.1');
+  assert.equal(L.get('pm').label, 'Mission Statement'); assert.equal(L.get('pp').label, 'Mission Statement ¶1');
+});

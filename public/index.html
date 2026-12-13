@@ -244,6 +244,9 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .hd.minimal{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:16px;align-items:end;padding-bottom:10px;border-bottom:2px solid #151515}
 .hd.minimal .k{font-size:12px;color:#555}.hd.minimal .t{font-size:22px;font-weight:700;line-height:1.15}
 .hd.minimal .r{text-align:right;font-size:12px;color:#555}
+.hd.prehd{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:16px;align-items:center;padding-bottom:10px;border-bottom:3px solid var(--ac)}
+.hd.prehd img{height:64px}.hd.prehd .k{font-size:12px;color:#555;letter-spacing:.04em;text-transform:uppercase}.hd.prehd .t{font-size:24px;font-weight:700;line-height:1.15;color:var(--ac)}.hd.prehd .r{text-align:right;font-size:12px;color:#555}
+.pt.pre{margin:10px 0}.prenote{margin:-4px 0 10px;color:var(--mut,#666);font-size:14px}.orow .pre{font-size:12px;color:#777}
 </style>
 <div id="pv">
   <div id="pvbar">
@@ -482,8 +485,8 @@ let CI={order:[],used:{}};
 let XM={},XR={},XL=[];
 const nk=l=>l.replace(/\s+/g,'').toLowerCase();
 function refMap(){XM={};XR={};XL=[];const put=(id,l,t)=>{XM[id]=l;XR[nk(l)]=id;XL.push({id,l,t})};
-  S.secs.forEach((s,si)=>{put(s.id,'Section '+roman(secNum(si)),s.title);s.subs.forEach((u,ui)=>{const sl=subNum(si,ui);put(u.id,sl,u.title);let pn=0;
-    u.blocks.forEach(b=>{if(b.type!=='p')return;const pl=`${sl}.${++pn}`;put(b.id,pl,b.text);
+  S.secs.forEach((s,si)=>{put(s.id,secLab(si),s.title);s.subs.forEach((u,ui)=>{const sl=subLab(si,ui);put(u.id,sl,u.title);let pn=0;
+    u.blocks.forEach(b=>{if(b.type!=='p')return;const pl=parLab(si,ui,++pn);put(b.id,pl,b.text);
       const w=(its,d,pre)=>its.forEach((it,i)=>{const m=marker(d,i).slice(0,-1),l=pre?pre+'.'+m:m;put(it.id,pl+' '+l,it.text);w(it.items,d+1,l)});w(b.items,0,'')})})})}
 const toLabel=t=>t.replace(/\[#=(\w+)\]/g,(x,id)=>XM[id]?`[#${XM[id]}]`:x);
 const toStore=t=>t.replace(/\[#(?!=)([^\]]+)\]/g,(x,l)=>XR[nk(l)]?`[#=${XR[nk(l)]}]`:x);
@@ -491,10 +494,10 @@ const xrefs=h=>h.replace(/\[#=(\w+)\]/g,(x,id)=>XM[id]?`<a class="xref" href="#r
 const linksIn=b=>{const ids=[];const sc=t=>(t.match(/\[#=(\w+)\]/g)||[]).forEach(x=>{const i=x.slice(3,-1);if(!ids.includes(i))ids.push(i)});const w=its=>its.forEach(i=>{sc(i.text);w(i.items)});sc(b.text);w(b.items);return ids};
 const secOf=id=>S.secs.find(s=>s.id===id||JSON.stringify(s).includes(`"id":"${id}"`));
 function citeInfo(){const order=[],used={};const scan=(t,lab)=>(t.match(/\[@([\w.\-]+)\]/g)||[]).forEach(x=>{const k=x.slice(2,-1);if(!used[k]){used[k]=[];order.push(k)}if(!used[k].includes(lab))used[k].push(lab)});
-  S.secs.forEach((s,si)=>s.subs.forEach((u,ui)=>{let pn=0;u.blocks.forEach(b=>{const lab=b.type==='p'?`${subNum(si,ui)}.${++pn}`:subNum(si,ui);const w=its=>its.forEach(i=>{scan(i.text,lab);w(i.items)});scan(b.text,lab);w(b.items)})}));
+  S.secs.forEach((s,si)=>s.subs.forEach((u,ui)=>{let pn=0;u.blocks.forEach(b=>{const lab=b.type==='p'?parLab(si,ui,++pn):subLab(si,ui);const w=its=>its.forEach(i=>{scan(i.text,lab);w(i.items)});scan(b.text,lab);w(b.items)})}));
   return CI={order,used}}
 function cites(h){return h.replace(/\[@([\w.\-]+)\]/g,(x,k)=>{const r=S.refs.find(r=>r.key===k);return r?`${esc(r.key)}<span class="cite">[${CI.order.indexOf(k)+1}]</span>`:`<span class="badcite">[@${esc(k)}?]</span>`})}
-function numMap(){const m={};S.secs.forEach((s,si)=>s.subs.forEach((u,ui)=>{m[u.id]={lab:subNum(si,ui),t:u.title,k:'sub'};let pn=0;u.blocks.forEach(b=>{if(b.type==='p')m[b.id]={lab:`${subNum(si,ui)}.${++pn}`,t:b.text,k:'p',sub:u.id}})}));return m}
+function numMap(){const m={};S.secs.forEach((s,si)=>s.subs.forEach((u,ui)=>{m[u.id]={lab:subLab(si,ui),t:u.title,k:'sub'};let pn=0;u.blocks.forEach(b=>{if(b.type==='p')m[b.id]={lab:parLab(si,ui,++pn),t:b.text,k:'p',sub:u.id}})}));return m}
 function mstat(m){if(m.state)return m.state;const t=today();if(m.expires&&t>m.expires)return'lapsed';if(m.review&&t>=m.review)return'review';return'active'}
 const live=m=>['active','review','lapsed'].includes(mstat(m));
 const need=()=>S.memos.filter(m=>['review','lapsed'].includes(mstat(m)));
@@ -516,8 +519,16 @@ function locate(id){
   S.secs.forEach((s,si)=>{if(s.id===id)r={n:s,arr:S.secs,i:si,k:'sec'};s.subs.forEach((u,ui)=>{if(u.id===id)r={n:u,arr:s.subs,i:ui,k:'sub',owner:s};u.blocks.forEach((b,bi)=>{if(b.id===id)r={n:b,arr:u.blocks,i:bi,k:'blk',owner:u};if(!r)wi(b.items,b)})})});
   return r;
 }
-const secNum=si=>(+S.meta.start||1)+si;
-const subNum=(si,ui)=>secNum(si)+'.'+(ui+1);
+/* Numbering. Preamble sections come first and are not numbered: Section I starts after them. */
+function secNo(c,si){let n=+((c.meta||{}).start)||1;for(let i=0;i<si;i++)if(!c.secs[i].pre)n++;return n}
+const secNum=si=>secNo(S,si);
+const isPre=si=>!!(S.secs[si]&&S.secs[si].pre);
+const secLab=si=>isPre(si)?'Preamble':'Section '+roman(secNum(si));
+const subNum=(si,ui)=>isPre(si)?'':secNum(si)+'.'+(ui+1);
+// Labels used for links, citations and memos: a preamble part goes by its title.
+const subLab=(si,ui)=>isPre(si)?(S.secs[si].subs[ui].title||'Preamble'):subNum(si,ui);
+const parLab=(si,ui,pn)=>isPre(si)?`${subLab(si,ui)} ¶${pn}`:`${subNum(si,ui)}.${pn}`;
+const preFirst=()=>{if(S.secs.some((s,i)=>s.pre&&i&&!S.secs[i-1].pre))S.secs=[...S.secs.filter(s=>s.pre),...S.secs.filter(s=>!s.pre)]};
 
 /* ---------- edit view ---------- */
 /* collapsed sections (sidebar) and subsections (editor), remembered per document in this browser */
@@ -527,7 +538,7 @@ function loadCollapse(){try{const c=JSON.parse(localStorage.getItem(ckey())||'{}
 function saveCollapse(){try{localStorage.setItem(ckey(),JSON.stringify({o:[...OC],e:[...EC]}))}catch(e){}}
 function renderOutline(){
   $('#outline').innerHTML=S.secs.map((s,si)=>`<div class="osec${s.id===sel?' on':''}" data-k="sec" data-id="${s.id}">
-    <div class="orow" data-act="selsec" data-id="${s.id}"><button class="tog" data-act="otog" data-id="${s.id}" aria-expanded="${!OC.has(s.id)}" aria-label="${OC.has(s.id)?'Expand':'Collapse'} section" title="${OC.has(s.id)?'Show':'Hide'} subsections">${OC.has(s.id)?'▸':'▾'}</button><span class="grip" draggable="true" data-k="sec" data-id="${s.id}" title="Drag to move">⠿</span><span>${roman(secNum(si))}</span><span>${esc(s.title)||'<i>Untitled</i>'}</span>${s.restricted?'<span class="dchip" title="Department only">Dept</span>':''}</div>
+    <div class="orow" data-act="selsec" data-id="${s.id}"><button class="tog" data-act="otog" data-id="${s.id}" aria-expanded="${!OC.has(s.id)}" aria-label="${OC.has(s.id)?'Expand':'Collapse'} section" title="${OC.has(s.id)?'Show':'Hide'} subsections">${OC.has(s.id)?'▸':'▾'}</button><span class="grip" draggable="true" data-k="sec" data-id="${s.id}" title="Drag to move">⠿</span><span${s.pre?' class="pre" title="Preamble: not numbered"':''}>${s.pre?'Pre':roman(secNum(si))}</span><span>${esc(s.title)||'<i>Untitled</i>'}</span>${s.restricted?'<span class="dchip" title="Department only">Dept</span>':''}</div>
     ${OC.has(s.id)?(s.subs.length?`<div class="ocount">${s.subs.length} subsection${s.subs.length>1?'s':''}</div>`:''):s.subs.map((u,ui)=>`<div class="osub" data-k="sub" data-id="${u.id}" data-act="selsub"><span class="grip" draggable="true" data-k="sub" data-id="${u.id}" title="Drag to move">⠿</span><span class="n">${subNum(si,ui)}</span><span>${esc(u.title)||'<i>Untitled</i>'}</span>${u.restricted?'<span class="dchip" title="Department only">Dept</span>':''}${SRV&&SRV.baseSig&&SRV.view==='draft'?(b=>!b?'<span class="cchip" title="New in this draft">New</span>':b!==JSON.stringify([u.title,u.blocks,!!u.restricted])?'<span class="cchip" title="Changed in this draft">Changed</span>':'')(SRV.baseSig.get(u.id)):''}${S.memos.some(m=>live(m)&&(m.targets.includes(u.id)||u.blocks.some(b=>m.targets.includes(b.id))))?'<span class="mdot" title="A memo applies">Memo</span>':''}</div>`).join('')}
   </div>`).join('');
 }
@@ -540,9 +551,11 @@ function itemsHTML(items,d){return items.map((it,i)=>`<div class="item" data-k="
 function renderMain(){refMap();
   const si=S.secs.findIndex(s=>s.id===sel),s=S.secs[si];
   if(!s){$('#main').innerHTML='<p class="empty">No sections yet. Add one from the outline.</p>';return}
-  $('#main').innerHTML=`<div class="sechead"><span class="lab">Section ${roman(secNum(si))}</span><input data-f="title" data-id="${s.id}" value="${esc(s.title)}" placeholder="Section title" aria-label="Section title">
+  $('#main').innerHTML=`<div class="sechead"><span class="lab">${secLab(si)}</span><input data-f="title" data-id="${s.id}" value="${esc(s.title)}" placeholder="Section title" aria-label="Section title">
     <label class="dep" title="Only this department can read it. Others see a numbered placeholder."><input type="checkbox" data-f="restricted" data-id="${s.id}"${s.restricted?' checked':''}> Department only</label>
+    <label class="dep" title="Preamble sections come before Section I and are not numbered. Use them for the mission statement, values and similar."><input type="checkbox" data-f="pre" data-id="${s.id}"${s.pre?' checked':''}> Preamble (not numbered)</label>
     ${tools(s.id)}</div>
+    ${s.pre?'<p class="prenote">Preamble: printed before Section I, with no section or paragraph numbers. Links to it use the subsection title.</p>':''}
     <div class="eall"><button class="mini" data-act="eall" data-v="0" data-id="${s.id}">Collapse all subsections</button><button class="mini" data-act="eall" data-v="1" data-id="${s.id}">Expand all</button></div>
 
     ${s.subs.map((u,ui)=>{let pn=0;return`<article class="sub" data-k="sub" data-id="${u.id}" id="a-${u.id}">
@@ -553,8 +566,8 @@ function renderMain(){refMap();
           :`<label>Approved by <input data-f="by" data-id="${u.id}" value="${esc(u.by)}" placeholder="Name"></label><label>Date <input type="date" data-f="date" data-id="${u.id}" value="${esc(u.date)}"></label>`}
           <label class="dep" title="Only this department can read it. Others see a numbered placeholder."><input type="checkbox" data-f="restricted" data-id="${u.id}"${u.restricted||s.restricted?' checked':''}${s.restricted?' disabled':''}> Department only${s.restricted?' (whole section is)':''}</label></div>
         ${SRV?`<label class="reason" id="rs-${u.id}"${u.note?'':' hidden'}>Reason for this change (optional; shown in the summary of changes)<input data-f="note" data-id="${u.id}" value="${esc(u.note||'')}" maxlength="300" placeholder="Leave blank if it speaks for itself"></label>`:''}
-      </div>${EC.has(u.id)?`<div class="collapsed" data-act="ctog" data-id="${u.id}">${u.blocks.filter(b=>b.type==='p').length} numbered paragraphs hidden. Click to show.</div></article>`:`${banner(u.id,'section')}
-      <div class="blocks">${u.blocks.map(b=>{const n=b.type==='p'?`${subNum(si,ui)}.${++pn}`:b.type==='h'?'Head':'Text';
+      </div>${EC.has(u.id)?`<div class="collapsed" data-act="ctog" data-id="${u.id}">${u.blocks.filter(b=>b.type==='p').length} ${isPre(si)?'paragraphs':'numbered paragraphs'} hidden. Click to show.</div></article>`:`${banner(u.id,'section')}
+      <div class="blocks">${u.blocks.map(b=>{const n=b.type==='p'?(isPre(si)?'¶':`${subNum(si,ui)}.${++pn}`):b.type==='h'?'Head':'Text';
         return`<div class="blk ${b.type}" data-k="blk" data-id="${b.id}"><div class="row"><span class="grip" draggable="true" data-k="blk" data-id="${b.id}">⠿</span><span class="num${b.type==='p'?'':' u'}">${n}</span>
           ${ta(b.id,b.text,b.type==='h'?'Heading':'Paragraph text')}
           ${tools(b.id,`<select data-act="type" data-id="${b.id}" aria-label="Block type"><option value="p"${b.type==='p'?' selected':''}>Numbered</option><option value="t"${b.type==='t'?' selected':''}>Plain text</option><option value="h"${b.type==='h'?' selected':''}>Heading</option></select>${b.type==='h'?'':`<button data-act="additem" data-id="${b.id}" title="Add list item">+ List</button>`}<button data-act="link" data-id="${b.id}" title="Link to another part of the SOP">Link</button><button data-act="cite" data-id="${b.id}" title="Insert a citation">Cite</button>`)}</div>
@@ -562,7 +575,7 @@ function renderMain(){refMap();
           ${b.type==='p'?banner(b.id,'paragraph'):''}${itemsHTML(b.items,0)}</div>`}).join('')}
         <div class="zone" data-k="blkzone" data-id="${u.id}">Add: <button data-act="addblk" data-t="p" data-id="${u.id}">Numbered paragraph</button><button data-act="addblk" data-t="t" data-id="${u.id}">Plain text</button><button data-act="addblk" data-t="h" data-id="${u.id}">Heading</button></div>
       </div></article>`}`}).join('')}
-    <button class="addsub" data-act="addsub" data-id="${s.id}">+ Subsection in Section ${roman(secNum(si))}</button>`;
+    <button class="addsub" data-act="addsub" data-id="${s.id}">+ Subsection in ${secLab(si)}</button>`;
   document.querySelectorAll('#main textarea').forEach(grow);
   if(pendingFocus){const el=document.querySelector(`#main [data-f][data-id="${pendingFocus}"]`);if(el){el.focus();const l=el.value.length;try{el.setSelectionRange(l,l)}catch(e){}}pendingFocus=null}
 }
@@ -571,6 +584,7 @@ const grow=t=>{t.style.height='auto';t.style.height=t.scrollHeight+2+'px'};
 /* ---------- preview ---------- */
 function header(si,s,ui,u){
   const m=S.meta,R=roman(secNum(si)),N=subNum(si,ui),logo=m.logo?`<img src="${esc(m.logo)}" alt="">`:'',d=fmtDate(u.date);
+  if(s.pre)return`<div class="hd prehd" style="--ac:${esc(m.accent||'#0f3a44')}">${logo||'<span></span>'}<div><div class="k">${esc(m.org)} ${esc(m.doc)}</div><div class="t">${esc(u.title)}</div></div><div class="r">${m.appr?`Approved: ${esc(u.by)||'________'}<br>Date: ${esc(d)}`:''}</div></div>`;
   if(m.layout==='modern')return`<div class="hd modern" style="--ac:${esc(m.accent||'#1d4f7a')}"><div class="top">${logo}<div><div class="org">${esc(m.org)}</div><div class="docn">${esc(m.doc)}</div></div><div class="sec"><b>Section ${R}</b>${esc(s.title)}</div></div>
     <div class="band"><span class="n">${N}</span><span class="t">${esc(u.title)}</span></div>${m.appr?`<div class="mt"><span>Approved: <span class="sig">${esc(u.by)}</span></span><span>Effective: ${esc(d)}</span></div>`:''}</div>`;
   if(m.layout==='minimal')return`<div class="hd minimal">${logo||'<span></span>'}<div><div class="k">Section ${R} · ${esc(s.title)}</div><div class="t">${N} ${esc(u.title)}</div></div><div class="r">${esc(m.org)} ${esc(m.doc)}${m.appr?`<br>Approved: ${esc(u.by)||'________'}<br>${esc(d)}`:''}</div></div>`;
@@ -611,17 +625,18 @@ function mk(id,text){
 }
 const hx=(id,what)=>SRV?` hx" data-hist="${id}" title="When did this ${what} change?`:'';
 const listHTML=(items,d,off=0)=>items.length?`<ol class="lst">${items.map((it,i)=>{const m=mk(it.id,it.text);return`<li id="r-${it.id}"><span class="${hx(it.id,'item')}">${marker(d,i)}</span><span class="${m.cls}" style="--ind:${(off+3.2+3.2*d).toFixed(1)}em">${m.html}</span>${listHTML(it.items,d+1,off)}</li>`}).join('')}</ol>`:'';
-function bodyHTML(si,ui,u){let pn=0;return banner(u.id,'section')+u.blocks.map(b=>{const m=mk(b.id,b.text);
+function bodyHTML(si,ui,u){let pn=0;const pre=isPre(si);return banner(u.id,'section')+u.blocks.map(b=>{const m=mk(b.id,b.text);
+  if(b.type==='p'&&pre)return`<div class="pt pre" id="r-${b.id}">${banner(b.id,'paragraph')}<p class="${m.cls}${hx(b.id,'paragraph')}" style="--ind:0em">${m.html}</p>${listHTML(b.items,0,0)}</div>`;
   if(b.type==='p')return`<div class="pp" id="r-${b.id}"><span class="pn${hx(b.id,'paragraph')}">${subNum(si,ui)}.${++pn}</span><div>${banner(b.id,'paragraph')}<p class="${m.cls}" style="--ind:4.2em">${m.html}</p>${listHTML(b.items,0,4.2)}</div></div>`;
   if(b.type==='h')return`<div class="ph" id="r-${b.id}"><span class="${m.cls}" style="--ind:4.2em;display:block">${m.html}</span></div>`;
   return`<div class="pt" id="r-${b.id}"><p class="${m.cls}" style="--ind:0em">${m.html}</p>${listHTML(b.items,0,0)}</div>`}).join('')}
 
 /* ----- summary of changes ----- */
 function cmpIndex(c){
-  const subs=new Map(),nodes=new Map(),start=+((c.meta||{}).start)||1;
-  (c.secs||[]).forEach((s,si)=>(s.subs||[]).forEach((u,ui)=>{const sl=`${start+si}.${ui+1}`;
+  const subs=new Map(),nodes=new Map();c={...c,secs:c.secs||[]};
+  c.secs.forEach((s,si)=>(s.subs||[]).forEach((u,ui)=>{const sl=s.pre?(u.title||'Preamble'):`${secNo(c,si)}.${ui+1}`;
     subs.set(u.id,{id:u.id,label:sl,title:u.title||'',sec:s.id,restricted:!!(u.restricted||s.restricted),sig:JSON.stringify([u.title,u.blocks]),blocks:(u.blocks||[]).map(b=>b.id),u});
-    let pn=0;(u.blocks||[]).forEach(b=>{const bl=b.type==='p'?`${sl}.${++pn}`:`${sl} ${b.type==='h'?'heading':'text'}`;
+    let pn=0;(u.blocks||[]).forEach(b=>{const bl=b.type==='p'?(s.pre?`${sl} ¶${++pn}`:`${sl}.${++pn}`):`${sl} ${b.type==='h'?'heading':'text'}`;
       nodes.set(b.id,{label:bl,text:b.text||'',sub:u.id,items:JSON.stringify(b.items||[])});
       const w=(its,d,pre,par)=>(its||[]).forEach((it,i)=>{const mm=marker(d,i).slice(0,-1),l=pre?pre+'.'+mm:mm;nodes.set(it.id,{label:bl+' '+l,text:it.text||'',sub:u.id,par});w(it.items,d+1,l,it.id)});
       w(b.items,0,'',b.id)})}));
@@ -682,7 +697,7 @@ const backHTML=()=>S.meta.back===false?'':'<section class="page back" aria-hidde
 function tocHTML(){
   if(S.meta.toc===false||!S.secs.length)return'';
   return`<section class="page toc" id="r-toc"><h2>Table of Contents</h2>
-  ${S.secs.map((s,si)=>`<div class="tsec"><a href="#r-${s.id}" data-go="${s.subs[0]?.id||s.id}">Section ${roman(secNum(si))} – ${s.placeholder?'Restricted':esc(s.title)}</a>${s.restricted&&!s.placeholder?' <span class="tdep">Department only</span>':''}</div>
+  ${S.secs.map((s,si)=>`<div class="tsec"><a href="#r-${s.id}" data-go="${s.subs[0]?.id||s.id}">${s.pre?(s.placeholder?'Preamble':esc(s.title)||'Preamble'):`Section ${roman(secNum(si))} – ${s.placeholder?'Restricted':esc(s.title)}`}</a>${s.restricted&&!s.placeholder?' <span class="tdep">Department only</span>':''}</div>
     <ol class="tsub">${s.subs.map((u,ui)=>`<li><a href="#r-${u.id}" data-go="${u.id}"><span>${subNum(si,ui)}</span>${u.placeholder?'<i>Restricted</i>':esc(u.title)}</a></li>`).join('')}</ol>`).join('')}
   ${S.refs.length?`<div class="tsec"><a href="#r-wc" data-go="wc">Works Cited</a></div>`:''}</section>`;
 }
@@ -690,24 +705,25 @@ function signoff(r){if(!SRV||SRV.view!=='draft')return'';
   return`<div class="rvs${r.approved?' ok':''}">${r.approved?`Signed off by ${esc(r.approved_by)}`:'Needs sign-off before this version can be published'}${SRV.can.approve?(r.approved?`<button data-rv="${r.id}" data-on="0">Undo sign-off</button>`:`<button class="pri" data-rv="${r.id}" data-on="1">Sign off</button>`):''}</div>`}
 function renderPreview(){refMap();
   const v=$('#pvSel').value||'all';
-  $('#pvSel').innerHTML=`<option value="all">Whole manual</option>`+S.secs.map((s,si)=>`<option value="${s.id}">Section ${roman(secNum(si))}: ${s.placeholder?'Restricted':esc(s.title)}</option>`).join('');
+  $('#pvSel').innerHTML=`<option value="all">Whole manual</option>`+S.secs.map((s,si)=>`<option value="${s.id}">${s.pre?'Preamble':'Section '+roman(secNum(si))}: ${s.placeholder?'Restricted':esc(s.title)}</option>`).join('');
   $('#pvSel').value=S.secs.some(s=>s.id===v)?v:'all';
   const f=$('#pvSel').value;citeInfo();
   const n=new Set(CI.order),rest=S.refs.filter(r=>!n.has(r.key)),cited=CI.order.map(k=>S.refs.find(r=>r.key===k)).filter(Boolean);
   const refLine=r=>[`<i>${esc(r.title)}</i>`,esc(r.by),esc(r.ver),r.url?`<a href="${esc(r.url)}">${esc(r.url)}</a>`:''].filter(Boolean).join('. ');
   const wc=S.refs.length?`<section class="page wc" id="r-wc"><h2>Works cited</h2><p>Numbers match the bracketed citations in the text.</p><ol>${cited.map(r=>`<li><b>[${CI.order.indexOf(r.key)+1}]</b><div>${refLine(r)}<div class="u">Cited in ${CI.used[r.key].join(', ')}</div></div></li>`).join('')}</ol>${rest.length?`<p style="margin-top:16px">Also referenced</p><ol>${rest.map(r=>`<li><b>·</b><div>${refLine(r)}</div></li>`).join('')}</ol>`:''}</section>`:'';
-  $('#pages').innerHTML=(f==='all'?coverHTML()+summaryHTML()+tocHTML():'')+S.secs.map((s,si)=>f!=='all'&&f!==s.id?'':s.subs.map((u,ui)=>u.placeholder?`<section class="page phd" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<b>${subNum(si,ui)}</b> Restricted to ${esc(SRV?SRV.doc.dept_code:'department')} staff.</section>`
+  $('#pages').innerHTML=(f==='all'?coverHTML()+summaryHTML()+tocHTML():'')+S.secs.map((s,si)=>f!=='all'&&f!==s.id?'':s.subs.map((u,ui)=>u.placeholder?`<section class="page phd" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<b>${subNum(si,ui)||'Preamble'}</b> Restricted to ${esc(SRV?SRV.doc.dept_code:'department')} staff.</section>`
     :`<section class="page" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<button class="cp" data-act="copy" data-id="${u.id}">Copy text</button>${(r=>r?signoff(r):'')(SRV&&SRV.view==='draft'&&SRV.review&&SRV.review.find(x=>x.id===u.id))}${s.restricted||u.restricted?'<div class="deptonly">Department only</div>':''}${header(si,s,ui,u)}${bodyHTML(si,ui,u)}</section>`).join('')).join('')+(f==='all'?wc+backHTML():'');
 }
 function plain(id){
   const L=locate(id),s=L.owner,si=S.secs.indexOf(s),ui=L.i,u=L.n;let pn=0;
   citeInfo();refMap();const strip=t=>toLabel(t).replace(/\[#([^\]]+)\]/g,'$1').replace(/\[@([\w.\-]+)\]/g,(x,k)=>`${k} [${CI.order.indexOf(k)+1}]`).replace(/\*\*|__|\*/g,'');
   const li=(items,d,pad)=>items.map((it,i)=>`${pad}${marker(d,i)} ${strip(it.text)}\n`+li(it.items,d+1,pad+'    ')).join('');
+  if(isPre(si))return `${u.title}\n\n`+u.blocks.map(b=>`${strip(b.text)}\n`+li(b.items,0,'      ')).join('\n');
   return `${subNum(si,ui)}  ${u.title}\n\n`+u.blocks.map(b=>b.type==='p'?`${subNum(si,ui)}.${++pn}  ${strip(b.text)}\n`+li(b.items,0,'      '):`${strip(b.text)}\n`+li(b.items,0,'      ')).join('\n');
 }
 
 let snooze=false;
-function renderAll(){if(SRV&&window.srvBar)srvBar();renderOutline();if(mode==='edit')renderMain();else renderPreview();
+function renderAll(){preFirst();if(SRV&&window.srvBar)srvBar();renderOutline();if(mode==='edit')renderMain();else renderPreview();
   const k=need().length;$('#mBadge').hidden=!k;$('#mBadge').textContent=k;
   $('#notice').classList.toggle('on',!!k&&!snooze&&CAND());$('#noticeTxt').textContent=k?`${k} memo${k>1?'s need':' needs'} a decision: adopt, extend or rescind.`:'';
   if($('#ovMemos').classList.contains('open'))renderMemos()}
@@ -761,7 +777,8 @@ document.addEventListener('input',e=>{
   if(armed){snap();armed=false}
   const L=locate(t.dataset.id);if(!L)return;L.n[f]=t.type==='checkbox'?t.checked:f==='text'?toStore(t.value):t.value;
   if(t.tagName==='TEXTAREA')grow(t);
-  if(f==='title'||f==='restricted')renderOutline();
+  if(f==='pre'){preFirst();renderAll()}
+  else if(f==='title'||f==='restricted')renderOutline();
   save();
 });
 document.addEventListener('keydown',e=>{
@@ -907,7 +924,7 @@ function renderMemos(){
     <h3>In effect (${ac.length})</h3>${ac.map(card).join('')||'<p class="sub2">None.</p>'}
     ${ar.length?`<h3>History (${ar.length})</h3>${ar.map(card).join('')}`:''}</div>`}
 function memoForm(){const m=editing,N=numMap();
-  const picks=S.secs.map((s,si)=>`<div class="s">Section ${roman(secNum(si))} · ${esc(s.title)}</div>`+s.subs.map(u=>`<label><input type="checkbox" data-t="${u.id}"${m.targets.includes(u.id)?' checked':''}> <b>${N[u.id].lab}</b> ${esc(u.title)} (whole section)</label>`+u.blocks.filter(b=>b.type==='p').map(b=>`<label class="p"><input type="checkbox" data-t="${b.id}"${m.targets.includes(b.id)?' checked':''}> <b>${N[b.id].lab}</b> ${esc(b.text.slice(0,70))}${b.text.length>70?'…':''}</label>`).join('')).join('')).join('');
+  const picks=S.secs.map((s,si)=>`<div class="s">${secLab(si)} · ${esc(s.title)}</div>`+s.subs.map(u=>`<label><input type="checkbox" data-t="${u.id}"${m.targets.includes(u.id)?' checked':''}> <b>${N[u.id].lab}</b> ${esc(u.title)} (whole section)</label>`+u.blocks.filter(b=>b.type==='p').map(b=>`<label class="p"><input type="checkbox" data-t="${b.id}"${m.targets.includes(b.id)?' checked':''}> <b>${N[b.id].lab}</b> ${esc(b.text.slice(0,70))}${b.text.length>70?'…':''}</label>`).join('')).join('')).join('');
   $('#memBody').innerHTML=`<div class="fgrid">
     <label>Memo number<input type="text" id="mNo" value="${esc(m.no)}" placeholder="Memo 2027-01"></label>
     <label>Subject<input type="text" id="mTitle" value="${esc(m.title)}"></label>
@@ -1221,16 +1238,18 @@ async function publishDialog(){
   await flushSave();await refreshReview();
   const rv=SRV.review,open=rv.filter(r=>!r.approved).length;
   if(!SRV.doc.latest_version){
-    const dated=allSubs().filter(u=>u.date).length;
+    const dated=allSubs().filter(u=>u.date).length,noName=allSubs().filter(u=>!(u.by||'').trim()).length,noDate=allSubs().length-dated;
     gen(`<h2>Publish the first version</h2><p class="sub2">Is this a new document, or an SOP that was already approved before PACT (for example, imported from the binder)?</p>
       <form class="form" id="fPub"><label class="chk"><input type="radio" name="kind" value="baseline"${dated?' checked':''}> <span><b>The existing approved SOP.</b> It becomes version 1 exactly as it stands, and each subsection keeps its original approval name and date (${dated} of ${allSubs().length} subsections have a date). Proofread it against the original first: future changes are marked against this version.</span></label>
       <label class="chk"><input type="radio" name="kind" value="new"${dated?'':' checked'}> <span><b>A new document.</b> Every subsection is approved in your name, dated when it takes effect.</span></label>
+      <div id="fillWrap"${dated?'':' hidden'}>${noName||noDate?`<p class="sub2" style="margin:4px 0">${noName?`${noName} subsection${noName>1?'s have':' has'} no approver name`:''}${noName&&noDate?' and ':''}${noDate?`${noDate} ${noName?'':`subsection${noDate>1?'s':''} `}have no date`:''}. Fill them all in at once (optional; subsections that already have one keep it):</p>
+        <div class="row2">${noName?`<label>Approved by<input name="fby" maxlength="120" placeholder="For example, the Director in 2017"></label>`:''}${noDate?`<label>Approval date<input type="date" name="fon"></label>`:''}</div>`:''}</div>
       <label id="effWrap"${dated?' hidden':''}>Takes effect on<input type="date" name="eff" value="${today()}" min="${today()}"></label>
       <label>Note for the version history (optional)<textarea name="note" rows="2"></textarea></label><div class="err" id="ePub"></div>
       <div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Publish version 1</button></div></form>`);
-    const f=$('#fPub');f.querySelectorAll('[name=kind]').forEach(r=>r.onchange=()=>$('#effWrap').hidden=f.kind.value==='baseline');
+    const f=$('#fPub');f.querySelectorAll('[name=kind]').forEach(r=>r.onchange=()=>{$('#effWrap').hidden=f.kind.value==='baseline';$('#fillWrap').hidden=f.kind.value!=='baseline'});
     f.onsubmit=async e=>{e.preventDefault();const base=f.kind.value==='baseline';
-      try{await api('POST',`/api/docs/${SRV.doc.id}/publish`,base?{baseline:true,note:f.note.value}:{approve_rest:true,note:f.note.value,effective_on:f.eff.value});closeGen();await openDoc(SRV.doc.id);
+      try{await api('POST',`/api/docs/${SRV.doc.id}/publish`,base?{baseline:true,note:f.note.value,fill_by:f.fby?f.fby.value.trim():'',fill_on:f.fon?f.fon.value:''}:{approve_rest:true,note:f.note.value,effective_on:f.eff.value});closeGen();await openDoc(SRV.doc.id);
         $('#docbar').insertAdjacentHTML('beforeend',`<div class="snote">Version 1 is published${base?' as the approved baseline. From now on, every change is marked against it':''}.</div>`)}catch(x){$('#ePub').textContent=x.message}};
     return;
   }

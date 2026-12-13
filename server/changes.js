@@ -28,14 +28,16 @@ const alpha = n => { let s = ''; while (n > 0) { n--; s = String.fromCharCode(97
 const mark = (d, i) => { const k = d % 3; return k === 0 ? alpha(i + 1).toUpperCase() : k === 1 ? String(i + 1) : alpha(i + 1); };
 function labels(content) {
   const L = new Map();
-  const start = Number((content.meta || {}).start) || 1;
-  (content.secs || []).forEach((s, si) => {
+  // Preamble sections come first and are not numbered; numbering starts after them.
+  let n = (Number((content.meta || {}).start) || 1) - 1;
+  (content.secs || []).forEach(s => {
+    if (!s.pre) n++;
     (s.subs || []).forEach((u, ui) => {
-      const sl = `${start + si}.${ui + 1}`;
+      const sl = s.pre ? (u.title || 'Preamble') : `${n}.${ui + 1}`;
       L.set(u.id, { label: sl, text: u.title || '', sub: u.id });
       let pn = 0;
       (u.blocks || []).forEach(b => {
-        const bl = b.type === 'p' ? `${sl}.${++pn}` : `${sl} (${b.type === 'h' ? 'heading' : 'text'})`;
+        const bl = b.type === 'p' ? (s.pre ? `${sl} ¶${++pn}` : `${sl}.${++pn}`) : `${sl} (${b.type === 'h' ? 'heading' : 'text'})`;
         L.set(b.id, { label: bl, text: b.text || '', sub: u.id });
         const w = (its, d, pre) => (its || []).forEach((it, i) => { const m = mark(d, i), l = pre ? `${pre}.${m}` : m; L.set(it.id, { label: `${bl} ${l}`, text: it.text || '', sub: u.id }); w(it.items, d + 1, l); });
         w(b.items, 0, '');

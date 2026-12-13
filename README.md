@@ -2,7 +2,7 @@
 **Policy Approval & Creation Tracker**: write, approve and publish standard operating procedures, with memos, citations and access control.
 
 ## What it does
-- **Outline editing:** sections → subsections → numbered paragraphs → lettered and numbered lists (A, 1, a…). Drag the ⠿ handles or use ↑ ↓; everything renumbers.
+- **Outline editing:** sections → subsections → numbered paragraphs → lettered and numbered lists (A, 1, a…). Drag the ⠿ handles or use ↑ ↓; everything renumbers. A section can be marked **Preamble** (mission statement, values, code of ethics): it prints before Section I with no section or paragraph numbers.
 - **Drafts and approval:** editors change a draft that saves to the server as they type. They send it for approval, which locks it. Approvers sign off changed subsections one at a time while they review; a sign-off is cleared automatically if that subsection is edited again. Nothing goes public until every change is signed off. Then the whole draft is issued at once as a new version, either now or on a chosen effective date (until then, readers keep the current version). Each changed subsection gets the name of whoever signed it off and the effective date.
 - **Marking what changed:**
   - Changed words are shaded light gray with a bar in the margin. If more of a paragraph changed than the cut-off in Header template (default 50%), the whole paragraph is shaded.
@@ -66,7 +66,7 @@ Open `http://<server>:7228` (7228 spells PACT on a phone keypad). The first visi
    - **Word originals,** if they exist, convert more accurately than scans.
 2. **New document → Start from: a PACT data file**, then open the `.json`.
 3. Proofread it against the binder. Until the first publish, the original approval names and dates can be edited.
-4. **Publish → The existing approved SOP.** It becomes version 1 as it stands, keeping the original approval dates. Every revision after that is marked against it.
+4. **Publish → The existing approved SOP.** It becomes version 1 as it stands, keeping the original approval dates. Scanned signatures don't import, so the publish window can fill one approver name (and date) into every subsection that has none, all at once. Every revision after that is marked against it.
 
 ## The browser-only version
 Opening `public/index.html` straight from disk (without the server) runs the original single-browser version. It saves only in that browser, and its **Save / load** data can be brought into the server version with **New document → Start from: data saved from the browser version**.
