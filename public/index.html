@@ -141,7 +141,7 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
   </nav>
 
 <style>
-#main{padding:20px clamp(16px,3vw,40px) 80px;max-width:1040px}
+#main{padding:20px clamp(16px,3vw,40px) 80px;max-width:1040px}#main.wide{max-width:1600px}
 .sechead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
 .sechead .lab{font-size:15px;font-weight:600;color:var(--mut);flex:none}
 .sechead input{flex:1;font-size:32px;font-weight:600;letter-spacing:-.02em;line-height:1.1;border:0;border-bottom:2px solid transparent;background:transparent;padding:2px 0}
@@ -157,6 +157,13 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
 .meta input{font-size:16px;padding:4px 6px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink)}
 .blocks{padding:10px 12px 12px}
 .row{display:flex;gap:6px;align-items:flex-start}
+.row.cmp>.orig,.row.cmp>textarea{flex:1 1 0;min-width:0}
+.orig{padding:7px 9px;border:1px dashed var(--line);border-radius:6px;background:var(--conc);font-size:15px;line-height:1.45;white-space:pre-wrap;color:var(--ink);max-height:none}
+.orig .onew{color:var(--mut);font-style:italic}del.cdel{background:#f6d3d0;color:#6d1010;text-decoration:line-through;text-decoration-thickness:1.5px}
+.cmphead{margin:8px 0 2px;height:1.6em;overflow:hidden}.cmphead>*{visibility:hidden;height:1.6em;min-height:0!important;padding-top:0!important;padding-bottom:0!important;border-color:transparent!important;resize:none}
+.cmphead>.orig,.cmphead>textarea{visibility:visible;background:none;font:600 13px/1.6em "Hanken Grotesk",sans-serif;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:10px!important;box-shadow:none}
+.cmprm{margin:8px 0 4px;padding:8px 12px;border-left:3px solid #c0392b;background:var(--conc);font-size:14px}.cmprm ul{margin:4px 0 0;padding-left:18px}
+@media(max-width:1100px){.row.cmp{flex-wrap:wrap}.row.cmp>.orig{flex-basis:100%;order:5}.cmphead{display:none}}
 .row .num{flex:none;min-width:52px;font-weight:700;line-height:28px;font-variant-numeric:tabular-nums}
 .row textarea{flex:1;resize:none;overflow:hidden;border:1px solid transparent;border-radius:5px;padding:2px 6px;background:transparent;line-height:24px;min-height:30px;font-size:16px}
 .row textarea:hover{border-color:var(--line)}.row textarea:focus{border-color:var(--ink);background:var(--bg);outline:0}
@@ -571,10 +578,24 @@ function renderOutline(){
 }
 const tools=(id,extra='')=>`<div class="tools">${extra}<button data-act="up" data-id="${id}" title="Move up" aria-label="Move up">↑</button><button data-act="down" data-id="${id}" title="Move down" aria-label="Move down">↓</button><button data-act="del" data-id="${id}" title="Delete" aria-label="Delete">✕</button></div>`;
 const ta=(id,v,ph)=>`<textarea rows="1" data-f="text" data-id="${id}" placeholder="${ph}">${esc(toLabel(v))}</textarea>`;
-function itemsHTML(items,d){return items.map((it,i)=>`<div class="item" data-k="item" data-id="${it.id}" style="--d:${d}">
-  <div class="row"><span class="grip" draggable="true" data-k="item" data-id="${it.id}">⠿</span><span class="num">${marker(d,i)}</span>${ta(it.id,it.text,'List item')}
+/* Side-by-side compare while editing: each paragraph's approved text sits beside its editing box,
+   with the words that the draft drops struck through. It follows "Mark changes since" when that's
+   set, otherwise the newest approved version. */
+const CS=new Set();
+function baseIdx(){const B=CMP?CMP.base:SRV&&SRV.base;if(!B)return null;if(baseIdx.b!==B){baseIdx.b=B;baseIdx.m=cmpIndex(B).nodes}return baseIdx.m}
+const baseName=()=>CMP&&CMP.base!==(SRV&&SRV.base)?'Compared version':`Approved version${SRV&&SRV.doc.latest_version?' '+SRV.doc.latest_version:''}`;
+function origHTML(id,text){const I=baseIdx(),o=I&&I.get(id);
+  if(!o)return'<span class="onew">New. Not in the approved version.</span>';
+  if(o.text===text)return fmt(o.text)||'<span class="onew">(empty)</span>';
+  return fmt(wdiff(text,o.text).raw).replace(/\u0001/g,'<del class="cdel">').replace(/\u0002/g,'</del>')}
+const og=(id,text,on)=>on?`<div class="orig" id="og-${id}" aria-label="${esc(baseName())}">${origHTML(id,text)}</div>`:'';
+function removedHTML(u){const I=baseIdx();if(!I)return'';const out=[];
+  I.forEach((o,id)=>{if(o.sub===u.id&&!o.par&&!locate(id))out.push(`<li><b>${esc(o.label)}</b> <del class="cdel">${fmt(o.text)}</del></li>`)});
+  return out.length?`<div class="cmprm"><b>Removed from this subsection</b><ul>${out.join('')}</ul></div>`:''}
+function itemsHTML(items,d,cm){return items.map((it,i)=>`<div class="item" data-k="item" data-id="${it.id}" style="--d:${d}">
+  <div class="row${cm?' cmp':''}"><span class="grip" draggable="true" data-k="item" data-id="${it.id}">⠿</span><span class="num">${marker(d,i)}</span>${og(it.id,it.text,cm)}${ta(it.id,it.text,'List item')}
   ${tools(it.id,`<button data-act="out" data-id="${it.id}" title="Outdent (Shift+Tab)" aria-label="Outdent">←</button><button data-act="in" data-id="${it.id}" title="Indent (Tab)" aria-label="Indent">→</button><button data-act="addafter" data-id="${it.id}" title="Add item below" aria-label="Add item below">+</button>`)}</div>
-  ${itemsHTML(it.items,d+1)}</div>`).join('')}
+  ${itemsHTML(it.items,d+1,cm)}</div>`).join('')}
 function renderMain(){refMap();
   const si=S.secs.findIndex(s=>s.id===sel),s=S.secs[si];
   if(!s){$('#main').innerHTML='<p class="empty">No sections yet. Add one from the outline.</p>';return}
@@ -588,18 +609,19 @@ function renderMain(){refMap();
     ${s.subs.map((u,ui)=>{let pn=0;return`<article class="sub" data-k="sub" data-id="${u.id}" id="a-${u.id}">
       <div class="subhead"><button class="tog" data-act="ctog" data-id="${u.id}" aria-expanded="${!EC.has(u.id)}" aria-label="${EC.has(u.id)?'Expand':'Collapse'} subsection" title="${EC.has(u.id)?'Show':'Hide'} this subsection's text">${EC.has(u.id)?'▸':'▾'}</button><span class="grip" draggable="true" data-k="sub" data-id="${u.id}">⠿</span><span class="num">${subNum(si,ui)}</span>
         <input class="ttl" data-f="title" data-id="${u.id}" value="${esc(u.title)}" placeholder="Subsection title" aria-label="Subsection title">
-        ${tools(u.id,`${SRV?`<button data-act="reason" data-id="${u.id}" title="Say why this subsection changed">Reason</button>`:''}<button data-act="copy" data-id="${u.id}" title="Copy as plain text">Copy text</button>`)}
+        ${tools(u.id,`${SRV?`<button data-act="reason" data-id="${u.id}" title="Say why this subsection changed">Reason</button>`:''}${baseIdx()?`<button data-act="cmp" data-id="${u.id}" aria-pressed="${CS.has(u.id)}" title="Show the approved text beside each paragraph while you edit">${CS.has(u.id)?'Hide compare':'Compare'}</button>`:''}<button data-act="copy" data-id="${u.id}" title="Copy as plain text">Copy text</button>`)}
         <div class="meta">${SRV&&SRV.doc.latest_version?`<span>${u.by?`Approved by ${esc(u.by)}, ${esc(fmtDate(u.date))}`:'Not approved yet'}. Filled in when an approver publishes a change to this subsection.</span>`
           :`<label>Approved by <input data-f="by" data-id="${u.id}" value="${esc(u.by)}" placeholder="Name"></label><label>Date <input type="date" data-f="date" data-id="${u.id}" value="${esc(u.date)}"></label>`}
           <label class="dep" title="Only this department can read it. Others see a numbered placeholder."><input type="checkbox" data-f="restricted" data-id="${u.id}"${u.restricted||s.restricted?' checked':''}${s.restricted?' disabled':''}> Department only${s.restricted?' (whole section is)':''}</label></div>
         ${SRV?`<label class="reason" id="rs-${u.id}"${u.note?'':' hidden'}>Reason for this change (optional; shown in the summary of changes)<input data-f="note" data-id="${u.id}" value="${esc(u.note||'')}" maxlength="300" placeholder="Leave blank if it speaks for itself"></label>`:''}
       </div>${EC.has(u.id)?`<div class="collapsed" data-act="ctog" data-id="${u.id}">${u.blocks.filter(b=>b.type==='p').length} ${isPre(si)?'paragraphs':'numbered paragraphs'} hidden. Click to show.</div></article>`:`${banner(u.id,'section')}
-      <div class="blocks">${u.blocks.map(b=>{const n=b.type==='p'?(isPre(si)?'¶':`${subNum(si,ui)}.${++pn}`):b.type==='h'?'Head':'Text';
-        return`<div class="blk ${b.type}" data-k="blk" data-id="${b.id}"><div class="row"><span class="grip" draggable="true" data-k="blk" data-id="${b.id}">⠿</span><span class="num${b.type==='p'?'':' u'}">${n}</span>
-          ${ta(b.id,b.text,b.type==='h'?'Heading':'Paragraph text')}
+      ${(cm=>cm?`<div class="row cmp cmphead" aria-hidden="true"><span class="grip">⠿</span><span class="num">0.0.0</span><div class="orig">${esc(baseName())}</div><textarea tabindex="-1">Draft</textarea>${tools('x',`<select><option>Numbered</option></select><button>+ List</button><button>Link</button><button>Cite</button>`)}</div>`:'')(CS.has(u.id)&&baseIdx())}
+      <div class="blocks">${u.blocks.map(b=>{const n=b.type==='p'?(isPre(si)?'¶':`${subNum(si,ui)}.${++pn}`):b.type==='h'?'Head':'Text',cm=CS.has(u.id)&&!!baseIdx();
+        return`<div class="blk ${b.type}" data-k="blk" data-id="${b.id}"><div class="row${cm?' cmp':''}"><span class="grip" draggable="true" data-k="blk" data-id="${b.id}">⠿</span><span class="num${b.type==='p'?'':' u'}">${n}</span>
+          ${og(b.id,b.text,cm)}${ta(b.id,b.text,b.type==='h'?'Heading':'Paragraph text')}
           ${tools(b.id,`<select data-act="type" data-id="${b.id}" aria-label="Block type"><option value="p"${b.type==='p'?' selected':''}>Numbered</option><option value="t"${b.type==='t'?' selected':''}>Plain text</option><option value="h"${b.type==='h'?' selected':''}>Heading</option></select>${b.type==='h'?'':`<button data-act="additem" data-id="${b.id}" title="Add list item">+ List</button>`}<button data-act="link" data-id="${b.id}" title="Link to another part of the SOP">Link</button><button data-act="cite" data-id="${b.id}" title="Insert a citation">Cite</button>`)}</div>
           ${(l=>l.length?`<div class="xrefs">Links to:${l.map(i=>`<button data-act="goto" data-id="${i}">${XM[i]?esc(XM[i]):'deleted part'}</button>`).join('')}</div>`:'')(linksIn(b))}
-          ${b.type==='p'?banner(b.id,'paragraph'):''}${itemsHTML(b.items,0)}</div>`}).join('')}
+          ${b.type==='p'?banner(b.id,'paragraph'):''}${itemsHTML(b.items,0,cm)}</div>`}).join('')}${CS.has(u.id)?removedHTML(u):''}
         <div class="zone" data-k="blkzone" data-id="${u.id}">Add: <button data-act="addblk" data-t="p" data-id="${u.id}">Numbered paragraph</button><button data-act="addblk" data-t="t" data-id="${u.id}">Plain text</button><button data-act="addblk" data-t="h" data-id="${u.id}">Heading</button></div>
       </div></article>`}`}).join('')}
     <button class="addsub" data-act="addsub" data-id="${s.id}">+ Subsection in ${secLab(si)}</button>`;
@@ -775,6 +797,7 @@ function act(a,id,el){
   if(a==='link'){openLink(id,el);return}
   if(a==='goto'){goTo(id);return}
   if(a==='reason'){const r=document.getElementById('rs-'+id);if(r){r.hidden=false;r.querySelector('input').focus()}return}
+  if(a==='cmp'){CS.has(id)?CS.delete(id):(CS.add(id),EC.delete(id));renderMain();$('#main').classList.toggle('wide',CS.size>0);return}
   if(a==='copy'){const t=plain(id);navigator.clipboard?.writeText(t).then(()=>flash(el,'Copied'),()=>flash(el,'Copy blocked'));return}
   snap();const L=id?locate(id):null;
   switch(a){
@@ -808,6 +831,7 @@ document.addEventListener('input',e=>{
   if(armed){snap();armed=false}
   const L=locate(t.dataset.id);if(!L)return;L.n[f]=t.type==='checkbox'?t.checked:f==='text'?toStore(t.value):t.value;
   if(t.tagName==='TEXTAREA')grow(t);
+  if(f==='text'){const o=document.getElementById('og-'+t.dataset.id);if(o)o.innerHTML=origHTML(t.dataset.id,L.n.text)}
   if(f==='pre'){preFirst();renderAll()}
   else if(f==='title'||f==='restricted')renderOutline();
   save();

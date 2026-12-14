@@ -70,7 +70,7 @@ Open `http://<server>:7228` (7228 spells PACT on a phone keypad). The first visi
    - **Word originals,** if they exist, convert more accurately than scans.
 2. **New document → Start from: a PACT data file**, then open the `.json`.
 3. Proofread it against the binder. Until the first publish, the original approval names and dates can be edited.
-4. **Publish → The existing approved SOP.** It becomes version 1 as it stands, keeping the original approval dates. Scanned signatures don't import, so the publish window can fill one approver name (and date) into every subsection that has none, all at once. Every revision after that is marked against it.
+4. **Publish → The existing approved SOP.** It becomes version 1 as it stands, keeping the original approval dates. Scanned signatures don't import, so the publish window can fill one approver name (and date) into every subsection that has none, all at once. Every revision after that is marked against it. While editing, **Compare** on a subsection puts the approved text beside each paragraph's editing box, with the words the draft removes struck through, so you don't lose your place in a big rewrite.
 5. **Missed something in the import?** Until version 2 is published, fix the draft and choose **Publish → Correct version 1**. Version 1 is replaced in place and keeps its original approval dates; the correction and its reason are noted in the version history.
 
 ## The browser-only version
