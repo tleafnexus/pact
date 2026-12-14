@@ -101,6 +101,7 @@ Opening `public/index.html` straight from disk (without the server) runs the ori
   - Access: a read-access request is waiting (to whoever decides them); your request was approved or denied; your read access is about to expire; your role in a department changed
   - Accounts: optional "send welcome email" when an admin creates a user (with a one-time link to set their own password, never the password itself); self-service password reset by email (time-limited, single-use link); notice when your password is changed or your account is deactivated; repeated failed sign-ins on your account
   - Following: anyone can follow a document to hear when it's published or a memo changes it
+  - Mail server: settings live in the app (host, port, security, username, password, from address), so moving from the interim SMTP2GO account to the county's mail relay is a settings change, not a code change. County mail filters may hold or block outside senders, so the in-app bell is the reliable channel; email is a copy
 - County single sign-on (Entra ID / AD) and AD-group role mapping
 - Optional union review step before publishing
 - Sharing a department document with specific people
