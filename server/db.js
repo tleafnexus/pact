@@ -161,6 +161,28 @@ const migrations = [
     // Site-wide settings, such as the county logo.
     await k.schema.createTable('settings', t => { t.string('key', 60).primary(); t.text('value', 'longtext').nullable(); t.string('updated_at', 30).nullable(); });
   },
+  async function reviewAssignments(k) {
+    // An approver asks someone to review chosen subsections of a draft and send back a report.
+    // Status: open (waiting for the report), submitted, closed (the draft was published;
+    // version = the version it became) or withdrawn.
+    await k.schema.createTable('assignments', t => {
+      t.increments('id');
+      t.integer('doc_id').notNullable().references('docs.id');
+      t.integer('dept_id').notNullable().references('departments.id');
+      t.integer('reviewer_id').notNullable().references('users.id');
+      t.integer('assigned_by').notNullable().references('users.id');
+      t.text('subs').notNullable();
+      t.string('due_on', 10).nullable();
+      t.text('note').nullable();
+      t.string('status', 12).notNullable().defaultTo('open');
+      t.text('report').nullable();
+      t.string('created_at', 30).notNullable();
+      t.string('submitted_at', 30).nullable();
+      t.string('closed_at', 30).nullable();
+      t.integer('version').nullable();
+      t.index(['doc_id', 'status']); t.index(['reviewer_id', 'status']);
+    });
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.

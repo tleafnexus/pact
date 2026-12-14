@@ -7,11 +7,14 @@
 //  Parts marked "department only" are replaced with placeholders for anyone outside the
 //  department, unless they hold an access grant with scope "restricted".
 //  Access grants (e.g. union stewards) give read access to a department's published SOPs.
-//  Drafts are visible to editors and above only.
+//  Drafts are visible to editors and above, and to anyone with an open review assignment on
+//  that document (read only; set in ctxDoc).
 const { db } = require('./db');
 
 const RANK = { viewer: 1, editor: 2, approver: 3, admin: 4 };
-const today = () => new Date().toISOString().slice(0, 10);
+// Today's date in the server's time zone (TZ, e.g. America/Denver in docker-compose.yml), so
+// effective dates change over at local midnight and match the date people see in their browser.
+const today = () => { const t = new Date(), p = n => String(n).padStart(2, '0'); return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`; };
 
 // Load a user's roles and grants once per request.
 async function makeCtx(user) {
@@ -43,15 +46,17 @@ function docAccess(ctx, doc) {
 
 // Replace department-only parts with placeholders that keep numbering intact.
 // Returns { content, hidden:Set(ids of everything the reader may not see) }.
-function filterRestricted(content) {
+// allow: ids of subsections to show anyway (department-only parts assigned to a reviewer).
+function filterRestricted(content, allow = new Set()) {
   const hidden = new Set();
   const hideAll = node => {
     hidden.add(node.id);
     (node.blocks || []).forEach(hideAll);
     (node.items || []).forEach(hideAll);
   };
-  const ph = u => { hideAll(u); return { id: u.id, title: '', by: '', date: '', blocks: [], restricted: true, placeholder: true }; };
+  const ph = u => { if (allow.has(u.id)) return u; hideAll(u); return { id: u.id, title: '', by: '', date: '', blocks: [], restricted: true, placeholder: true }; };
   const secs = (content.secs || []).map(s => {
+    if (s.restricted && s.subs.some(u => allow.has(u.id))) return { ...s, subs: s.subs.map(ph) };
     if (s.restricted) { hidden.add(s.id); return { id: s.id, title: '', pre: !!s.pre, restricted: true, placeholder: true, subs: s.subs.map(ph) }; }
     return { ...s, subs: s.subs.map(u => (u.restricted ? ph(u) : u)) };
   });

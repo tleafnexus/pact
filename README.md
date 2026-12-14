@@ -61,6 +61,7 @@ Open `http://<server>:7228` (7228 spells PACT on a phone keypad). The first visi
 | `DB_CLIENT` | `sqlite` | `pg` for PostgreSQL or `mssql` for SQL Server (install the `pg` or `tedious` package) |
 | `DATABASE_URL` | | Connection string when `DB_CLIENT` isn't SQLite |
 | `COOKIE_SECURE` | off | Set to `1` once PACT is served over HTTPS |
+| `TZ` | `America/Denver` in docker-compose.yml | Time zone for "today": effective dates change over at local midnight |
 | `TRUST_PROXY` | off | Set to `1` behind a reverse proxy |
 | `SESSION_DAYS` | `7` | How long a sign-in lasts |
 
@@ -70,7 +71,9 @@ Open `http://<server>:7228` (7228 spells PACT on a phone keypad). The first visi
    - **Word originals,** if they exist, convert more accurately than scans.
 2. **New document → Start from: a PACT data file**, then open the `.json`.
 3. Proofread it against the binder. Until the first publish, the original approval names and dates can be edited.
-4. **Publish → The existing approved SOP.** It becomes version 1 as it stands, keeping the original approval dates. Scanned signatures don't import, so the publish window can fill one approver name (and date) into every subsection that has none, all at once. Every revision after that is marked against it. While editing, **Compare** on a subsection puts the approved text beside each paragraph's editing box, with the words the draft removes struck through, so you don't lose your place in a big rewrite.
+4. **Publish → The existing approved SOP.** It becomes version 1 as it stands, keeping the original approval dates. Scanned signatures don't import, so the publish window can fill one approver name (and date) into every subsection that has none, all at once. Every revision after that is marked against it.
+
+**Reviews before publishing:** an approver can ask anyone, in or outside the department (a floor rep, a Fire representative), to review chosen subsections of a draft by a due date (Draft → Reviews). The reviewer reads the draft and its marked changes but can't edit; they send back a report with overall comments and, for each subsection, a rating (no concerns / minor / needs careful consideration), notes and suggested wording. Only approvers and the reviewer see the report, and the reviewer can amend it until the draft is published. Ratings show beside each subsection in the draft preview. Reviews still out don't block publishing; the approver confirms first. When the draft is published, reviews close and stay with that version (History → Reviews). While editing, **Compare** on a subsection puts the approved text beside each paragraph's editing box, with the words the draft removes struck through, so you don't lose your place in a big rewrite.
 5. **Missed something in the import?** Until version 2 is published, fix the draft and choose **Publish → Correct version 1**. Version 1 is replaced in place and keeps its original approval dates; the correction and its reason are noted in the version history.
 
 ## The browser-only version
@@ -95,12 +98,6 @@ Opening `public/index.html` straight from disk (without the server) runs the ori
 - Email through SMTP (county mail server or any provider): notices for drafts waiting for approval, sent-back drafts, memo reviews and expirations, read-access requests and expiring access, plus password resets
 - Sharing a department document with specific people
 - Recycle bin: deleted documents are held for 30 days, so a department admin can restore one before it is removed for good
-- Remove every use of "ECD" (not an abbreviation the department uses): sample content, placeholders and help text
-- Remove notes about the browser-only version from the app and help text, so people using the hosted version see only what applies to them
 - Easier access management for many departments before county-wide roll-out (for example bulk adding people, roles by group, and one place to see who has access to what)
 - Suggested changes: viewers can propose edits to specific paragraphs (with a reason); editors and up see them beside the text and accept, adapt or decline each one, and the person who suggested it is told the outcome
-- Review assignments: an approver asks someone (any role, including a viewer such as a floor rep) to review chosen subsections of a draft, and/or to sort through the suggested changes, by a due date. The reviewer reads the draft and the marked changes but can't edit; they send back a short report: overall comments, plus a note on each subsection (no concerns / minor / needs careful consideration, with any suggested wording). Reports stay with the draft for the approver's sign-off and are kept in the version history
-  - Reviewers outside the department (for example a Fire representative for a section about Fire) are allowed: the approver gets an extra notice that the person is outside the department and will have read access to the draft until the later of their existing access or the end of the review period
-  - Open reviews don't block publishing: the approver is told which reviews are still outstanding and confirms before publishing anyway
-  - Reports are seen only by approvers and the reviewer who wrote them; the reviewer can still see and amend their report until the draft is published
-  - For each suggested change the reviewer recommends: approve, approve with amendment (with the amended wording), reject (with a reason), or needs discussion; the approver makes the final call
+  - Review assignments can include sorting through suggested changes: for each one the reviewer recommends approve, approve with amendment (with the amended wording), reject (with a reason) or needs discussion; the approver makes the final call

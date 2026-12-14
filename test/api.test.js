@@ -355,3 +355,66 @@ test('logos: county default, department logos set by approvers and admins', asyn
   assert.equal((await S2('GET', '/api/me')).body.depts.find(d => d.id === deptId).logo_v, null);
   assert.ok((await A('GET', '/api/audit')).body.some(a => a.action === 'dept.logo'));
 });
+
+test('review assignments: read-only draft access, private reports, publish asks about open reviews', async () => {
+  const content = { meta: {}, refs: [], secs: [
+    { id: 'rs', title: 'Radio', subs: [
+      { id: 'ra', title: 'Fire dispatch', by: '', date: '', blocks: [{ id: 'rb', type: 'p', text: 'Old fire rule', items: [] }] },
+      { id: 'rc', title: 'Staffing', by: '', date: '', restricted: true, blocks: [{ id: 'rd', type: 'p', text: 'Secret staffing', items: [] }] },
+      { id: 'rx', title: 'Other', by: '', date: '', restricted: true, blocks: [{ id: 're', type: 'p', text: 'Hidden', items: [] }] }] }] };
+  const id = (await E('POST', '/api/docs', { dept_id: deptId, title: 'Reviewed SOP', type: 'sop', content })).body.id;
+  await A('POST', `/api/docs/${id}/publish`, { baseline: true });
+  let d = (await E('GET', `/api/docs/${id}`)).body;
+  d.content.secs[0].subs[0].blocks[0].text = 'New fire rule';
+  await E('PUT', `/api/docs/${id}/draft`, { content: d.content, rev: d.rev });
+  // a Fire representative from another department
+  const F = client();
+  const fid = (await A('POST', '/api/admin/users', { username: 'firerep', name: 'Fran Fire', password: 'password123' })).body.id;
+  assert.equal((await F('POST', '/api/login', { username: 'firerep', password: 'password123' })).status, 200);
+  assert.equal((await F('GET', `/api/docs/${id}?view=draft`)).body.view, 'published'); // no draft access yet
+  assert.equal((await E('POST', `/api/docs/${id}/assignments`, { reviewer_id: fid, subs: ['ra'] })).status, 403); // editors can't assign
+  assert.equal((await A('POST', `/api/docs/${id}/assignments`, { reviewer_id: fid, subs: [] })).status, 400);
+  const asg = await A('POST', `/api/docs/${id}/assignments`, { reviewer_id: fid, subs: ['ra', 'rc'], due_on: '2099-01-31', note: 'Fire wording, please' });
+  assert.equal(asg.status, 200); assert.equal(asg.body.outside, true);
+  assert.equal((await A('POST', `/api/docs/${id}/assignments`, { reviewer_id: fid, subs: ['ra'] })).status, 409); // one per person per draft
+  // the reviewer reads the draft, including the department-only part assigned to them, but not other department-only parts
+  const rd = (await F('GET', `/api/docs/${id}`)).body;
+  assert.equal(rd.view, 'draft'); assert.equal(rd.can.edit, false); assert.equal(rd.review, null);
+  assert.equal(rd.assignment.id, asg.body.id); assert.deepEqual(rd.assignment.subs, ['ra', 'rc']);
+  const subs = rd.content.secs[0].subs;
+  assert.equal(subs[0].blocks[0].text, 'New fire rule'); assert.equal(subs[1].blocks[0].text, 'Secret staffing'); assert.equal(subs[2].placeholder, true);
+  assert.equal(rd.base.secs[0].subs[2].placeholder, true);
+  assert.equal((await F('PUT', `/api/docs/${id}/draft`, { content: rd.content, rev: rd.rev })).status, 403);
+  assert.equal((await F('GET', '/api/assignments/mine')).body.length, 1);
+  // publishing asks first while the review is open
+  let pub = await A('POST', `/api/docs/${id}/publish`, { approve_rest: true });
+  assert.equal(pub.status, 409); assert.equal(pub.body.open_reviews[0].name, 'Fran Fire');
+  // the reviewer saves, then sends, their report
+  const report = { overall: 'Mostly fine', notes: { ra: { rating: 'careful', text: 'Affects Fire move-ups', wording: 'Fire rule, as agreed with BCFD' }, rc: { rating: 'none' }, zz: { rating: 'minor' } } };
+  assert.equal((await F('PUT', `/api/assignments/${asg.body.id}`, { report })).body.status, 'open');
+  assert.equal((await F('PUT', `/api/assignments/${asg.body.id}`, { report, submit: true })).body.status, 'submitted');
+  assert.equal((await F('PUT', `/api/assignments/${asg.body.id}`, { due_on: '2099-02-01' })).status, 403); // can't change the assignment
+  // approvers see the report; editors don't
+  assert.equal((await E('GET', `/api/docs/${id}/assignments`)).status, 403);
+  const list = (await A('GET', `/api/docs/${id}/assignments`)).body;
+  assert.equal(list[0].status, 'submitted'); assert.equal(list[0].report.notes.ra.rating, 'careful'); assert.ok(!list[0].report.notes.zz);
+  // amending after sending keeps it submitted
+  report.overall = 'Mostly fine; see Fire note';
+  assert.equal((await F('PUT', `/api/assignments/${asg.body.id}`, { report })).body.status, 'submitted');
+  pub = await A('POST', `/api/docs/${id}/publish`, { approve_rest: true });
+  assert.equal(pub.status, 200);
+  // after publishing: the review is closed and kept with version 2; the reviewer loses draft access
+  assert.equal((await A('GET', `/api/docs/${id}/assignments`)).body.length, 0);
+  const h = (await A('GET', `/api/docs/${id}/assignments?version=2`)).body;
+  assert.equal(h.length, 1); assert.equal(h[0].report.overall, 'Mostly fine; see Fire note');
+  assert.equal((await F('GET', `/api/docs/${id}?view=draft`)).body.view, 'published');
+  assert.equal((await F('PUT', `/api/assignments/${asg.body.id}`, { report })).status, 404);
+  // an unanswered review: approver confirms and publishes anyway; withdrawing also works
+  d = (await E('GET', `/api/docs/${id}`)).body; d.content.secs[0].subs[0].blocks[0].text = 'Newer fire rule';
+  await E('PUT', `/api/docs/${id}/draft`, { content: d.content, rev: d.rev });
+  const a2 = (await A('POST', `/api/docs/${id}/assignments`, { reviewer_id: fid, subs: ['ra'] })).body;
+  assert.equal((await A('DELETE', `/api/assignments/${a2.id}`)).status, 200);
+  await A('POST', `/api/docs/${id}/assignments`, { reviewer_id: fid, subs: ['ra'] });
+  assert.equal((await A('POST', `/api/docs/${id}/publish`, { approve_rest: true, ignore_open_reviews: true })).status, 200);
+  assert.ok((await A('GET', '/api/audit')).body.some(a => a.action === 'review.submit'));
+});

@@ -22,6 +22,14 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 <body>
 <style>
 #shell{display:none;min-height:100vh;background:var(--bg)}
+.rchip{font-size:11px;padding:1px 6px;border-radius:9px;background:#dbe8ff;color:#123a7a;margin-left:6px;font-weight:600}
+.rvn{margin:-22px 0 12px;padding:6px 10px;border-left:4px solid #8aa;background:#f2f5f4;color:#222;font:13px/1.4 "Hanken Grotesk",sans-serif}.rvn.minor{border-color:#c9a227}.rvn.careful{border-color:#c0392b;background:#fbeeed}.rvn.none{border-color:#3a7d44}.rvn.mine{border-color:#2f6fd6;background:#eef4ff}
+button.lnk{border:0;background:none;padding:0;min-height:0;color:#0b6bcb;text-decoration:underline;cursor:pointer;font:inherit}
+.asgsubs{max-height:42vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-top:6px}.asgsec{margin:6px 0 10px}.asgsec>b{display:block;margin-bottom:4px}.rowlab{font-weight:600}
+.warnbox{padding:10px 12px;border-radius:8px;background:#fff6bf;color:#111;border:1px solid #e0cf55;margin:8px 0}
+fieldset.repsub{border:1px solid var(--line);border-radius:8px;padding:8px 12px 10px;margin:0 0 12px}fieldset.repsub legend{font-weight:600;padding:0 4px}
+.rep h3{margin:8px 0 4px;font-size:15px}.rep .repsub{border-left:4px solid #8aa;padding:6px 10px;margin:8px 0;background:var(--conc)}.rep .repsub.careful{border-color:#c0392b}.rep .repsub.minor{border-color:#c9a227}.rep .repsub.none{border-color:#3a7d44}
+.rep .rh{display:flex;gap:8px;justify-content:space-between;align-items:center}.rep p{margin:4px 0}.wording{margin-top:6px;padding:6px 10px;border:1px dashed var(--line);border-radius:6px;white-space:pre-wrap}.wording span{display:block;font-size:12px;color:var(--mut);font-weight:600}
 .sw{width:26px;height:26px;min-height:0;padding:0;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--line)}.sw[aria-pressed=true]{box-shadow:0 0 0 2px var(--ink)}
 .lgrow{display:grid;grid-template-columns:120px minmax(0,1fr);gap:16px;align-items:center}.lgpv{width:120px;height:120px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px;display:block}
 .lgpv.none{display:grid;place-items:center;color:#777;font-size:13px}.lgtx{margin:4px 0 10px;font-size:14px;color:var(--mut)}
@@ -302,7 +310,7 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
   .page{box-shadow:none;margin:0;max-width:none;padding:0 0 0 28px;break-after:page}
   .hd{break-inside:avoid}.pp,.lst li{break-inside:avoid}
   .page.phd{break-after:auto;padding:6px 0}
-  .page.cover{min-height:9.3in;padding:0}.page.back{break-before:page;min-height:9.3in}.page.back span{display:none}.rvs,.sc .rvs{display:none!important}
+  .page.cover{min-height:9.3in;padding:0}.page.back{break-before:page;min-height:9.3in}.page.back span{display:none}.rvs,.sc .rvs,.rvn{display:none!important}
   .chg.all,mark.chw{background:#e3e3e3!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.chg::before{-webkit-print-color-adjust:exact;print-color-adjust:exact}.deptonly{margin:0 0 6px}
   @page{size:letter;margin:.6in .7in}
 }
@@ -481,6 +489,7 @@ const CANM=()=>!SRV||SRV.can.memos, CAND=()=>!SRV||SRV.can.decide;
 const pad=n=>String(n).padStart(2,'0');
 const iso=t=>`${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())}`;
 const today=()=>iso(new Date());
+const day=x=>!x?'':x.length>10?iso(new Date(x)):x;
 const addDays=(d,n)=>{const [y,m,dd]=d.split('-').map(Number);return iso(new Date(y,m-1,dd+n))};
 const allSubs=()=>S.secs.flatMap(s=>s.subs);
 function extras(D){
@@ -573,7 +582,7 @@ function saveCollapse(){try{localStorage.setItem(ckey(),JSON.stringify({o:[...OC
 function renderOutline(){
   $('#outline').innerHTML=S.secs.map((s,si)=>`<div class="osec${s.id===sel?' on':''}" data-k="sec" data-id="${s.id}">
     <div class="orow" data-act="selsec" data-id="${s.id}"><button class="tog" data-act="otog" data-id="${s.id}" aria-expanded="${!OC.has(s.id)}" aria-label="${OC.has(s.id)?'Expand':'Collapse'} section" title="${OC.has(s.id)?'Show':'Hide'} subsections">${OC.has(s.id)?'▸':'▾'}</button><span class="grip" draggable="true" data-k="sec" data-id="${s.id}" title="Drag to move">⠿</span><span${s.pre?' class="pre" title="Preamble: not numbered"':''}>${s.pre?'Pre':roman(secNum(si))}</span><span>${esc(s.title)||'<i>Untitled</i>'}</span>${s.restricted?'<span class="dchip" title="Department only">Dept</span>':''}</div>
-    ${OC.has(s.id)?(s.subs.length?`<div class="ocount">${s.subs.length} subsection${s.subs.length>1?'s':''}</div>`:''):s.subs.map((u,ui)=>`<div class="osub" data-k="sub" data-id="${u.id}" data-act="selsub"><span class="grip" draggable="true" data-k="sub" data-id="${u.id}" title="Drag to move">⠿</span><span class="n">${subNum(si,ui)}</span><span>${esc(u.title)||'<i>Untitled</i>'}</span>${u.restricted?'<span class="dchip" title="Department only">Dept</span>':''}${SRV&&SRV.baseSig&&SRV.view==='draft'?(b=>!b?'<span class="cchip" title="New in this draft">New</span>':b!==JSON.stringify([u.title,u.blocks,!!u.restricted])?'<span class="cchip" title="Changed in this draft">Changed</span>':'')(SRV.baseSig.get(u.id)):''}${S.memos.some(m=>live(m)&&(m.targets.includes(u.id)||u.blocks.some(b=>m.targets.includes(b.id))))?'<span class="mdot" title="A memo applies">Memo</span>':''}</div>`).join('')}
+    ${OC.has(s.id)?(s.subs.length?`<div class="ocount">${s.subs.length} subsection${s.subs.length>1?'s':''}</div>`:''):s.subs.map((u,ui)=>`<div class="osub" data-k="sub" data-id="${u.id}" data-act="selsub"><span class="grip" draggable="true" data-k="sub" data-id="${u.id}" title="Drag to move">⠿</span><span class="n">${subNum(si,ui)}</span><span>${esc(u.title)||'<i>Untitled</i>'}</span>${u.restricted?'<span class="dchip" title="Department only">Dept</span>':''}${SRV&&SRV.assignment&&SRV.view==='draft'&&SRV.assignment.subs.includes(u.id)?'<span class="rchip" title="You’re asked to review this subsection">Review</span>':''}${SRV&&SRV.baseSig&&SRV.view==='draft'?(b=>!b?'<span class="cchip" title="New in this draft">New</span>':b!==JSON.stringify([u.title,u.blocks,!!u.restricted])?'<span class="cchip" title="Changed in this draft">Changed</span>':'')(SRV.baseSig.get(u.id)):''}${S.memos.some(m=>live(m)&&(m.targets.includes(u.id)||u.blocks.some(b=>m.targets.includes(b.id))))?'<span class="mdot" title="A memo applies">Memo</span>':''}</div>`).join('')}
   </div>`).join('');
 }
 const tools=(id,extra='')=>`<div class="tools">${extra}<button data-act="up" data-id="${id}" title="Move up" aria-label="Move up">↑</button><button data-act="down" data-id="${id}" title="Move down" aria-label="Move down">↓</button><button data-act="del" data-id="${id}" title="Delete" aria-label="Delete">✕</button></div>`;
@@ -736,7 +745,7 @@ function coverHTML(){
   const title=m.coverTitle||(SRV?SRV.doc.title:'Standard Operating Procedures');
   let line='';
   if(SRV&&SRV.view==='draft')line=`Draft · ${fmtDate(today())}`;
-  else if(SRV&&SRV.versionInfo){const i=SRV.versionInfo;line=`Version ${i.version} · Effective ${fmtDate(i.effective_on||i.published_at.slice(0,10))}`}
+  else if(SRV&&SRV.versionInfo){const i=SRV.versionInfo;line=`Version ${i.version} · Effective ${fmtDate(day(i.effective_on||i.published_at))}`}
   else line=m.coverDate||fmtDate(today());
   return`<section class="page cover ${m.layout==='modern'?'cmod':''}" id="r-cover" style="--ac:${esc(m.accent||'#0f3a44')}">
     ${logoSrc()?`<img src="${esc(logoSrc())}" alt="">`:''}<div class="c-org">${esc(m.org)}</div><div class="c-title">${esc(title)}</div>${m.coverSub?`<div class="c-sub">${esc(m.coverSub)}</div>`:''}<div class="c-date">${esc(line)}</div></section>`;
@@ -765,7 +774,7 @@ function renderPreview(){refMap();document.documentElement.style.setProperty('--
   const refLine=r=>[`<i>${esc(r.title)}</i>`,esc(r.by),esc(r.ver),r.url?(webURL(r.url)?`<a href="${esc(webURL(r.url))}" target="_blank" rel="noopener noreferrer">${esc(r.url)}</a>`:esc(r.url)):''].filter(Boolean).join('. ');
   const wc=S.refs.length?`<section class="page wc" id="r-wc"><h2>Works cited</h2><p>Numbers match the bracketed citations in the text.</p><ol>${cited.map(r=>`<li id="wc-${esc(r.key)}"><b>[${CI.order.indexOf(r.key)+1}]</b><div>${refLine(r)}<div class="u">Cited in ${CI.used[r.key].join(', ')}</div></div></li>`).join('')}</ol>${rest.length?`<p style="margin-top:16px">Also referenced</p><ol>${rest.map(r=>`<li><b>·</b><div>${refLine(r)}</div></li>`).join('')}</ol>`:''}</section>`:'';
   $('#pages').innerHTML=(f==='all'?coverHTML()+summaryHTML()+tocHTML():'')+S.secs.map((s,si)=>f!=='all'&&f!==s.id?'':s.subs.map((u,ui)=>u.placeholder?`<section class="page phd" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<b>${subNum(si,ui)||'Preamble'}</b> Restricted to ${esc(SRV?SRV.doc.dept_code:'department')} staff.</section>`
-    :`<section class="page" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<button class="cp" data-act="copy" data-id="${u.id}">Copy text</button>${(r=>r?signoff(r):'')(SRV&&SRV.view==='draft'&&SRV.review&&SRV.review.find(x=>x.id===u.id))}${s.restricted||u.restricted?'<div class="deptonly">Department only</div>':''}${header(si,s,ui,u)}${bodyHTML(si,ui,u)}</section>`).join('')).join('')+(f==='all'?wc+backHTML():'');
+    :`<section class="page" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<button class="cp" data-act="copy" data-id="${u.id}">Copy text</button>${(r=>r?signoff(r):'')(SRV&&SRV.view==='draft'&&SRV.review&&SRV.review.find(x=>x.id===u.id))}${rvNotes(u.id)}${s.restricted||u.restricted?'<div class="deptonly">Department only</div>':''}${header(si,s,ui,u)}${bodyHTML(si,ui,u)}</section>`).join('')).join('')+(f==='all'?wc+backHTML():'');
 }
 function plain(id){
   const L=locate(id),s=L.owner,si=S.secs.indexOf(s),ui=L.i,u=L.n;let pn=0;
@@ -950,6 +959,7 @@ function openLink(bid,btn){refMap();openCite(bid,btn);const c=$('#cite');
   const q=$('#lkq');q.oninput=()=>c.querySelector('.lst2').innerHTML=linkList(q.value);setTimeout(()=>q.focus())}
 function goTo(id){const s=secOf(id);if(!s)return;sel=s.id;const tu=s.subs.find(u=>u.id===id||JSON.stringify(u).includes(`"id":"${id}"`));if(tu&&EC.delete(tu.id))saveCollapse();setMode('edit');const el=document.querySelector(`#main [data-k][data-id="${id}"]`)||document.querySelector(`#main [data-id="${id}"]`);
   if(el){el.scrollIntoView({block:'center'});const h=el.querySelector(':scope>.row,:scope>.subhead')||el;h.classList.remove('flash');void h.offsetWidth;h.classList.add('flash')}}
+$('#pages').addEventListener('click',e=>{const g=e.target.closest('[data-asg]');if(g&&SRV){const a=SRV.asg.find(x=>x.id==g.dataset.asg);if(a)viewReport(a)}});
 $('#pages').addEventListener('click',e=>{const w=e.target.closest('[data-wc]');if(w){e.preventDefault();const el=document.getElementById('wc-'+w.dataset.wc);
   if(el){el.scrollIntoView({block:'center'});el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}return}});
 $('#pages').addEventListener('click',e=>{const a=e.target.closest('[data-go]');if(!a)return;e.preventDefault();let el=document.getElementById('r-'+a.dataset.go);
@@ -1123,7 +1133,7 @@ function viewAccount(forced){
 
 /* ----- home: documents ----- */
 async function viewHome(){
-  const [docs,me]=await Promise.all([api('GET','/api/docs'),api('GET','/api/me').catch(()=>ME)]);ME=me;
+  const [docs,me,myRevList]=await Promise.all([api('GET','/api/docs'),api('GET','/api/me').catch(()=>ME),api('GET','/api/assignments/mine').catch(()=>[])]);ME=me;const myRev=myRevList;
   const nReq=ME.requests_waiting||0;
   const waiting=docs.filter(d=>d.can.approve&&d.draft_state==='submitted');
   // Your own departments first, highest role first; then departments you have read access to;
@@ -1139,6 +1149,7 @@ async function viewHome(){
     ${d.published_version?`<span class="tag good">Published v${d.published_version}</span>`:'<span class="tag">Not published</span>'}
     ${d.can.readDraft&&d.draft_state==='submitted'?'<span class="tag warn">Waiting for approval</span>':''}${d.open_memos?`<span class="tag">${d.open_memos} memo${d.open_memos>1?'s':''}</span>`:''}</div>`;
   showShell(`${topBar()}<div class="sh-main"><h2>Documents</h2><p class="lede">Published SOPs are open to everyone. Drafts, department-only documents and department-only sections stay inside their department.</p>
+  ${myRev.length?`<h3>Reviews for you</h3><div class="dl">${myRev.map(a=>`<div class="drow" data-doc="${a.doc_id}"><span class="t">${esc(a.title)}</span><span class="tag">${esc(a.code)}</span><span class="row2">${a.subs} subsection${a.subs>1?'s':''}${a.due_on?` · due ${esc(fmtDate(a.due_on))}`:''} ${a.status==='submitted'?'<span class="tag good">Report sent</span>':a.due_on&&a.due_on<todayISO()?'<span class="tag warn">Overdue</span>':'<span class="tag warn">Waiting for you</span>'}</span></div>`).join('')}</div>`:''}
   ${nReq?`<div class="reqnote" role="status"><span><b>${nReq} read-access request${nReq>1?'s are':' is'} waiting</b> for ${ME.depts.filter(d=>d.requests_waiting).map(d=>esc(d.code)).join(', ')}.</span><button class="pri" id="goReq">Review</button></div>`:''}
   ${waiting.length?`<h3>Waiting for your approval</h3><div class="dl">${waiting.map(row).join('')}</div>`:''}
   ${mine.length?`<h3>${mine.length>1?'Your departments':'Your department'}</h3>`:''}
@@ -1194,7 +1205,7 @@ async function viewAdmin(){
     const who={editor:'Editors and up',approver:'Approvers and admins',admin:'Admins only'};
     const setting=mine.length?`<div class="box"><b>Who can decide these requests</b><p style="margin:4px 0 8px;font-size:14px;color:var(--mut)">They can approve or deny read access and change or remove it later. Everything they decide is in the activity log.</p>
       ${mine.map(d=>`<label class="dep" style="margin-right:16px">${esc(d.code)} <select data-gr-role="${d.id}">${Object.entries(who).map(([k,l])=>`<option value="${k}"${d.grant_role===k?' selected':''}>${l}</option>`).join('')}</select></label>`).join('')}<span class="err" id="eGR"></span></div>`:'';
-    el.innerHTML=setting+(rq.length?rq.map(r=>`<div class="box"><div class="row2"><b>${esc(r.user_name)}</b><span class="tag">${esc(r.username)}</span><span class="tag">${esc(r.dept_code)}</span><span style="color:var(--mut);font-size:14px">${esc(fmtDate(r.created_at.slice(0,10)))}</span></div>
+    el.innerHTML=setting+(rq.length?rq.map(r=>`<div class="box"><div class="row2"><b>${esc(r.user_name)}</b><span class="tag">${esc(r.username)}</span><span class="tag">${esc(r.dept_code)}</span><span style="color:var(--mut);font-size:14px">${esc(fmtDate(day(r.created_at)))}</span></div>
       <p style="margin:8px 0">${esc(r.reason)}</p><div class="row2"><label class="dep">Can see <select data-scope="${r.id}"><option value="published">Published SOPs</option><option value="restricted">Published SOPs and department-only parts</option></select></label>
       <label class="dep">Until <input type="date" data-exp="${r.id}" value="${plus1y()}"></label><button class="pri" data-ok="${r.id}">Approve</button><button data-no="${r.id}">Deny</button></div></div>`).join(''):'<p class="lede">No requests waiting.</p>');
     el.querySelectorAll('[data-gr-role]').forEach(x=>x.onchange=async()=>{try{await api('PUT',`/api/admin/depts/${x.dataset.grRole}`,{grant_role:x.value});ME=await api('GET','/api/me')}catch(er){$('#eGR').textContent=er.message}});
@@ -1255,7 +1266,7 @@ async function openDoc(id,opt={}){if(!SRV||SRV.doc.id!==id)FLASH=null;
   if(SRV&&SRV.doc.id!==id)await flushSave();
   const q=opt.version?`?version=${opt.version}`:opt.view==='published'?'?view=published':'';
   let d;try{d=await api('GET',`/api/docs/${id}${q}`)}catch(x){showShell(`${topBar()}<div class="sh-main"><h2>Can’t open that document</h2><p class="lede">${esc(x.message)}</p><button data-go="home">Back to documents</button></div>`);return}
-  SRV={doc:d.doc,view:d.view,version:d.version,versionInfo:d.versionInfo,rev:d.rev,can:d.can,filtered:d.filtered,base:d.base,review:d.review||[]};
+  SRV={doc:d.doc,view:d.view,version:d.version,versionInfo:d.versionInfo,rev:d.rev,can:d.can,filtered:d.filtered,base:d.base,review:d.review||[],assignment:d.assignment||null,asg:[]};
   SRV.baseSig=d.base?new Map(d.base.secs.flatMap(s=>s.subs.map(u=>[u.id,JSON.stringify([u.title,u.blocks,!!u.restricted])]))):null;
   S=norm(d.content);S.memos=d.memos||[];sel=S.secs[0]?.id;loadCollapse();hist=[];fut=[];blocked=false;dirty=false;snooze=false;
   showEditor();document.title=`${d.doc.title} · PACT`;
@@ -1263,6 +1274,7 @@ async function openDoc(id,opt={}){if(!SRV||SRV.doc.id!==id)FLASH=null;
   $('#status').textContent=SRV.view==='draft'?(RO()?'':'Saved'):'';
   setMode(RO()?'prev':'edit');
   initCompare(opt.compare);
+  if(d.can.assign)loadAsg();
 }
 /* comparing versions */
 let VLIST=[];
@@ -1272,7 +1284,7 @@ async function initCompare(want){
   const cur=SRV.view==='draft'?null:SRV.version;
   const opts=[['off','Off']];
   if(SRV.view==='draft'&&SRV.base&&SRV.doc.latest_version)opts.push(['base',`Changes in this draft (against version ${SRV.doc.latest_version})`]);
-  VLIST.filter(v=>cur?v.version<cur:true).forEach(v=>opts.push([String(v.version),`Since version ${v.version} · ${fmtDate((v.effective_on||v.published_at).slice(0,10))}`]));
+  VLIST.filter(v=>cur?v.version<cur:true).forEach(v=>opts.push([String(v.version),`Since version ${v.version} · ${fmtDate(day(v.effective_on||v.published_at))}`]));
   if(opts.length<2)return renderAll();
   $('#cmpSel').innerHTML=opts.map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('');$('#cmpWrap').hidden=false;
   const def=want!==undefined?String(want):SRV.view==='draft'?(opts.some(o=>o[0]==='base')?'base':'off'):(cur>1?String(cur-1):'off');
@@ -1312,16 +1324,21 @@ function srvBar(){
   let st,note='';
   if(v==='draft'){st=d.draft_state==='submitted'?`Draft waiting for approval${d.submitted_by?' (sent by '+esc(d.submitted_by)+')':''}`:`Draft${d.published_version?` · version ${d.published_version} is published`:' · not published yet'}`;
     if(d.state_note)note=esc(d.state_note);if(d.draft_state==='submitted'&&!c.approve)note='This draft is locked while it waits for an approver. They can publish it or send it back for more edits.'}
-  else{const i=SRV.versionInfo;st=`Version ${i.version}${i.published_by?' · approved by '+esc(i.published_by):''} · ${i.effective_on?'effective '+esc(fmtDate(i.effective_on)):esc(fmtDate(i.published_at.slice(0,10)))}`;
+  else{const i=SRV.versionInfo;st=`Version ${i.version}${i.published_by?' · approved by '+esc(i.published_by):''} · ${i.effective_on?'effective '+esc(fmtDate(i.effective_on)):esc(fmtDate(day(i.published_at)))}`;
     if(v==='version'&&i.version<(d.published_version||0))note=`You’re looking at an older version. The version in effect now is ${d.published_version}.`;
     if(v==='version'&&i.version>(d.published_version||0))note=`This is the approved upcoming version. It takes effect ${esc(fmtDate(i.effective_on))}.`}
-  if(v==='draft'&&SRV.review.length){const ok=SRV.review.filter(r=>r.approved).length;st+=` · ${ok} of ${SRV.review.length} changed subsection${SRV.review.length>1?'s':''} signed off`}
+  if(v==='draft'&&SRV.review.length&&!SRV.assignment){const ok=SRV.review.filter(r=>r.approved).length;st+=` · ${ok} of ${SRV.review.length} changed subsection${SRV.review.length>1?'s':''} signed off`}
   if(d.upcoming&&c.member&&!(v==='version'&&SRV.version===d.upcoming.version))note=(note?note+' ':'')+`Version ${d.upcoming.version} is approved and takes effect ${esc(fmtDate(d.upcoming.effective_on))}. Until then, readers see version ${d.published_version||'—'}.`;
   if(SRV.filtered)note=(note?note+' ':'')+`Some parts are for ${esc(d.dept_code)} staff only and are shown as placeholders.`;
+  const A=SRV.assignment;
+  if(v==='draft'&&A)note=(note?note+' ':'')+`${esc(A.assigned_by)} asked you to review ${A.subs.length} subsection${A.subs.length>1?'s':''} of this draft${A.due_on?` by ${esc(fmtDate(A.due_on))}`:''}. Each one has a blue “You’re asked to review” marker, and “Show it” in your report takes you there. You can read the draft and its marked changes, but not change it.${A.status==='submitted'?' Your report is sent; you can still amend it until the draft is published.':''}`;
+  const openAsg=SRV.asg.filter(a=>a.status==='open').length,sentAsg=SRV.asg.filter(a=>a.status==='submitted').length;
   el.innerHTML=`<button id="dbHome">← Documents</button><span class="dt2">${esc(d.title)}</span><span class="tag">${esc(d.dept_code)}</span><span class="st2" title="${st}">${st}</span><span class="sp"></span>
     ${c.readDraft?`<div class="seg" role="group" aria-label="Version"><button data-v="draft" aria-pressed="${v==='draft'}">Draft</button><button data-v="published" aria-pressed="${v==='published'||(v==='version'&&!(d.upcoming&&SRV.version===d.upcoming.version))}"${d.published_version?'':' disabled'}>Published</button>${d.upcoming?`<button data-ver="${d.upcoming.version}" aria-pressed="${v==='version'&&SRV.version===d.upcoming.version}">Upcoming</button>`:''}</div>`:''}
     ${v==='draft'&&d.draft_state==='editing'&&c.edit?'<button id="dbSubmit">Send for approval</button>':''}
     ${v==='draft'&&c.approve?`${d.draft_state==='submitted'?'<button id="dbReturn">Send back</button>':''}<button class="pri" id="dbPublish">${d.draft_state==='submitted'?'Approve and publish':'Publish'}</button>`:''}
+    ${v==='draft'&&c.assign?`<button id="dbRev" title="Ask someone to review parts of this draft, and read their reports">Reviews${SRV.asg.length?` (${sentAsg} of ${SRV.asg.length} in)`:''}</button>`:''}
+    ${v==='draft'&&A?`<button class="pri" id="dbMyRev">${A.status==='submitted'?'Your report (sent)':'Write your report'}</button>`:''}
     ${c.member||d.published_version?'<button id="dbHist">History</button>':''}${c.approve?'<button id="dbSet">Settings</button>':''}
     ${note?`<div class="snote">${note}</div>`:''}${FLASH?`<div class="snote">${FLASH}</div>`:''}`;
   const on=(id,f)=>{const b=el.querySelector(id);if(b)b.onclick=f};
@@ -1329,7 +1346,7 @@ function srvBar(){
   el.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>openDoc(d.id,{view:b.dataset.v}));
   el.querySelectorAll('[data-ver]').forEach(b=>b.onclick=()=>openDoc(d.id,{version:+b.dataset.ver}));
   on('#dbSubmit',()=>stateDialog('submit'));on('#dbReturn',()=>stateDialog('return'));on('#dbPublish',publishDialog);
-  on('#dbHist',historyDialog);on('#dbSet',settingsDialog);
+  on('#dbHist',historyDialog);on('#dbSet',settingsDialog);on('#dbRev',reviewsDialog);on('#dbMyRev',reportDialog);
 }
 async function stateDialog(kind){
   await flushSave();
@@ -1341,7 +1358,7 @@ async function stateDialog(kind){
   $('#fSt').onsubmit=async e=>{e.preventDefault();try{const r=await api('POST',`/api/docs/${SRV.doc.id}/${kind}`,{note:e.target.note.value});closeGen();await openDoc(SRV.doc.id);
     if(kind==='publish'){barNote(`Published version ${r.version}. ${r.changed} subsection${r.changed===1?'':'s'} got your approval stamp.`)}}catch(x){$('#eSt').textContent=x.message}};
 }
-async function publishDialog(){
+async function publishDialog(){if(SRV.can.assign){await loadAsg();if(!await openReviewsOK())return}
   await flushSave();await refreshReview();
   const rv=SRV.review,open=rv.filter(r=>!r.approved).length;
   if(!SRV.doc.latest_version){
@@ -1356,7 +1373,7 @@ async function publishDialog(){
       <div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Publish version 1</button></div></form>`);
     const f=$('#fPub');f.querySelectorAll('[name=kind]').forEach(r=>r.onchange=()=>{$('#effWrap').hidden=f.kind.value==='baseline';$('#fillWrap').hidden=f.kind.value!=='baseline'});
     f.onsubmit=async e=>{e.preventDefault();const base=f.kind.value==='baseline';
-      try{await api('POST',`/api/docs/${SRV.doc.id}/publish`,base?{baseline:true,note:f.note.value,fill_by:f.fby?f.fby.value.trim():'',fill_on:f.fon?f.fon.value:''}:{approve_rest:true,note:f.note.value,effective_on:f.eff.value});closeGen();await openDoc(SRV.doc.id);
+      try{await api('POST',`/api/docs/${SRV.doc.id}/publish`,base?{ignore_open_reviews:true,baseline:true,note:f.note.value,fill_by:f.fby?f.fby.value.trim():'',fill_on:f.fon?f.fon.value:''}:{approve_rest:true,note:f.note.value,effective_on:f.eff.value});closeGen();await openDoc(SRV.doc.id);
         barNote(`Version 1 is published${base?' as the approved baseline. From now on, every change is marked against it':''}.`)}catch(x){$('#ePub').textContent=x.message}};
     return;
   }
@@ -1366,7 +1383,7 @@ async function publishDialog(){
     <form class="form" id="fPub"><label>Takes effect on<input type="date" name="eff" value="${today()}" min="${today()}" required></label>
     <label>Note for the version history (optional)<textarea name="note" rows="2"></textarea></label><div class="err" id="ePub"></div>
     <div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">${open?`Sign off the remaining ${open} and publish`:'Publish'}</button></div></form>`);
-  $('#fPub').onsubmit=async e=>{e.preventDefault();try{const r=await api('POST',`/api/docs/${SRV.doc.id}/publish`,{note:e.target.note.value,effective_on:e.target.eff.value,approve_rest:true});closeGen();await openDoc(SRV.doc.id);
+  $('#fPub').onsubmit=async e=>{e.preventDefault();try{const r=await api('POST',`/api/docs/${SRV.doc.id}/publish`,{ignore_open_reviews:true,note:e.target.note.value,effective_on:e.target.eff.value,approve_rest:true});closeGen();await openDoc(SRV.doc.id);
     barNote(`Version ${r.version} approved${r.effective_on?`; it takes effect ${esc(fmtDate(r.effective_on))}`:' and in effect now'}. ${r.changed} changed subsection${r.changed===1?'':'s'}.`)}catch(x){$('#ePub').textContent=x.message}};
 }
 // Version 1 was imported and nothing newer is out yet: fix import mistakes in place, or issue version 2.
@@ -1382,14 +1399,93 @@ function correctChoice(){return new Promise(done=>{
   const f=$('#fCor');f.querySelectorAll('[name=kind]').forEach(r=>r.onchange=()=>{const fix=f.kind.value==='fix';$('#corWrap').hidden=!fix;$('#corGo').textContent=fix?'Correct version 1':'Continue'});
   f.querySelector('[data-close]').addEventListener('click',()=>done(false));
   f.onsubmit=async e=>{e.preventDefault();if(f.kind.value==='new'){closeGen();done(true);return}
-    try{const r=await api('POST',`/api/docs/${SRV.doc.id}/publish`,{correct_baseline:true,note:f.note.value,fill_by:f.fby?f.fby.value.trim():'',fill_on:f.fon?f.fon.value:''});closeGen();done(false);await openDoc(SRV.doc.id);
+    try{const r=await api('POST',`/api/docs/${SRV.doc.id}/publish`,{ignore_open_reviews:true,correct_baseline:true,note:f.note.value,fill_by:f.fby?f.fby.value.trim():'',fill_on:f.fon?f.fon.value:''});closeGen();done(false);await openDoc(SRV.doc.id);
       barNote(`Version 1 is corrected. It keeps its original approval dates${r.filled?`; ${r.filled} subsection${r.filled>1?'s were':' was'} filled in`:''}.`)}catch(x){$('#eCor').textContent=x.message}};
 })}
+/* ---------- review assignments ---------- */
+const RATE={none:'No concerns',minor:'Minor',careful:'Needs careful consideration'};
+const todayISO=()=>{const t=new Date();return new Date(t-t.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+function subLbl(id){const n=numMap()[id];return n?(n.lab===n.t?esc(n.t):`${esc(n.lab)} ${esc(n.t)}`):'<i>A subsection that’s no longer in the draft</i>'}
+async function loadAsg(){try{SRV.asg=await api('GET',`/api/docs/${SRV.doc.id}/assignments`);srvBar();if(mode==='prev')renderPreview()}catch(e){}}
+const asgState=a=>a.status==='submitted'?'<span class="tag good">Report in</span>':a.due_on&&a.due_on<todayISO()?'<span class="tag warn">Overdue</span>':'<span class="tag">Waiting</span>';
+// Notes beside a subsection in the draft preview: reviewers' ratings for approvers, a marker for the reviewer.
+function rvNotes(id){if(!SRV||SRV.view!=='draft')return'';
+  if(SRV.assignment)return SRV.assignment.subs.includes(id)?'<div class="rvn mine">You’re asked to review this subsection.</div>':'';
+  const hits=SRV.asg.filter(a=>a.report&&a.report.notes&&a.report.notes[id]&&(a.report.notes[id].rating||a.report.notes[id].text||a.report.notes[id].wording));
+  return hits.map(a=>{const n=a.report.notes[id];return`<div class="rvn ${n.rating||''}"><b>Review by ${esc(a.reviewer)}${a.status==='submitted'?'':' (not sent yet)'}:</b> ${esc(RATE[n.rating]||'No rating')}${n.text?` · ${esc(n.text)}`:''}${n.wording?' · <button class="lnk" data-asg="'+a.id+'">Suggested wording</button>':''}</div>`}).join('')}
+function reportHTML(a){const r=a.report||{overall:'',notes:{}};
+  return`${a.note?`<p class="sub2"><b>Asked:</b> ${esc(a.note)}</p>`:''}<div class="rep"><h3>Overall</h3><p>${esc(r.overall)||'<i>No overall comments.</i>'}</p>
+    ${a.subs.map(id=>{const n=r.notes[id]||{};return`<div class="repsub ${n.rating||''}"><div class="rh"><b>${subLbl(id)}</b><span class="tag">${esc(RATE[n.rating]||'Not rated')}</span></div>${n.text?`<p>${esc(n.text)}</p>`:''}${n.wording?`<div class="wording"><span>Suggested wording</span>${esc(n.wording)}</div>`:''}</div>`}).join('')}</div>`}
+function viewReport(a,back){gen(`<h2>Review by ${esc(a.reviewer)}</h2><p class="sub2">${a.status==='submitted'?`Sent ${esc(fmtDate(day(a.submitted_at)))}`:a.status==='closed'?`Kept with version ${a.version}`:'Not sent yet. This is what they’ve saved so far.'}${a.outside?' · outside the department':''}</p>${reportHTML(a)}
+  <div class="dfoot">${back?'<button id="repBack">Back</button>':''}<button class="pri" data-close>Close</button></div>`);if($('#repBack'))$('#repBack').onclick=back}
+async function reviewsDialog(){await loadAsg();const L=SRV.asg;
+  gen(`<h2>Reviews</h2><p class="sub2">Ask someone to review parts of this draft before you publish it. They can read the draft and its marked changes but can’t edit it, and only approvers see their report. Reviews close when the draft is published, and their reports stay with that version in History.</p>
+    ${L.length?`<table class="tbl"><thead><tr><th>Reviewer</th><th>Subsections</th><th>Due</th><th></th><th></th></tr></thead><tbody>${L.map(a=>`<tr><td>${esc(a.reviewer)}${a.outside?'<br><span class="tag warn">Outside the department</span>':''}</td><td>${a.subs.map(subLbl).join('<br>')}</td>
+      <td><input type="date" data-due="${a.id}" value="${esc(a.due_on||'')}" aria-label="Due date"></td><td>${asgState(a)}</td>
+      <td style="white-space:nowrap">${a.report?`<button data-read="${a.id}">Read report</button>`:''}<button data-wd="${a.id}">Withdraw</button></td></tr>`).join('')}</tbody></table>`:'<p>No reviews yet.</p>'}
+    <div class="err" id="eRv"></div><div class="dfoot"><button data-close>Close</button><button class="pri" id="rvNew">Ask someone to review…</button></div>`);
+  const g=$('#genBody');
+  $('#rvNew').onclick=assignDialog;
+  g.querySelectorAll('[data-read]').forEach(b=>b.onclick=()=>viewReport(L.find(a=>a.id==b.dataset.read),reviewsDialog));
+  g.querySelectorAll('[data-due]').forEach(x=>x.onchange=async()=>{try{await api('PUT',`/api/assignments/${x.dataset.due}`,{due_on:x.value});await loadAsg()}catch(e){$('#eRv').textContent=e.message}});
+  g.querySelectorAll('[data-wd]').forEach(b=>b.onclick=async()=>{const a=L.find(x=>x.id==b.dataset.wd);if(!confirm(`Withdraw ${a.reviewer}’s review? ${a.report?'Their report so far will be discarded. ':''}They’ll no longer be able to read the draft through it.`))return;
+    try{await api('DELETE',`/api/assignments/${a.id}`);reviewsDialog()}catch(e){$('#eRv').textContent=e.message}})}
+async function assignDialog(){let people;try{people=await api('GET','/api/people')}catch(x){alert2(x);return}
+  const d=SRV.doc,taken=new Set(SRV.asg.map(a=>a.reviewer_id)),changed=new Set(S.secs.flatMap(sec=>sec.subs.filter(u=>!SRV.baseSig||SRV.baseSig.get(u.id)!==JSON.stringify([u.title,u.blocks,!!u.restricted])).map(u=>u.id)));
+  gen(`<h2>Ask someone to review</h2><form class="form" id="fAsg">
+    <label>Reviewer<select name="who" required><option value="">Choose a person…</option>${people.filter(p=>!taken.has(p.id)).map(p=>`<option value="${p.id}">${esc(p.name)} (${esc(p.username)})${p.depts.length?' · '+p.depts.map(x=>esc(x.code)).join(', '):''}</option>`).join('')}</select></label>
+    <div><div class="rowlab">Subsections to review <button type="button" class="lnk" id="asgChg">Pick the changed ones</button> · <button type="button" class="lnk" id="asgNone">Clear</button></div>
+      <div class="asgsubs">${S.secs.map((sec,si)=>`<div class="asgsec"><b>${esc(secLab(si))}${sec.title?' · '+esc(sec.title):''}</b>${sec.subs.map(u=>`<label class="chk"><input type="checkbox" name="sub" value="${u.id}"> <span>${subLbl(u.id)}${changed.has(u.id)?' <span class="cchip">Changed</span>':''}${u.restricted||sec.restricted?' <span class="dchip">Dept</span>':''}</span></label>`).join('')}</div>`).join('')}</div></div>
+    <label>Due date (optional)<input type="date" name="due" min="${todayISO()}"></label>
+    <label>What you’d like them to look at (optional)<textarea name="note" rows="2" placeholder="For example: check the Fire wording in 7.3 and how it affects move-ups"></textarea></label>
+    <div id="asgOut" hidden></div>
+    <div class="err" id="eAsg"></div><div class="dfoot"><button type="button" id="asgBack">Back</button><button class="pri" id="asgGo">Ask for review</button></div></form>`);
+  const f=$('#fAsg'),boxes=()=>[...f.querySelectorAll('[name=sub]')];
+  $('#asgBack').onclick=reviewsDialog;
+  $('#asgChg').onclick=()=>boxes().forEach(b=>b.checked=changed.has(b.value));$('#asgNone').onclick=()=>boxes().forEach(b=>b.checked=false);
+  let warned=false;
+  f.who.onchange=()=>{warned=false;$('#asgOut').hidden=true;$('#asgGo').textContent='Ask for review'};
+  f.onsubmit=async e=>{e.preventDefault();const p=people.find(x=>x.id==f.who.value),subs=boxes().filter(b=>b.checked).map(b=>b.value);
+    if(!p){$('#eAsg').textContent='Choose who should review.';return}if(!subs.length){$('#eAsg').textContent='Choose at least one subsection.';return}
+    if(!warned&&!p.depts.some(x=>x.id===d.dept_id)){warned=true;$('#eAsg').textContent='';
+      $('#asgOut').innerHTML=`<div class="warnbox"><b>${esc(p.name)} isn’t in ${esc(d.dept_code)}.</b> While this review is open, they’ll be able to read this draft and its marked changes, including any department-only subsections you picked for them. That access ends when the draft is published or you withdraw the review. Anything they can already read stays as it is. They can’t change the draft.</div>`;
+      $('#asgOut').hidden=false;$('#asgGo').textContent='Ask for review anyway';return}
+    try{await api('POST',`/api/docs/${d.id}/assignments`,{reviewer_id:p.id,subs,due_on:f.due.value,note:f.note.value});reviewsDialog()}catch(x){$('#eAsg').textContent=x.message}}}
+// The reviewer's report: overall comments, plus a rating, note and suggested wording per subsection.
+function reportDialog(){const A=SRV.assignment,r=A.report||{overall:'',notes:{}};
+  gen(`<h2>Your review</h2><p class="sub2">For ${esc(A.assigned_by)}${A.due_on?`, due ${esc(fmtDate(A.due_on))}`:''}. Only approvers see your report. You can save it and come back, and amend it after you send it, until the draft is published.</p>
+    ${A.note?`<div class="warnbox"><b>${esc(A.assigned_by)} asked:</b> ${esc(A.note)}</div>`:''}
+    <form class="form" id="fRep">${A.subs.map(id=>{const n=r.notes[id]||{};return`<fieldset class="repsub"><legend>${subLbl(id)} <button type="button" class="lnk" data-show="${id}">Show it</button></legend>
+      <div class="radios">${Object.entries(RATE).map(([k,l])=>`<label><input type="radio" name="r-${id}" value="${k}"${n.rating===k?' checked':''}> ${l}</label>`).join('')}</div>
+      <label>Notes<textarea name="t-${id}" rows="2" placeholder="What you see, and any impact">${esc(n.text||'')}</textarea></label>
+      <label>Suggested wording (optional)<textarea name="w-${id}" rows="2">${esc(n.wording||'')}</textarea></label></fieldset>`}).join('')}
+    <label>Overall comments<textarea name="overall" rows="3" placeholder="For example: these changes are minor and I see no issues, but…">${esc(r.overall||'')}</textarea></label>
+    <div class="err" id="eRep"></div><div class="dfoot"><button type="button" data-close>Close</button>${A.status==='submitted'?'<button class="pri" id="repSave">Save changes</button>':'<button type="button" id="repSave">Save for later</button><button class="pri" id="repSend">Send report</button>'}</div></form>`);
+  const f=$('#fRep');
+  f.querySelectorAll('[data-show]').forEach(b=>b.onclick=()=>{closeGen();goTo(b.dataset.show)});
+  const gather=()=>({overall:f.overall.value,notes:Object.fromEntries(A.subs.map(id=>[id,{rating:(f.querySelector(`[name="r-${id}"]:checked`)||{}).value||'',text:f[`t-${id}`].value,wording:f[`w-${id}`].value}]))});
+  const go=async send=>{const rep=gather();
+    if(send&&A.subs.some(id=>!rep.notes[id].rating)&&!confirm('Some subsections don’t have a rating yet. Send the report anyway?'))return;
+    try{const x=await api('PUT',`/api/assignments/${A.id}`,{report:rep,submit:send});A.report=rep;A.status=x.status;if(send)A.submitted_at=new Date().toISOString();closeGen();
+      barNote(send?'Your report is sent. You can amend it until the draft is published.':A.status==='submitted'?'Your report is updated.':'Saved. Send it when you’re ready.');renderAll()}catch(e){$('#eRep').textContent=e.message}};
+  f.onsubmit=e=>e.preventDefault();
+  if($('#repSend'))$('#repSend').onclick=e=>{e.preventDefault();go(true)};
+  $('#repSave').onclick=e=>{e.preventDefault();go(A.status==='submitted')}}
+// Before publishing: reviews still waiting don't block it, but the approver confirms first.
+function openReviewsOK(){return new Promise(done=>{const w=SRV.asg.filter(a=>a.status==='open');if(!w.length)return done(true);
+  gen(`<h2>${w.length} review${w.length>1?'s haven’t':' hasn’t'} been sent back</h2><p class="sub2">Publishing closes ${w.length>1?'them':'it'}: the reviewer${w.length>1?'s':''} can no longer read the draft or send a report.</p>
+    <ul>${w.map(a=>`<li>${esc(a.reviewer)}${a.due_on?` · due ${esc(fmtDate(a.due_on))}`:''}</li>`).join('')}</ul>
+    <div class="dfoot"><button id="orNo">Wait for them</button><button class="pri" id="orYes">Publish anyway</button></div>`);
+  $('#orNo').onclick=()=>{closeGen();done(false)};$('#orYes').onclick=()=>{closeGen();done(true)}})}
 async function historyDialog(){
   let vs;try{vs=await api('GET',`/api/docs/${SRV.doc.id}/versions`)}catch(x){alert2(x);return}
-  gen(`<h2>Version history</h2><p class="sub2">${esc(SRV.doc.title)}</p>${vs.length?`<table class="tbl"><thead><tr><th>Version</th><th>Published</th><th>Approved by</th><th>Note</th><th></th></tr></thead><tbody>${vs.map(v=>`<tr><td>${v.version}</td><td>${esc(fmtDate(v.published_at.slice(0,10)))}</td><td>${esc(v.published_by)}${v.effective_on?`<br><span style="font-size:13px;color:var(--mut)">effective ${esc(fmtDate(v.effective_on))}</span>`:''}${v.submitted_by?`<br><span style="font-size:13px;color:var(--mut)">sent by ${esc(v.submitted_by)}</span>`:''}</td><td>${esc(v.note||'')}${v.current?' <span class="tag good">In effect</span>':''}</td><td><button data-ver="${v.version}">View</button></td></tr>`).join('')}</tbody></table>`:'<p>Nothing has been published yet.</p>'}
+  gen(`<h2>Version history</h2><p class="sub2">${esc(SRV.doc.title)}</p>${vs.length?`<table class="tbl"><thead><tr><th>Version</th><th>Published</th><th>Approved by</th><th>Note</th><th></th></tr></thead><tbody>${vs.map(v=>`<tr><td>${v.version}</td><td>${esc(fmtDate(day(v.published_at)))}</td><td>${esc(v.published_by)}${v.effective_on?`<br><span style="font-size:13px;color:var(--mut)">effective ${esc(fmtDate(v.effective_on))}</span>`:''}${v.submitted_by?`<br><span style="font-size:13px;color:var(--mut)">sent by ${esc(v.submitted_by)}</span>`:''}</td><td>${esc(v.note||'')}${v.current?' <span class="tag good">In effect</span>':''}</td><td style="white-space:nowrap"><button data-ver="${v.version}">View</button>${SRV.can.approve?`<button data-vrev="${v.version}" title="Review reports kept with this version">Reviews</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<p>Nothing has been published yet.</p>'}
     <div class="dfoot"><button class="pri" data-close>Close</button></div>`);
   $('#genBody').querySelectorAll('[data-ver]').forEach(b=>b.onclick=()=>{closeGen();openDoc(SRV.doc.id,{version:+b.dataset.ver})});
+  $('#genBody').querySelectorAll('[data-vrev]').forEach(b=>b.onclick=async()=>{const n=+b.dataset.vrev;let L;try{L=await api('GET',`/api/docs/${SRV.doc.id}/assignments?version=${n}`)}catch(x){alert2(x);return}
+    gen(`<h2>Reviews for version ${n}</h2>${L.length?`<table class="tbl"><thead><tr><th>Reviewer</th><th>Subsections</th><th>Report</th><th></th></tr></thead><tbody>${L.map(a=>`<tr><td>${esc(a.reviewer)}</td><td>${a.subs.length}</td><td>${a.submitted_at?'Sent '+esc(fmtDate(day(a.submitted_at))):'Never sent'}</td><td>${a.report?`<button data-read="${a.id}">Read</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<p>No reviews were asked for on this version.</p>'}
+      <div class="dfoot"><button id="vrBack">Back</button><button class="pri" data-close>Close</button></div>`);
+    $('#vrBack').onclick=historyDialog;$('#genBody').querySelectorAll('[data-read]').forEach(x=>x.onclick=()=>viewReport(L.find(a=>a.id==x.dataset.read),historyDialog))});
 }
 function settingsDialog(){const d=SRV.doc;
   gen(`<h2>Document settings</h2><form class="form" id="fDs"><label>Title<input name="title" value="${esc(d.title)}" required></label>
