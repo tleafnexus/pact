@@ -331,13 +331,39 @@ const RATINGS = ['none', 'minor', 'careful'];
 async function closeAssignments(docId, version) {
   await db('assignments').where({ doc_id: docId }).whereIn('status', ['open', 'submitted']).update({ status: 'closed', closed_at: now(), version });
 }
-function cleanReport(r, subs) {
+// Every paragraph and list item in the draft: id -> { sub, node }.
+function blockIndex(draft) {
+  const m = new Map();
+  const walk = (n, sub) => { m.set(n.id, { sub, node: n }); (n.items || []).forEach(x => walk(x, sub)); };
+  draft.secs.forEach(sec => sec.subs.forEach(u => u.blocks.forEach(b => walk(b, u.id))));
+  return m;
+}
+const sid = () => require('crypto').randomBytes(6).toString('hex');
+// A report: overall comments, and per subsection a rating, notes, additional notes (wording) and
+// suggested changes to single paragraphs or list items. Each suggestion keeps the paragraph's text
+// as it was when suggested (base), the new text, and the reason, which is required. Once an
+// approver decides a suggestion, the reviewer can't change or remove it.
+function cleanReport(r, subs, draft, old) {
   r = r && typeof r === 'object' ? r : {};
-  const notes = {};
+  old = old || { notes: {} };
+  const idx = blockIndex(draft), notes = {};
   for (const id of subs) {
-    const n = (r.notes || {})[id];
-    if (!n) continue;
-    notes[id] = { rating: RATINGS.includes(n.rating) ? n.rating : '', text: str(n.text, 4000), wording: str(n.wording, 8000) };
+    const n = (r.notes || {})[id] || {}, prev = ((old.notes || {})[id] || {}).sugg || [];
+    const byId = new Map(prev.map(x => [x.id, x]));
+    const sugg = [];
+    for (const x of (Array.isArray(n.sugg) ? n.sugg : []).slice(0, 60)) {
+      const p = byId.get(x && x.id);
+      if (p && p.decision) continue; // decided ones are kept below, unchanged
+      const b = idx.get(x && x.block);
+      if (!b || b.sub !== id) continue;
+      const text = str(x.text, 8000), why = str(x.why, 4000);
+      if (!text.trim()) continue;
+      if (!why.trim()) fail(400, 'Each suggested change needs a reason. Say why the change is needed.');
+      sugg.push({ id: p ? p.id : sid(), block: x.block, base: p && p.block === x.block ? p.base : b.node.text, text, why });
+    }
+    prev.filter(x => x.decision).forEach(x => sugg.push(x));
+    if (!n.rating && !n.text && !n.wording && !sugg.length) continue;
+    notes[id] = { rating: RATINGS.includes(n.rating) ? n.rating : '', text: str(n.text, 4000), wording: str(n.wording, 8000), sugg };
   }
   return { overall: str(r.overall, 8000), notes };
 }
@@ -397,10 +423,11 @@ app.put('/api/assignments/:aid', wrap(async (req, res) => {
   const subs = JSON.parse(a.subs);
   if (a.reviewer_id === u.id && req.body.report) {
     // The reviewer saves or sends their report; they can amend it until the draft is published.
-    const report = cleanReport(req.body.report, subs), send = !!req.body.submit || a.status === 'submitted';
+    const doc = await getDoc(a.doc_id);
+    const report = cleanReport(req.body.report, subs, JSON.parse(doc.draft), a.report ? JSON.parse(a.report) : null), send = !!req.body.submit || a.status === 'submitted';
     await db('assignments').where({ id: a.id }).update({ report: JSON.stringify(report), status: send ? 'submitted' : 'open', submitted_at: send ? (a.submitted_at && !req.body.submit ? a.submitted_at : now()) : null });
     if (req.body.submit) await audit(req, a.dept_id, a.status === 'submitted' ? 'review.amend' : 'review.submit', `doc:${a.doc_id}`);
-    return res.json({ ok: true, status: send ? 'submitted' : 'open' });
+    return res.json({ ok: true, status: send ? 'submitted' : 'open', report });
   }
   const { acc } = await ctxDoc(req, a.doc_id);
   if (!acc.approve) fail(403, 'Only approvers can change a review assignment.');
@@ -417,6 +444,42 @@ app.put('/api/assignments/:aid', wrap(async (req, res) => {
   await audit(req, a.dept_id, 'review.change', `doc:${a.doc_id}`, { review: a.id });
   res.json({ ok: true });
 }));
+// An approver decides a suggested change: accept (the suggested text replaces the paragraph in
+// the draft), modify (their edited version replaces it) or reject (the draft is left alone).
+app.post('/api/assignments/:aid/suggestions/:sid', wrap(async (req, res) => {
+  const a = await db('assignments').where({ id: Number(req.params.aid) }).first();
+  if (!a || !['open', 'submitted'].includes(a.status)) fail(404, 'That review is closed or doesn’t exist.');
+  const { doc, acc } = await ctxDoc(req, a.doc_id);
+  if (!acc.approve) fail(403, 'Only approvers can decide suggested changes.');
+  const report = JSON.parse(a.report || '{"notes":{}}');
+  let sg = null, subId = null;
+  Object.entries(report.notes || {}).forEach(([k, n]) => (n.sugg || []).forEach(x => { if (x.id === req.params.sid) { sg = x; subId = k; } }));
+  if (!sg) fail(404, 'Suggestion not found.');
+  if (sg.decision) fail(409, `This suggestion was already ${sg.decision.status}.`);
+  const action = req.body.action;
+  if (!['accept', 'modify', 'reject'].includes(action)) fail(400, 'Choose accept, modify or reject.');
+  const decision = { status: action === 'accept' ? 'accepted' : action === 'modify' ? 'modified' : 'rejected', by: req.user.name, at: now() };
+  let rev = doc.draft_rev;
+  if (action !== 'reject') {
+    if (doc.draft_state !== 'editing') fail(423, 'This draft is waiting for approval. Send it back for edits before accepting changes.');
+    const draft = JSON.parse(doc.draft), b = blockIndex(draft).get(sg.block);
+    if (!b) fail(409, 'That paragraph is no longer in the draft, so the suggestion can’t be applied. Reject it, or make the change by hand.');
+    const text = action === 'modify' ? str(req.body.text, 8000) : sg.text;
+    if (!text.trim()) fail(400, 'The new wording is empty.');
+    b.node.text = text;
+    if (action === 'modify') decision.text = text;
+    // the reviewer's reason fills the subsection's "Reason" box if it's empty, for the summary of changes
+    const u = draft.secs.flatMap(x => x.subs).find(x => x.id === b.sub);
+    if (u && !(u.note || '').trim()) u.note = sg.why;
+    rev = doc.draft_rev + 1;
+    await db('docs').where({ id: doc.id }).update({ draft: JSON.stringify(checkContent(draft)), draft_rev: rev, updated_by: req.user.id, updated_at: now() });
+  } else if (req.body.reason) decision.reason = str(req.body.reason, 2000);
+  sg.decision = decision;
+  await db('assignments').where({ id: a.id }).update({ report: JSON.stringify(report) });
+  await audit(req, a.dept_id, `suggestion.${decision.status}`, `doc:${a.doc_id}`, { review: a.id, block: sg.block });
+  res.json({ ok: true, decision, rev });
+}));
+
 app.delete('/api/assignments/:aid', wrap(async (req, res) => {
   const a = await db('assignments').where({ id: Number(req.params.aid) }).first();
   if (!a || !['open', 'submitted'].includes(a.status)) fail(404, 'That review is closed or doesn’t exist.');

@@ -418,3 +418,50 @@ test('review assignments: read-only draft access, private reports, publish asks 
   assert.equal((await A('POST', `/api/docs/${id}/publish`, { approve_rest: true, ignore_open_reviews: true })).status, 200);
   assert.ok((await A('GET', '/api/audit')).body.some(a => a.action === 'review.submit'));
 });
+
+test('suggested changes: reviewers propose paragraph wording with a reason; approvers accept, modify or reject', async () => {
+  const content = { meta: {}, refs: [], secs: [{ id: 'gs', title: 'Ops', subs: [
+    { id: 'gu', title: 'Overtime', by: '', date: '', blocks: [
+      { id: 'g1', type: 'p', text: 'Old overtime rule', items: [{ id: 'gi', text: 'Old item', items: [] }] },
+      { id: 'g2', type: 'p', text: 'Second rule', items: [] }, { id: 'g3', type: 'p', text: 'Third rule', items: [] }] },
+    { id: 'gv', title: 'Other', by: '', date: '', blocks: [{ id: 'g4', type: 'p', text: 'Not assigned', items: [] }] }] }] };
+  const id = (await E('POST', '/api/docs', { dept_id: deptId, title: 'Suggestion SOP', type: 'sop', content })).body.id;
+  await A('POST', `/api/docs/${id}/publish`, { baseline: true });
+  const R = client();
+  const rid = (await A('POST', '/api/admin/users', { username: 'sme', name: 'Sam Expert', password: 'password123' })).body.id;
+  await A('PUT', `/api/admin/depts/${deptId}/members/${rid}`, { role: 'viewer' });
+  assert.equal((await R('POST', '/api/login', { username: 'sme', password: 'password123' })).status, 200);
+  const asg = (await A('POST', `/api/docs/${id}/assignments`, { reviewer_id: rid, subs: ['gu'] })).body;
+  const put = report => R('PUT', `/api/assignments/${asg.id}`, { report });
+  // a reason is required; suggestions outside the assigned subsections are dropped
+  assert.equal((await put({ notes: { gu: { sugg: [{ block: 'g1', text: 'New rule', why: '' }] } } })).status, 400);
+  assert.equal((await put({ notes: { gu: { rating: 'minor', sugg: [
+    { block: 'g1', text: 'New overtime rule per CBA 12.3', why: 'Matches the CBA' },
+    { block: 'gi', text: 'New item', why: 'Clearer' },
+    { block: 'g2', text: 'Second rule, reworded', why: 'Plain language' },
+    { block: 'g4', text: 'Sneaky', why: 'Not mine' }] } } })).status, 200);
+  let rep = (await A('GET', `/api/docs/${id}/assignments`)).body[0].report;
+  const S3 = rep.notes.gu.sugg;
+  assert.equal(S3.length, 3); assert.equal(S3[0].base, 'Old overtime rule');
+  // only approvers decide
+  assert.equal((await E('POST', `/api/assignments/${asg.id}/suggestions/${S3[0].id}`, { action: 'accept' })).status, 403);
+  assert.equal((await R('POST', `/api/assignments/${asg.id}/suggestions/${S3[0].id}`, { action: 'accept' })).status, 403);
+  // accept, modify, reject
+  assert.equal((await A('POST', `/api/assignments/${asg.id}/suggestions/${S3[0].id}`, { action: 'accept' })).status, 200);
+  assert.equal((await A('POST', `/api/assignments/${asg.id}/suggestions/${S3[1].id}`, { action: 'modify', text: 'New item, edited' })).status, 200);
+  assert.equal((await A('POST', `/api/assignments/${asg.id}/suggestions/${S3[2].id}`, { action: 'reject', reason: 'Wording is set by policy' })).status, 200);
+  assert.equal((await A('POST', `/api/assignments/${asg.id}/suggestions/${S3[0].id}`, { action: 'reject' })).status, 409);
+  const d = (await A('GET', `/api/docs/${id}`)).body, u = d.content.secs[0].subs[0];
+  assert.equal(u.blocks[0].text, 'New overtime rule per CBA 12.3');
+  assert.equal(u.blocks[0].items[0].text, 'New item, edited');
+  assert.equal(u.blocks[1].text, 'Second rule');
+  assert.equal(u.note, 'Matches the CBA'); // the reason fills the subsection's Reason box
+  assert.ok(d.review.some(r => r.id === 'gu')); // accepted changes still need sign-off like any change
+  // the reviewer sees the outcomes, and can't change decided suggestions
+  rep = (await R('GET', `/api/docs/${id}`)).body.assignment.report;
+  assert.deepEqual(rep.notes.gu.sugg.map(x => x.decision.status), ['accepted', 'modified', 'rejected']);
+  assert.equal(rep.notes.gu.sugg[2].decision.reason, 'Wording is set by policy');
+  await put({ notes: { gu: { rating: 'minor', sugg: [] } } });
+  assert.equal((await A('GET', `/api/docs/${id}/assignments`)).body[0].report.notes.gu.sugg.length, 3);
+  assert.ok((await A('GET', '/api/audit')).body.some(a => a.action === 'suggestion.modified'));
+});
