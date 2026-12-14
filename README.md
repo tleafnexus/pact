@@ -93,9 +93,16 @@ Opening `public/index.html` straight from disk (without the server) runs the ori
 - **Tests:** `npm test` runs the API tests (roles, publishing, restricted filtering, memos, files, access requests).
 
 ## Roadmap
+- **Priority: notifications and email (SMTP).** An in-app notification bell (unread count, list, mark read, link straight to the item) plus email through SMTP (county mail server or any provider). Each person chooses per kind: in app only, email too, or off; optional daily digest instead of one email per event. Admins set up SMTP in the app, with a "send test email" button. Notices:
+  - Reviews: you've been assigned a review (with subsections and due date); the review was changed (due date, subsections) or withdrawn; reminder before the due date and when overdue; a reviewer sent or amended a report (to the approver)
+  - Suggested changes: a suggestion was submitted (to approvers); a decision on your suggestion: accepted, modified or rejected, with the reason (to the person who suggested it)
+  - Drafts: a draft was sent for approval (to approvers); a draft was sent back for edits, with the note (to editors); a draft was published or a new version takes effect (to people who follow the document, and to reviewers and suggesters whose input went into it)
+  - Memos: a memo was added that overrides a section you follow; the annual adopt / extend / rescind review is due; a memo is about to expire, and expired memos waiting for confirmation before they're purged
+  - Access: a read-access request is waiting (to whoever decides them); your request was approved or denied; your read access is about to expire; your role in a department changed
+  - Accounts: optional "send welcome email" when an admin creates a user (with a one-time link to set their own password, never the password itself); self-service password reset by email (time-limited, single-use link); notice when your password is changed or your account is deactivated; repeated failed sign-ins on your account
+  - Following: anyone can follow a document to hear when it's published or a memo changes it
 - County single sign-on (Entra ID / AD) and AD-group role mapping
 - Optional union review step before publishing
-- Email through SMTP (county mail server or any provider): notices for drafts waiting for approval, sent-back drafts, memo reviews and expirations, read-access requests and expiring access, plus password resets
 - Sharing a department document with specific people
 - Recycle bin: deleted documents are held for 30 days, so a department admin can restore one before it is removed for good
 - Easier access management for many departments before county-wide roll-out (for example bulk adding people, roles by group, and one place to see who has access to what)
