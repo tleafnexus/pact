@@ -106,6 +106,7 @@ Opening `public/index.html` straight from disk (without the server) runs the ori
 - County single sign-on (Entra ID / AD) and AD-group role mapping
 - Neutral wording for any document type: PACT handles SOPs, training guides (such as SEGs), policies and more, so the app should say "document" rather than "SOP" wherever the feature isn't SOP-specific (buttons, help text, notices, sample content), with the document type shown where it matters
 - County-wide, not one department: remove wording, placeholders and sample content that assume a dispatch center or one department, so any county department can use PACT as-is (department names, logos and types come from each department's own settings)
+- Light / dark mode toggle: follows the computer's setting by default, with a switch in the top bar to pick light or dark, remembered per person. Printed pages and PDFs always stay light
 - Per-document roles and approval chains: a document can have its own editors and approvers on top of the department's roles. For example, a training guide where all trainers are editors and the training manager is the approver, because it's her document. Approval can also require concurrence: more than one person must approve before it publishes (for example the training manager and the department director), in order or in any order, with each approval recorded in the version history
 - Optional union review step before publishing
 - Sharing a department document with specific people
