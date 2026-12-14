@@ -33,7 +33,7 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .rvlist{margin-top:6px}.rvsub{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:10px;padding:6px 0;border-top:1px solid var(--line);align-items:start}
 .rvl{font-size:14px}.rvl .lnk{color:inherit;text-decoration:none;text-align:left}.rvl .lnk:hover{text-decoration:underline}.rvwho{display:flex;flex-wrap:wrap;gap:6px}
 .rvst{font-size:13px;padding:2px 9px;border-radius:12px;border:1px solid var(--line);color:var(--mut);white-space:nowrap}.rvst.ok{color:#1d5a33;background:#dcefe2;border-color:#b9dcc4}.rvst.ok.minor{color:#5c4400;background:#fbf0c9;border-color:#ecd98a}.rvst.ok.careful{color:#7a1b13;background:#fbe1de;border-color:#f0b9b2}.rvst.nobody{font-style:italic}
-.rvin{margin-top:8px;padding-left:4px}.rvin>.rvsh{font-size:14px;font-weight:600}.rvnote{margin:6px 0 0;font-size:14px;color:var(--mut)}
+.rvin{margin-top:8px;padding-left:4px}.rvtog2{border:0;background:none;padding:0;min-height:0;font:inherit;font-weight:600;color:inherit;cursor:pointer;text-align:left}.rvin>.rvsh{font-size:14px;font-weight:600}.rvnote{margin:6px 0 0;font-size:14px;color:var(--mut)}
 details.repsec{border:1px solid var(--line);border-radius:10px;padding:6px 12px;margin:0 0 12px}details.repsec>summary{display:flex;gap:12px;align-items:center;justify-content:space-between;cursor:pointer;padding:4px 0;list-style:none}
 details.repsec>summary::before{content:'▸';color:var(--mut)}details.repsec[open]>summary::before{content:'▾'}details.repsec[open]>summary{margin-bottom:8px}.rvdone{color:#2e7d4f;font-weight:700}
 .rvtop.sticky{position:sticky;top:-4vh;z-index:2;background:var(--bg);margin:0 -22px 12px;padding:10px 22px;border-bottom:1px solid var(--line)}fieldset.repsub textarea{resize:vertical;min-height:2.3em}.addw{font-size:14px;margin:2px 0 0}
@@ -1438,7 +1438,7 @@ function viewReport(a,back){gen(`<h2>Review by ${esc(a.reviewer)}</h2><p class="
 /* Reviews dashboard (approvers). By section: the manual in order, with each section's progress and
    who is reviewing each subsection. By person: one card per reviewer, plus what nobody is reviewing.
    A subsection counts as reviewed once the reviewer rates it, even before they send the report. */
-let RVV='sec',RVCH=true;const RVC=new Set();
+let RVV='sec',RVCH=false;const RVC=new Set(),RVO=new Set();
 const changedSet=()=>new Set(S.secs.flatMap(sec=>sec.subs.filter(u=>!SRV.baseSig||SRV.baseSig.get(u.id)!==JSON.stringify([u.title,u.blocks,!!u.restricted])).map(u=>u.id)));
 const rated=(a,id)=>!!(a.report&&a.report.notes&&a.report.notes[id]&&a.report.notes[id].rating);
 const bar=(n,t,lab)=>`<span class="pbar" role="progressbar" aria-valuemin="0" aria-valuemax="${t}" aria-valuenow="${n}" title="${n} of ${t} reviewed"><span style="width:${t?Math.round(n/t*100):0}%"></span></span><span class="pnum">${lab!==undefined?lab:`${n} of ${t}`}</span>`;
@@ -1449,10 +1449,10 @@ function renderRevDash(){const L=SRV.asg,ch=changedSet(),N=numMap();
   const subRow=(u,list)=>`<div class="rvsub"><span class="rvl"><button class="lnk" data-gosub="${u.id}">${subLbl(u.id)}</button>${ch.has(u.id)?' <span class="cchip">Changed</span>':''}</span><span class="rvwho">${list.length?list.map(a=>{const n=(a.report&&a.report.notes[u.id])||{};return`<span class="rvst ${rated(a,u.id)?'ok '+n.rating:''}" title="${rated(a,u.id)?esc(RATE[n.rating]):'Not reviewed yet'}">${rated(a,u.id)?'✓':'○'} ${esc(a.reviewer)}${rated(a,u.id)?` · ${esc(RATE[n.rating])}`:''}</span>`}).join(''):'<span class="rvst nobody">Not assigned</span>'}</span></div>`;
   let body='';
   if(RVV==='sec'){
-    body=S.secs.map((sec,si)=>{const subs=sec.subs.filter(u=>!RVCH||ch.has(u.id)||who(u.id).length);if(!subs.length)return'';
+    body=S.secs.map((sec,si)=>{const subs=sec.subs.filter(u=>!RVCH||ch.has(u.id));if(!subs.length)return'';
       let n=0,t=0;subs.forEach(u=>who(u.id).forEach(a=>{t++;if(rated(a,u.id))n++}));const k='s'+sec.id,un=subs.filter(u=>!who(u.id).length).length;
       return`<div class="rvsec">${caret(k,secLab(si))}<div class="rvsh"><b>${esc(secLab(si))}${sec.title?' · '+esc(sec.title):''}</b><span class="rvbar">${t?bar(n,t):''}${un?`<span class="tag warn">${un} not assigned</span>`:''}</span></div>
-        ${RVC.has(k)?'':`<div class="rvlist">${subs.map(u=>subRow(u,who(u.id))).join('')}</div>`}</div>`}).join('')||`<p class="lede">${RVCH?'No changed or assigned subsections yet.':'This draft has no subsections.'}</p>`;
+        ${RVC.has(k)?'':`<div class="rvlist">${subs.map(u=>subRow(u,who(u.id))).join('')}</div>`}</div>`}).join('')||`<p class="lede">${RVCH?'Nothing has changed in this draft yet. Untick “Only changed subsections” to see the whole manual.':'This draft has no subsections.'}</p>`;
   }else{
     body=L.map(a=>{const k='a'+a.id,n=a.subs.filter(id=>rated(a,id)).length;
       const secs=S.secs.map((sec,si)=>({sec,si,subs:sec.subs.filter(u=>a.subs.includes(u.id))})).filter(x=>x.subs.length);
@@ -1463,16 +1463,17 @@ function renderRevDash(){const L=SRV.asg,ch=changedSet(),N=numMap();
         ${RVC.has(k)?'':`${a.note?`<p class="rvnote"><b>Asked:</b> ${esc(a.note)}</p>`:''}${secs.map(({sec,si,subs})=>{const m=subs.filter(u=>rated(a,u.id)).length;
           return`<div class="rvin"><div class="rvsh"><span>${esc(secLab(si))}${sec.title?' · '+esc(sec.title):''}</span><span class="rvbar">${bar(m,subs.length)}</span></div>
           <div class="rvlist">${subs.map(u=>{const r=(a.report&&a.report.notes[u.id])||{};return`<div class="rvsub"><span class="rvl"><button class="lnk" data-gosub="${u.id}">${subLbl(u.id)}</button></span><span class="rvwho"><span class="rvst ${r.rating?'ok '+r.rating:''}">${r.rating?'✓ '+esc(RATE[r.rating]):'○ Not reviewed yet'}</span></span></div>`}).join('')}</div></div>`}).join('')}`}</div>`}).join('');
-    const un=S.secs.flatMap(sec=>sec.subs.filter(u=>!who(u.id).length&&(!RVCH||ch.has(u.id))));
-    body+=`<div class="rvcard un">${caret('un','Not assigned')}<div class="rvsh"><b>Not assigned</b><span class="tag">${un.length} ${RVCH?'changed ':''}subsection${un.length===1?'':'s'}</span>${un.length?`<span class="rvbtns"><button data-asgun>Ask someone to review these…</button></span>`:''}</div>
-      ${RVC.has('un')?'':un.length?`<div class="rvlist">${un.map(u=>`<div class="rvsub"><span class="rvl"><button class="lnk" data-gosub="${u.id}">${subLbl(u.id)}</button>${ch.has(u.id)?' <span class="cchip">Changed</span>':''}</span></div>`).join('')}</div>`:`<p class="rvnote">${RVCH?'Every changed subsection has a reviewer.':'Every subsection has a reviewer.'}</p>`}</div>`;
+    const ung=S.secs.map((sec,si)=>({sec,si,subs:sec.subs.filter(u=>!who(u.id).length&&(!RVCH||ch.has(u.id)))})).filter(x=>x.subs.length),un=ung.reduce((n,x)=>n+x.subs.length,0);
+    body+=`<div class="rvcard un">${caret('un','Not assigned')}<div class="rvsh"><b>Not assigned</b><span class="tag">${un} ${RVCH?'changed ':''}subsection${un===1?'':'s'} with no reviewer</span>${un?`<span class="rvbtns"><button data-asgun="all">Assign all of these…</button></span>`:''}</div>
+      ${RVC.has('un')?'':un?ung.map(({sec,si,subs})=>{const k=sec.id,open=RVO.has(k);return`<div class="rvin"><div class="rvsh"><button class="rvtog2" data-rvo="${k}" aria-expanded="${open}">${open?'▾':'▸'} ${esc(secLab(si))}${sec.title?' · '+esc(sec.title):''}</button><span class="tag">${subs.length} of ${sec.subs.length} not assigned</span><span class="rvbtns"><button data-asgun="${k}">Assign…</button></span></div>
+        ${open?`<div class="rvlist">${subs.map(u=>`<div class="rvsub"><span class="rvl"><button class="lnk" data-gosub="${u.id}">${subLbl(u.id)}</button>${ch.has(u.id)?' <span class="cchip">Changed</span>':''}</span></div>`).join('')}</div>`:''}</div>`}).join(''):`<p class="rvnote">${RVCH?'Every changed subsection has a reviewer.':'Every subsection has a reviewer.'}</p>`}</div>`;
     if(!L.length)body=`<p class="lede">Nobody has been asked to review this draft yet.</p>`+body;
   }
   const tot=L.reduce((x,a)=>x+a.subs.length,0),done=L.reduce((x,a)=>x+a.subs.filter(id=>rated(a,id)).length,0);
   $('#rvBody').innerHTML=`<div class="rvtop"><div><h2 style="margin:0">Reviews</h2><p class="sub2" style="margin:2px 0 0">${L.length?`${L.length} reviewer${L.length>1?'s':''} · ${L.filter(a=>a.status==='submitted').length} report${L.filter(a=>a.status==='submitted').length===1?'':'s'} sent`:'Ask someone to review parts of this draft before you publish it.'}</p></div>
       ${tot?`<span class="rvbar big">${bar(done,tot,`${Math.round(done/tot*100)}% reviewed`)}</span>`:''}<span class="sp"></span><button class="pri" id="rvNew">Ask someone to review…</button><button id="rvClose">Close</button></div>
     <div class="rvctl"><div class="seg" role="group" aria-label="Group by"><button data-rvv="sec" aria-pressed="${RVV==='sec'}">By section</button><button data-rvv="per" aria-pressed="${RVV==='per'}">By person</button></div>
-      <label class="dep"><input type="checkbox" id="rvChg"${RVCH?' checked':''}> Only changed or assigned subsections</label><span class="sp"></span><button data-rvall="0">Collapse all</button><button data-rvall="1">Expand all</button></div>
+      <label class="dep"><input type="checkbox" id="rvChg"${RVCH?' checked':''}> Only changed subsections</label><span class="sp"></span><button data-rvall="0">Collapse all</button><button data-rvall="1">Expand all</button></div>
     <p class="rvhelp">Reviewers can read the draft and its marked changes but can’t edit it, and only approvers see their reports. A ✓ means the reviewer has rated that subsection, even if they haven’t sent the report yet. Reviews close when the draft is published; their reports stay with that version in History.</p>
     <div class="err" id="eRv"></div><div class="rvbody">${body}</div>`;
   const g=$('#rvBody');
@@ -1480,13 +1481,14 @@ function renderRevDash(){const L=SRV.asg,ch=changedSet(),N=numMap();
   g.querySelectorAll('[data-rvv]').forEach(b=>b.onclick=()=>{RVV=b.dataset.rvv;renderRevDash()});
   $('#rvChg').onchange=e=>{RVCH=e.target.checked;renderRevDash()};
   g.querySelectorAll('[data-rvt]').forEach(b=>b.onclick=()=>{const k=b.dataset.rvt;RVC.has(k)?RVC.delete(k):RVC.add(k);renderRevDash()});
-  g.querySelectorAll('[data-rvall]').forEach(b=>b.onclick=()=>{if(b.dataset.rvall==='1')RVC.clear();else g.querySelectorAll('[data-rvt]').forEach(x=>RVC.add(x.dataset.rvt));renderRevDash()});
+  g.querySelectorAll('[data-rvall]').forEach(b=>b.onclick=()=>{if(b.dataset.rvall==='1'){RVC.clear();g.querySelectorAll('[data-rvo]').forEach(x=>RVO.add(x.dataset.rvo))}else{g.querySelectorAll('[data-rvt]').forEach(x=>RVC.add(x.dataset.rvt));RVO.clear()}renderRevDash()});
+  g.querySelectorAll('[data-rvo]').forEach(b=>b.onclick=()=>{const k=b.dataset.rvo;RVO.has(k)?RVO.delete(k):RVO.add(k);renderRevDash()});
   g.querySelectorAll('[data-gosub]').forEach(b=>b.onclick=()=>{$('#ovRev').classList.remove('open');goTo(b.dataset.gosub)});
   g.querySelectorAll('[data-read]').forEach(b=>b.onclick=()=>viewReport(L.find(a=>a.id==b.dataset.read),closeGen));
   g.querySelectorAll('[data-due]').forEach(x=>x.onchange=async()=>{try{await api('PUT',`/api/assignments/${x.dataset.due}`,{due_on:x.value});await loadAsg();renderRevDash()}catch(e){$('#eRv').textContent=e.message}});
   g.querySelectorAll('[data-wd]').forEach(b=>b.onclick=async()=>{const a=L.find(x=>x.id==b.dataset.wd);if(!confirm(`Withdraw ${a.reviewer}’s review? ${a.report?'Their report so far will be discarded. ':''}They’ll no longer be able to read the draft through it.`))return;
     try{await api('DELETE',`/api/assignments/${a.id}`);await loadAsg();renderRevDash()}catch(e){$('#eRv').textContent=e.message}});
-  const ua=g.querySelector('[data-asgun]');if(ua)ua.onclick=()=>assignDialog(S.secs.flatMap(sec=>sec.subs.filter(u=>!who(u.id).length&&(!RVCH||ch.has(u.id))).map(u=>u.id)));
+  g.querySelectorAll('[data-asgun]').forEach(b=>b.onclick=()=>assignDialog(S.secs.filter(sec=>b.dataset.asgun==='all'||sec.id===b.dataset.asgun).flatMap(sec=>sec.subs.filter(u=>!who(u.id).length&&(!RVCH||ch.has(u.id))).map(u=>u.id))));
 }
 async function assignDialog(pre){let people;try{people=await api('GET','/api/people')}catch(x){alert2(x);return}
   const d=SRV.doc,taken=new Set(SRV.asg.map(a=>a.reviewer_id)),changed=changedSet(),preset=new Set(pre||[]);
