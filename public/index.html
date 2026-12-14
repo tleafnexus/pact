@@ -141,7 +141,7 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
   </nav>
 
 <style>
-#main{padding:20px clamp(16px,3vw,40px) 80px;max-width:1040px}#main.wide{max-width:1600px}
+#main{padding:20px clamp(16px,3vw,40px) 80px;max-width:1040px}#main.cmpwide{max-width:1600px}
 .sechead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
 .sechead .lab{font-size:15px;font-weight:600;color:var(--mut);flex:none}
 .sechead input{flex:1;font-size:32px;font-weight:600;letter-spacing:-.02em;line-height:1.1;border:0;border-bottom:2px solid transparent;background:transparent;padding:2px 0}
@@ -797,7 +797,7 @@ function act(a,id,el){
   if(a==='link'){openLink(id,el);return}
   if(a==='goto'){goTo(id);return}
   if(a==='reason'){const r=document.getElementById('rs-'+id);if(r){r.hidden=false;r.querySelector('input').focus()}return}
-  if(a==='cmp'){CS.has(id)?CS.delete(id):(CS.add(id),EC.delete(id));renderMain();$('#main').classList.toggle('wide',CS.size>0);return}
+  if(a==='cmp'){CS.has(id)?CS.delete(id):(CS.add(id),EC.delete(id));renderMain();$('#main').classList.toggle('cmpwide',CS.size>0);document.querySelectorAll('#main textarea').forEach(grow);return}
   if(a==='copy'){const t=plain(id);navigator.clipboard?.writeText(t).then(()=>flash(el,'Copied'),()=>flash(el,'Copy blocked'));return}
   snap();const L=id?locate(id):null;
   switch(a){
