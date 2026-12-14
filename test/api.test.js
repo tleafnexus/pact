@@ -32,7 +32,7 @@ let docId, deptId, ids = {};
 test('setup creates the first admin, department and document', async () => {
   assert.equal((await A('GET', '/api/setup')).body.needed, true);
   assert.equal((await A('POST', '/api/setup', { username: 'Admin', name: 'Ada Admin', password: 'short', deptCode: 'ecd', deptName: 'Emergency Communications' })).status, 400);
-  const r = await A('POST', '/api/setup', { username: 'Admin', name: 'Ada Admin', password: 'longenough1', deptCode: 'ecd', deptName: 'Emergency Communications', sample: { title: 'ECD SOP', content: content() } });
+  const r = await A('POST', '/api/setup', { username: 'Admin', name: 'Ada Admin', password: 'longenough1', deptCode: 'bcecc', deptName: 'Emergency Communications', sample: { title: 'Dispatch SOP', content: content() } });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal((await A('GET', '/api/setup')).body.needed, false);
   const me = await A('GET', '/api/me');

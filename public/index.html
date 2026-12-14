@@ -340,7 +340,7 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
 <div class="ov" id="ovData" role="dialog" aria-modal="true" aria-labelledby="dTitle">
   <div class="dlg">
     <h2 id="dTitle">Save / load</h2>
-    <p class="sub2">Your work saves in this browser automatically. To keep a real copy or move it to another computer, copy or download the data below, and paste it back in later.</p>
+    <p class="sub2" id="dataNote">Your work saves in this browser automatically. To keep a real copy or move it to another computer, copy or download the data below, and paste it back in later.</p>
     <textarea id="jsonBox" spellcheck="false" aria-label="Manual data"></textarea>
     <div class="dfoot">
       <span id="dataMsg"></span>
@@ -887,7 +887,7 @@ document.addEventListener('dragend',()=>{drag=null;clearMark();document.querySel
 $('#mEdit').onclick=()=>setMode('edit');$('#mPrev').onclick=()=>setMode('prev');
 $('#bUndo').onclick=undo;$('#bRedo').onclick=redo;
 $('#pvSel').onchange=renderPreview;
-$('#bPrint').onclick=()=>{setMode('prev');$('#pvnote').textContent='Choose "Save as PDF" as the printer. If no print window opens, you are inside the Claude viewer, which blocks printing: open the page on Nexus or from the downloaded file.';setTimeout(()=>{try{window.print()}catch(x){}},50)};
+$('#bPrint').onclick=()=>{setMode('prev');$('#pvnote').textContent=SRV?'To make a PDF, choose "Save as PDF" as the printer.':'Choose "Save as PDF" as the printer. If no print window opens, you are inside the Claude viewer, which blocks printing: open the page on Nexus or from the downloaded file.';setTimeout(()=>{try{window.print()}catch(x){}},50)};
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('.ov').classList.remove('open'));
 document.querySelectorAll('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.target===o)o.classList.remove('open')}));
 
@@ -915,7 +915,9 @@ $('#f_lmode').onchange=e=>{snap();S.meta.logoMode=e.target.value;drawHead();rend
 $('#logoRm').onclick=()=>{snap();S.meta.logo='';$('#f_logo').value='';drawHead();renderAll();save()};
 
 const msg=t=>$('#dataMsg').textContent=t;
-$('#bData').onclick=()=>{$('#jsonBox').value=JSON.stringify(S,null,1);msg('');$('#ovData').classList.add('open')};
+$('#bData').onclick=()=>{$('#jsonBox').value=JSON.stringify(S,null,1);msg('');
+  if(SRV){$('#dTitle').textContent='Export / import';$('#dataNote').textContent='Download this draft as a PACT data file, or load one in to replace the draft. Loading changes only the draft; published versions stay as they are.'}
+  $('#ovData').classList.add('open')};
 $('#dCopy').onclick=()=>{navigator.clipboard?.writeText($('#jsonBox').value).then(()=>msg('Copied. Paste it into a .json file to keep it.'),()=>{$('#jsonBox').select();msg('Copy blocked: press Ctrl+C now.')})};
 $('#dDown').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([$('#jsonBox').value],{type:'application/json'}));a.download='sop-manual.json';document.body.appendChild(a);a.click();a.remove();msg('If nothing downloaded, the Claude viewer blocked it: use Copy instead.')};
 function loadText(txt){try{const d=JSON.parse(txt);if(!d||!Array.isArray(d.secs)||!d.meta)throw 0;snap();S=norm(d);fix();sel=S.secs[0]?.id;renderAll();save();msg('Loaded.')}catch(e){msg('That isn’t valid manual data.')}}
@@ -1093,8 +1095,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('#shell [data-go]
 /* ----- first-run setup and sign in ----- */
 function viewSetup(){
   showShell(`${topBar()}<div class="auth"><h2>Set up PACT</h2><p class="lede">Create the first department and your administrator account. You can add people and departments afterwards.</p>
-  <form class="form" id="fSetup"><label>Department short code<input name="deptCode" placeholder="ECD" required maxlength="20"></label>
-  <label>Department name<input name="deptName" placeholder="Emergency Communications Department" required></label>
+  <form class="form" id="fSetup"><label>Department short code<input name="deptCode" placeholder="BCECC" required maxlength="20"></label>
+  <label>Department name<input name="deptName" placeholder="Emergency Communications Center" required></label>
   <label>Your name<input name="name" required autocomplete="name"></label><label>Username<input name="username" required autocomplete="username"></label>
   <label>Password (10 characters or more)<input name="password" type="password" required minlength="10" autocomplete="new-password"></label>
   <label class="chk"><input type="checkbox" name="sample" checked> Start with the sample SOP (Sections V and VI)</label>
@@ -1170,7 +1172,7 @@ function newDocDialog(deptId){
 }
 function requestDialog(d){
   gen(`<h2>Request read access</h2><p class="sub2">${esc(d.code)} · ${esc(d.name)}. If approved, you can read its published SOPs. Someone there who handles access decides, and access lasts up to a year before it’s renewed.</p>
-  <form class="form" id="fReq"><label>Who you are and why you need access<textarea name="reason" rows="3" required placeholder="Union steward representing ECD dispatchers"></textarea></label>
+  <form class="form" id="fReq"><label>Who you are and why you need access<textarea name="reason" rows="3" required placeholder="Union steward representing dispatchers"></textarea></label>
   <div class="err" id="eReq"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Send request</button></div></form>`);
   $('#fReq').onsubmit=async e=>{e.preventDefault();try{await api('POST','/api/requests',{dept_id:d.id,reason:e.target.reason.value});closeGen();ME=await api('GET','/api/me');viewHome()}catch(x){$('#eReq').textContent=x.message}};
 }
@@ -1257,7 +1259,7 @@ async function openDoc(id,opt={}){if(!SRV||SRV.doc.id!==id)FLASH=null;
   SRV.baseSig=d.base?new Map(d.base.secs.flatMap(s=>s.subs.map(u=>[u.id,JSON.stringify([u.title,u.blocks,!!u.restricted])]))):null;
   S=norm(d.content);S.memos=d.memos||[];sel=S.secs[0]?.id;loadCollapse();hist=[];fut=[];blocked=false;dirty=false;snooze=false;
   showEditor();document.title=`${d.doc.title} · PACT`;
-  ['#mEdit','#bUndo','#bRedo','#bHead','#bData'].forEach(x=>$(x).hidden=RO());$('#dReset').hidden=true;
+  ['#mEdit','#bUndo','#bRedo','#bHead','#bData'].forEach(x=>$(x).hidden=RO());$('#dReset').hidden=true;$('#bData').textContent='Export / import';
   $('#status').textContent=SRV.view==='draft'?(RO()?'':'Saved'):'';
   setMode(RO()?'prev':'edit');
   initCompare(opt.compare);

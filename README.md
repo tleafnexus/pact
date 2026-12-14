@@ -12,7 +12,7 @@
 - **Who can read what:**
   - Published SOPs are readable by everyone with an account.
   - A document can be set to "department only."
-  - Single sections or subsections can be ticked **Department only**. People outside the department see a numbered placeholder ("6.3 Restricted to ECD staff"), so numbering matches for everyone.
+  - Single sections or subsections can be ticked **Department only**. People outside the department see a numbered placeholder ("6.3 Restricted to BCECC staff"), so numbering matches for everyone.
 - **Read-access requests:** someone outside a department (for example a union steward) can ask for read-only access. That department's admin approves it with a scope (published SOPs only, or including department-only parts) and an end date. Access lasts up to a year by default.
 - **Memos:**
   - Editors tag a memo to the sections or paragraphs it overrides and attach the signed PDF.
