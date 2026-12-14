@@ -36,6 +36,7 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .rvin{margin-top:8px;padding-left:4px}.rvtog2{border:0;background:none;padding:0;min-height:0;font:inherit;font-weight:600;color:inherit;cursor:pointer;text-align:left}.rvin>.rvsh{font-size:14px;font-weight:600}.rvnote{margin:6px 0 0;font-size:14px;color:var(--mut)}
 details.repsec{border:1px solid var(--line);border-radius:10px;padding:6px 12px;margin:0 0 12px}details.repsec>summary{display:flex;gap:12px;align-items:center;justify-content:space-between;cursor:pointer;padding:4px 0;list-style:none}
 details.repsec>summary::before{content:'▸';color:var(--mut)}details.repsec[open]>summary::before{content:'▾'}details.repsec[open]>summary{margin-bottom:8px}.rvdone{color:#2e7d4f;font-weight:700}
+details.curw{margin:6px 0 8px;font-size:14px}details.curw summary{cursor:pointer;color:var(--mut)}pre.curtx{white-space:pre-wrap;font:14px/1.45 var(--pf,Arial,sans-serif);background:var(--conc);border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin:6px 0;max-height:260px;overflow:auto;user-select:text}
 .rvtop.sticky{position:sticky;top:-4vh;z-index:2;background:var(--bg);margin:0 -22px 12px;padding:10px 22px;border-bottom:1px solid var(--line)}fieldset.repsub textarea{resize:vertical;min-height:2.3em}.addw{font-size:14px;margin:2px 0 0}
 .rchip{font-size:11px;padding:1px 6px;border-radius:9px;background:#dbe8ff;color:#123a7a;margin-left:6px;font-weight:600}
 .rvn{margin:-22px 0 12px;padding:6px 10px;border-left:4px solid #8aa;background:#f2f5f4;color:#222;font:13px/1.4 "Hanken Grotesk",sans-serif}.rvn.minor{border-color:#c9a227}.rvn.careful{border-color:#c0392b;background:#fbeeed}.rvn.none{border-color:#3a7d44}.rvn.mine{border-color:#2f6fd6;background:#eef4ff}
@@ -974,7 +975,10 @@ function linkList(q){const n=q.trim().toLowerCase();return XL.filter(x=>!n||(x.l
 function openLink(bid,btn){refMap();openCite(bid,btn);const c=$('#cite');
   c.innerHTML=`<input id="lkq" placeholder="Search by number or words" aria-label="Find the part to link to"><div class="lst2">${linkList('')}</div>`;
   const q=$('#lkq');q.oninput=()=>c.querySelector('.lst2').innerHTML=linkList(q.value);setTimeout(()=>q.focus())}
-function goTo(id){const s=secOf(id);if(!s)return;sel=s.id;const tu=s.subs.find(u=>u.id===id||JSON.stringify(u).includes(`"id":"${id}"`));if(tu&&EC.delete(tu.id))saveCollapse();setMode('edit');const el=document.querySelector(`#main [data-k][data-id="${id}"]`)||document.querySelector(`#main [data-id="${id}"]`);
+function goTo(id){const s=secOf(id);if(!s)return;sel=s.id;const tu=s.subs.find(u=>u.id===id||JSON.stringify(u).includes(`"id":"${id}"`));if(tu&&EC.delete(tu.id))saveCollapse();setMode('edit');
+  if(mode==='prev'){if(!['all',s.id].includes($('#pvSel').value)){$('#pvSel').value=s.id;renderPreview()}
+    const p=document.getElementById('r-'+id);if(p){p.scrollIntoView({block:'start'});p.classList.remove('flash');void p.offsetWidth;p.classList.add('flash')}return}
+  const el=document.querySelector(`#main [data-k][data-id="${id}"]`)||document.querySelector(`#main [data-id="${id}"]`);
   if(el){el.scrollIntoView({block:'center'});const h=el.querySelector(':scope>.row,:scope>.subhead')||el;h.classList.remove('flash');void h.offsetWidth;h.classList.add('flash')}}
 $('#pages').addEventListener('click',e=>{const g=e.target.closest('[data-asg]');if(g&&SRV){const a=SRV.asg.find(x=>x.id==g.dataset.asg);if(a)viewReport(a)}});
 $('#pages').addEventListener('click',e=>{const w=e.target.closest('[data-wc]');if(w){e.preventDefault();const el=document.getElementById('wc-'+w.dataset.wc);
@@ -1348,7 +1352,7 @@ function srvBar(){
   if(d.upcoming&&c.member&&!(v==='version'&&SRV.version===d.upcoming.version))note=(note?note+' ':'')+`Version ${d.upcoming.version} is approved and takes effect ${esc(fmtDate(d.upcoming.effective_on))}. Until then, readers see version ${d.published_version||'—'}.`;
   if(SRV.filtered)note=(note?note+' ':'')+`Some parts are for ${esc(d.dept_code)} staff only and are shown as placeholders.`;
   const A=SRV.assignment;
-  if(v==='draft'&&A)note=(note?note+' ':'')+`${esc(A.assigned_by)} asked you to review ${A.subs.length} subsection${A.subs.length>1?'s':''} of this draft${A.due_on?` by ${esc(fmtDate(A.due_on))}`:''}. Each one has a blue “You’re asked to review” marker, and “Show it” in your report takes you there. You can read the draft and its marked changes, but not change it.${A.status==='submitted'?' Your report is sent; you can still amend it until the draft is published.':''}`;
+  if(v==='draft'&&A)note=(note?note+' ':'')+`${esc(A.assigned_by)} asked you to review ${A.subs.length} subsection${A.subs.length>1?'s':''} of this draft${A.due_on?` by ${esc(fmtDate(A.due_on))}`:''}. Each one has a blue “You’re asked to review” marker, and “Show it” in your report takes you there. ${c.edit?'You can still edit the draft as usual; the report is separate.':'You can read the draft and its marked changes, but not change it.'}${A.status==='submitted'?' Your report is sent; you can still amend it until the draft is published.':''}`;
   const openAsg=SRV.asg.filter(a=>a.status==='open').length,sentAsg=SRV.asg.filter(a=>a.status==='submitted').length;
   el.innerHTML=`<button id="dbHome">← Documents</button><span class="dt2">${esc(d.title)}</span><span class="tag">${esc(d.dept_code)}</span><span class="st2" title="${st}">${st}</span><span class="sp"></span>
     ${c.readDraft?`<div class="seg" role="group" aria-label="Version"><button data-v="draft" aria-pressed="${v==='draft'}">Draft</button><button data-v="published" aria-pressed="${v==='published'||(v==='version'&&!(d.upcoming&&SRV.version===d.upcoming.version))}"${d.published_version?'':' disabled'}>Published</button>${d.upcoming?`<button data-ver="${d.upcoming.version}" aria-pressed="${v==='version'&&SRV.version===d.upcoming.version}">Upcoming</button>`:''}</div>`:''}
@@ -1520,6 +1524,7 @@ function reportDialog(){const A=SRV.assignment,r=A.report||{overall:'',notes:{}}
     <form class="form" id="fRep">${S.secs.map((sec,si)=>({sec,si,ids:sec.subs.map(u=>u.id).filter(id=>A.subs.includes(id))})).filter(x=>x.ids.length).map(({sec,si,ids})=>`<details class="repsec" open data-sec="${sec.id}"><summary><b>${esc(secLab(si))}${sec.title?' · '+esc(sec.title):''}</b><span class="rvbar" data-sbar></span></summary>
       ${ids.map(id=>{const n=r.notes[id]||{};return`<fieldset class="repsub" data-sid="${id}"><legend><span class="rvdone" aria-hidden="true"></span>${subLbl(id)} <button type="button" class="lnk" data-show="${id}">Show it</button></legend>
       <div class="radios">${Object.entries(RATE).map(([k,l])=>`<label><input type="radio" name="r-${id}" value="${k}"${n.rating===k?' checked':''}> ${l}</label>`).join('')}</div>
+      <details class="curw"><summary>Current wording in the draft</summary><pre class="curtx">${esc(plain(id))}</pre><button type="button" class="lnk" data-copyw="${id}">Copy</button> · <button type="button" class="lnk" data-startw="${id}">Start my suggested wording from this</button></details>
       <label>Notes<textarea name="t-${id}" rows="1" placeholder="What you see, and any impact">${esc(n.text||'')}</textarea></label>
       <button type="button" class="lnk addw" data-addw="${id}"${n.wording?' hidden':''}>+ Add suggested wording</button>
       <label${n.wording?'':' hidden'} data-wl="${id}">Suggested wording<textarea name="w-${id}" rows="2">${esc(n.wording||'')}</textarea></label></fieldset>`}).join('')}</details>`).join('')}
@@ -1531,10 +1536,15 @@ function reportDialog(){const A=SRV.assignment,r=A.report||{overall:'',notes:{}}
       fs.forEach(x=>x.querySelector('.rvdone').textContent=x.querySelector('input[type=radio]:checked')?'✓ ':'○ ');d.querySelector('[data-sbar]').innerHTML=bar(m,fs.length)});
     $('#repAll').innerHTML=bar(all,A.subs.length,`${all} of ${A.subs.length} subsection${A.subs.length>1?'s':''} rated`)};
   prog();f.addEventListener('change',e=>{if(e.target.type==='radio')prog()});
-  f.querySelectorAll('[data-addw]').forEach(b=>b.onclick=()=>{b.hidden=true;const l=f.querySelector(`[data-wl="${b.dataset.addw}"]`);l.hidden=false;l.querySelector('textarea').focus()});
+  const openW=id=>{f.querySelector(`[data-addw="${id}"]`).hidden=true;const l=f.querySelector(`[data-wl="${id}"]`);l.hidden=false;return l.querySelector('textarea')};
+  f.querySelectorAll('[data-addw]').forEach(b=>b.onclick=()=>openW(b.dataset.addw).focus());
+  f.querySelectorAll('[data-copyw]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(plain(b.dataset.copyw));b.textContent='Copied'}catch(e){const r=document.createRange();r.selectNodeContents(b.closest('details').querySelector('pre'));getSelection().removeAllRanges();getSelection().addRange(r);b.textContent='Selected: press Ctrl+C'}});
+  f.querySelectorAll('[data-startw]').forEach(b=>b.onclick=()=>{const t=openW(b.dataset.startw);if(t.value.trim()&&!confirm('Replace what you’ve written in Suggested wording with the current wording?'))return;t.value=plain(b.dataset.startw);t.dispatchEvent(new Event('input'));t.focus()});
   f.querySelectorAll('textarea').forEach(t=>{const g=()=>{t.style.height='auto';t.style.height=t.scrollHeight+2+'px'};t.addEventListener('input',g);setTimeout(g)});
   $('#genBody').querySelectorAll('[data-rall]').forEach(b=>b.onclick=()=>f.querySelectorAll('.repsec').forEach(d=>d.open=b.dataset.rall==='1'));
-  f.querySelectorAll('[data-show]').forEach(b=>b.onclick=()=>{closeGen();goTo(b.dataset.show)});
+  f.querySelectorAll('[data-show]').forEach(b=>b.onclick=async()=>{const rep=gather();
+    try{await api('PUT',`/api/assignments/${A.id}`,{report:rep});A.report=rep}catch(e){}
+    closeGen();goTo(b.dataset.show);barNote('Your report is saved. Click “'+(A.status==='submitted'?'Your report (sent)':'Write your report')+'” to go back to it.')});
   const gather=()=>({overall:f.overall.value,notes:Object.fromEntries(A.subs.map(id=>[id,{rating:(f.querySelector(`[name="r-${id}"]:checked`)||{}).value||'',text:f[`t-${id}`].value,wording:f[`w-${id}`].value}]))});
   const go=async send=>{const rep=gather();
     if(send&&A.subs.some(id=>!rep.notes[id].rating)&&!confirm('Some subsections don’t have a rating yet. Send the report anyway?'))return;
