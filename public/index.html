@@ -1190,20 +1190,169 @@ async function viewHome(){
   if($('#goReq'))$('#goReq').onclick=()=>{adminTab='requests';location.hash='admin'};
   $('#shell').querySelectorAll('[data-req]').forEach(b=>b.onclick=()=>requestDialog(ME.depts.find(d=>d.id===+b.dataset.req)));
 }
+/* ---------- Import from Word (.docx) ----------
+   Read in the browser (nothing is uploaded until the draft is created). Word's heading styles
+   become sections and subsections and its automatic numbering levels become paragraphs and list
+   levels; typed numbers ("1.2.3", "A.", "1.", "a.") and indents are the fallback, as in the scan
+   import. Typed paragraph numbers are dropped because PACT renumbers. A summary lists what was
+   found and what was left out, so the person knows what to proofread. */
+async function docxRead(buf){const dv=new DataView(buf),u8=new Uint8Array(buf);let e=u8.length-22;
+  while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('That isn’t a Word (.docx) file. In Word, use File → Save As → Word Document (.docx).');
+  const n=dv.getUint16(e+10,true),files={};let p=dv.getUint32(e+16,true);const td=new TextDecoder();
+  for(let i=0;i<n&&dv.getUint32(p,true)===0x02014b50;i++){const nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true);
+    files[td.decode(u8.subarray(p+46,p+46+nl))]={m:dv.getUint16(p+10,true),size:dv.getUint32(p+20,true),off:dv.getUint32(p+42,true)};p+=46+nl+xl+cl}
+  const read=async name=>{const f=files[name];if(!f)return null;const s=f.off+30+dv.getUint16(f.off+26,true)+dv.getUint16(f.off+28,true),d=u8.subarray(s,s+f.size);
+    if(f.m===0)return td.decode(d);if(f.m!==8)throw new Error('PACT can’t read how this Word file is compressed. Open it in Word and save it again as .docx.');
+    return await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()};
+  return{names:Object.keys(files),read}}
+const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const wk=(el,name)=>el?[...el.children].filter(c=>c.localName===name):[];
+const w1=(el,name)=>wk(el,name)[0]||null;
+const wv=(el,name)=>{const x=w1(el,name);return x?x.getAttributeNS(W,'val'):null};
+const xmlDoc=t=>new DOMParser().parseFromString(t,'application/xml');
+const SMALL=new Set(['a','an','and','as','at','by','for','in','of','on','or','the','to','with','vs']);
+const unCaps=t=>/[a-z]/.test(t)||!/[A-Z]{2}/.test(t)?t:t.toLowerCase().replace(/(^|[\s\-–(/])([a-z])/g,(m,a,b)=>a+b.toUpperCase()).split(' ').map((w,i)=>i&&SMALL.has(w.toLowerCase())?w.toLowerCase():w).join(' ');
+async function importDocx(buf,fileName){
+  const z=await docxRead(buf),doc=await z.read('word/document.xml');if(!doc)throw new Error('That file has no Word document inside it.');
+  const D=xmlDoc(doc),St=xmlDoc(await z.read('word/styles.xml')||'<x/>'),Nm=xmlDoc(await z.read('word/numbering.xml')||'<x/>');
+  const skip={images:0,textboxes:0,tables:0,cover:0,signatures:0,empty:0,tracked:0,headers:0,footnotes:0,comments:0};
+  // styles: heading level, Title, inherited numbering and indent
+  const styles={};[...St.getElementsByTagNameNS(W,'style')].forEach(s=>{if(s.getAttributeNS(W,'type')!=='paragraph')return;const ppr=w1(s,'pPr');
+    styles[s.getAttributeNS(W,'styleId')]={name:(wv(s,'name')||'').toLowerCase(),based:wv(s,'basedOn'),outline:ppr&&wv(ppr,'outlineLvl'),num:ppr&&w1(ppr,'numPr'),ind:ppr&&w1(ppr,'ind')}});
+  const sty=(id,f,d=0)=>{const s=styles[id];if(!s||d>8)return null;const v=f(s);return v!=null?v:sty(s.based,f,d+1)};
+  const headLevel=id=>sty(id,s=>{const m=/^heading\s*(\d)$/.exec(s.name);if(m)return+m[1];if(s.name==='title')return 0;if(s.outline!=null&&+s.outline<9)return+s.outline+1;return null});
+  // numbering: numId -> level formats
+  const abs={};[...Nm.getElementsByTagNameNS(W,'abstractNum')].forEach(a=>{const L={};wk(a,'lvl').forEach(l=>{L[l.getAttributeNS(W,'ilvl')]={fmt:wv(l,'numFmt')||'decimal',text:wv(l,'lvlText')||''}});abs[a.getAttributeNS(W,'abstractNumId')]=L});
+  const nums={};[...Nm.getElementsByTagNameNS(W,'num')].forEach(n=>{const L={...(abs[wv(n,'abstractNumId')]||{})};wk(n,'lvlOverride').forEach(o=>{const l=w1(o,'lvl');if(l)L[o.getAttributeNS(W,'ilvl')]={fmt:wv(l,'numFmt')||'decimal',text:wv(l,'lvlText')||''}});nums[n.getAttributeNS(W,'numId')]=L});
+  const twips=x=>x?+(x.getAttributeNS(W,'left')||x.getAttributeNS(W,'start')||0):0;
+  // text of a paragraph with **bold**, __underline__ and *italic*
+  const runText=p=>{const seg=[];const on=(rpr,n)=>{const x=w1(rpr,n);if(!x)return false;const v=x.getAttributeNS(W,'val');return!(v==='0'||v==='false'||v==='none')};
+    const walk=el=>{for(const c of el.children){const k=c.localName;
+      if(k==='r'){const rpr=w1(c,'rPr'),f={b:on(rpr,'b'),i:on(rpr,'i'),u:on(rpr,'u')};
+        for(const x of c.children){if(x.localName==='t')seg.push({t:x.textContent,...f});else if(x.localName==='tab')seg.push({t:'\t',...f});else if(x.localName==='br'&&x.getAttributeNS(W,'type')!=='page'||x.localName==='cr')seg.push({t:'\n'});
+          else if(x.localName==='drawing'||x.localName==='pict'||x.localName==='object'){if(x.getElementsByTagNameNS(W,'txbxContent').length)skip.textboxes++;else skip.images++}}}
+      else if(k==='del'||k==='moveFrom'){skip.tracked++}
+      else if(k==='ins'||k==='moveTo'){skip.tracked++;walk(c)}
+      else if(k==='hyperlink'||k==='smartTag'||k==='fldSimple'||k==='sdt'||k==='sdtContent'||k==='customXml')walk(c)
+      else if(k==='commentRangeStart')skip.comments++}};
+    walk(p);
+    let out='',plain='';const mk=s=>s.b?'**':'';
+    // merge neighbours with the same formatting, keep spaces outside the markers
+    const m=[];seg.forEach(s=>{const l=m[m.length-1];if(l&&l.b===s.b&&l.i===s.i&&l.u===s.u)l.t+=s.t;else m.push({...s})});
+    m.forEach(s=>{plain+=s.t;const lead=s.t.match(/^\s*/)[0],trail=s.t.slice(lead.length).match(/\s*$/)[0],core=s.t.slice(lead.length,s.t.length-trail.length);
+      if(!core){out+=s.t;return}let w=core;if(s.i&&!s.b)w=`*${w}*`;if(s.u)w=`__${w}__`;if(s.b)w=`**${w}**`;out+=lead+w+trail});
+    const allBold=m.filter(s=>s.t.trim()).length>0&&m.filter(s=>s.t.trim()).every(s=>s.b);
+    return{text:out.replace(/[ \t]+\n/g,'\n').trim(),plain:plain.replace(/\s+/g,' ').trim(),allBold}};
+  // walk the body in order
+  const items=[];
+  const body=D.getElementsByTagNameNS(W,'body')[0];
+  const walkBody=el=>{for(const c of el.children){const k=c.localName;
+    if(k==='p'){const ppr=w1(c,'pPr'),sid=ppr&&wv(ppr,'pStyle'),np=ppr&&w1(ppr,'numPr')||sty(sid,s=>s.num),r=runText(c);
+      let num=null;if(np){const id=wv(np,'numId'),il=+(wv(np,'ilvl')||0);if(id&&id!=='0'){const L=nums[id]||{};num={id,ilvl:il,...(L[il]||{fmt:'decimal',text:''})}}}
+      items.push({k:'p',...r,head:sid?headLevel(sid):null,num,ind:twips(ppr&&w1(ppr,'ind'))||twips(sty(sid,s=>s.ind))})}
+    else if(k==='tbl'){skip.tables++;const rows=[...c.getElementsByTagNameNS(W,'tr')].map(tr=>wk(tr,'tc').map(tc=>[...tc.getElementsByTagNameNS(W,'p')].map(p=>runText(p).text).filter(Boolean).join(' / ')).join(' | ')).filter(x=>x.replace(/[|\s]/g,''));items.push({k:'tbl',rows})}
+    else if(k==='sdt'||k==='sdtContent'||k==='customXml')walkBody(c)}};
+  walkBody(body);
+  for(const n of z.names){if(/^word\/(header|footer)\d*\.xml$/.test(n)){const t=xmlDoc(await z.read(n)).documentElement.textContent.trim();if(t)skip.headers++}}
+  if(z.names.includes('word/footnotes.xml'))skip.footnotes=Math.max(0,xmlDoc(await z.read('word/footnotes.xml')).getElementsByTagNameNS(W,'footnote').length-2);
+  // patterns for typed numbers and markers
+  const RX_SEC=/^(?:section|chapter|part|article)\s+([ivxlc]+|\d+)\b\s*[:.\-–—]?\s*(.*)$/i,RX_SUB=/^(\d+)\.(\d+)\.?\s+(\S.*)$/,RX_PAR=/^(\d+)\.(\d+)\.(\d+)\.?\s+/,
+    RX_MK=/^\(?(?:([A-Z])|(\d{1,2})|([a-z])|(i{1,3}|iv|v|vi{1,3}|ix|x))[.)]\s+/,RX_BUL=/^[•·▪◦‣○■□➢✓\-–]\s+/;
+  const strip=(t,re)=>t.replace(re,'');
+  const cleanTitle=t=>unCaps(t.replace(/\*\*|__|\*/g,'').replace(/^(?:section|chapter|part|article)\s+(?:[ivxlc]+|\d+)\b\s*[:.\-–—]*\s*/i,'').replace(/^\d+(?:\.\d+)*\.?\s+/,'').replace(/^[IVXLC]+[.:)]\s+/,'').trim());
+  // which heading levels are sections and subsections
+  const levels=[...new Set(items.filter(x=>x.k==='p'&&x.head>0&&x.plain).map(x=>x.head))].sort();
+  const chain=x=>x.num&&x.num.fmt!=='bullet'?(x.num.text.match(/%\d/g)||[]).length:0;
+  const chainMode=!levels.length&&items.some(x=>x.k==='p'&&chain(x)>=3)&&items.some(x=>x.k==='p'&&chain(x)===1);
+  let secL=levels[0],subL=levels[1];
+  const isSecLike=x=>chainMode?chain(x)===1:x.head===secL||(!levels.length&&x.allBold&&x.plain.length<=120&&RX_SEC.test(x.plain));
+  const anyPrefixed=items.some(x=>x.k==='p'&&isSecLike(x)&&RX_SEC.test(x.plain));
+  const isSubLike=x=>chainMode?chain(x)===2:subL?x.head===subL:(x.plain.length<=100&&RX_SUB.test(x.plain)&&!RX_PAR.test(x.plain)&&(x.allBold||!/[.;:]$/.test(x.plain)));
+  // build
+  const secs=[];let sec=null,sub=null,pre=null,stack=[],inPre=false,seenSec=false,base=null,cover=[];
+  const newSub=t=>{sub={id:uid(),title:t,by:'',date:'',restricted:false,blocks:[]};sec.subs.push(sub);stack=[];base=null};
+  const lastBlock=()=>sub&&sub.blocks[sub.blocks.length-1];
+  const addItem=(text,depth)=>{let b=lastBlock();if(!b){b={id:uid(),type:'t',text:'',items:[]};sub.blocks.push(b)}
+    let arr=b.items;for(let d=0;d<depth;d++){if(!arr.length)arr.push({id:uid(),text:'',items:[]});arr=arr[arr.length-1].items}arr.push({id:uid(),text,items:[]})};
+  const lastItem=()=>{const b=lastBlock();if(!b)return null;let it=null,arr=b.items;while(arr.length){it=arr[arr.length-1];arr=it.items}return it};
+  const kindOf=(m,prevKinds)=>m[1]?(m[1]==='I'&&prevKinds.includes('i')?'i':'A'):m[2]?'1':m[3]?(m[3]==='i'&&!prevKinds.includes('a')?'i':'a'):'i';
+  const counts={secs:0,subs:0,paras:0,items:0,heads:0,caps:0,typed:0,bold:0};let start=1;
+  const fromRoman=r=>{const v={I:1,V:5,X:10,L:50,C:100};let n=0;r=r.toUpperCase();for(let i=0;i<r.length;i++){const a=v[r[i]],b=v[r[i+1]]||0;n+=a<b?-a:a}return n||1};
+  for(const x of items){
+    if(x.k==='tbl'){if(!sub){skip.cover++;continue}const b={id:uid(),type:'t',text:x.rows.join('\n'),items:[]};sub.blocks.push(b);continue}
+    if(!x.plain){skip.empty++;continue}
+    if(/_{4,}/.test(x.plain)&&x.plain.length<160&&/approv|sign|director|date/i.test(x.plain)){skip.signatures++;continue}
+    if(x.head===0){skip.cover++;continue}
+    // sections
+    if(isSecLike(x)&&(!anyPrefixed||RX_SEC.test(x.plain)||seenSec)){
+      if(anyPrefixed&&!RX_SEC.test(x.plain)&&!seenSec)0;else{seenSec=true;inPre=false;const t=cleanTitle(x.text);if(/[A-Z]{3}/.test(x.plain)&&!/[a-z]/.test(x.plain))counts.caps++;
+        if(!counts.secs){const mm=RX_SEC.exec(x.plain);if(mm)start=/^\d+$/.test(mm[1])?+mm[1]:fromRoman(mm[1])}
+        sec={id:uid(),title:t,restricted:false,subs:[]};secs.push(sec);counts.secs++;sub=null;continue}}
+    // before the first section: preamble titles (headings, or bold lines) start preamble parts; the rest is cover text
+    if(!seenSec){if((x.head&&x.head>0)||(x.allBold&&x.plain.length<=80)){if(!pre){pre={id:uid(),title:'Preamble',pre:true,restricted:false,subs:[]};secs.push(pre)}sec=pre;inPre=true;newSub(cleanTitle(x.text));counts.subs++;continue}
+      if(!inPre){skip.cover++;continue}}
+    if(!sec){skip.cover++;continue}
+    if(!inPre&&isSubLike(x)){const t=cleanTitle(x.text);if(/[A-Z]{3}/.test(x.plain)&&!/[a-z]/.test(x.plain))counts.caps++;newSub(t);counts.subs++;continue}
+    if(!sub)newSub(sec.title),counts.subs++;
+    if(x.head&&x.head>0){sub.blocks.push({id:uid(),type:'h',text:x.text.replace(/\*\*|__|\*/g,'').replace(/^\d+(?:\.\d+)*\.?\s+/,''),items:[]});counts.heads++;stack=[];continue}
+    // Word's automatic numbering
+    if(chainMode&&chain(x)>=3){const k=chain(x);if(k===3){sub.blocks.push({id:uid(),type:'p',text:x.text,items:[]});counts.paras++}else{addItem(x.text,k-4);counts.items++}continue}
+    if(x.num&&x.num.fmt!=='none'){
+      if(base==null||x.num.ilvl<base)base=x.num.ilvl;
+      const top=x.num.ilvl===base,isPara=top&&x.num.fmt==='decimal'&&!inPre;
+      if(isPara){sub.blocks.push({id:uid(),type:'p',text:x.text,items:[]});counts.paras++}
+      else{addItem(x.text,Math.max(0,x.num.ilvl-base-(lastBlock()&&lastBlock().type==='p'||!top?1:0)));counts.items++}
+      continue}
+    // typed paragraph numbers
+    if(RX_PAR.test(x.plain)&&!inPre){sub.blocks.push({id:uid(),type:'p',text:strip(x.text,/^(?:\*\*)?\d+\.\d+\.\d+\.?(?:\*\*)?\s+/),items:[]});counts.paras++;counts.typed++;stack=[];continue}
+    // typed list markers, depth from marker kind and indent
+    const m=RX_MK.exec(x.plain),bul=RX_BUL.test(x.plain);
+    if((m||bul)&&(sub.blocks.length||inPre)){const kind=bul?'b':kindOf(m,stack.map(s=>s.kind));let i=stack.length-1;
+      while(i>=0&&!(stack[i].kind===kind&&Math.abs(stack[i].ind-x.ind)<=360))i--;
+      if(i>=0)stack.length=i+1;else{while(stack.length&&x.ind+180<stack[stack.length-1].ind)stack.pop();stack.push({kind,ind:x.ind})}
+      addItem(strip(x.text,bul?RX_BUL:/^\(?(?:[A-Za-z]|\d{1,2}|i{1,3}|iv|v|vi{1,3}|ix|x)[.)]\s+/),stack.length-1);counts.items++;counts.typed++;continue}
+    // an indented line right after a paragraph or list item continues it
+    const li=lastItem(),lb=lastBlock();
+    if(x.ind>=540&&(li||lb&&lb.type==='p')&&!inPre){const t=li||lb;t.text+=(t.text?'\n':'')+x.text;continue}
+    // a short all-bold line inside a subsection is a heading
+    if(x.allBold&&x.plain.length<=80&&!/[.;]$/.test(x.plain)){sub.blocks.push({id:uid(),type:'h',text:x.text.replace(/\*\*/g,''),items:[]});counts.heads++;counts.bold++;stack=[];continue}
+    sub.blocks.push({id:uid(),type:'t',text:x.text,items:[]});stack=[]}
+  // drop empty preamble, and sections with nothing in them stay (the person may fill them)
+  const out=secs.filter(s=>s.subs.length||!s.pre);
+  const title=(items.find(x=>x.k==='p'&&x.head===0&&x.plain)||{}).plain||fileName.replace(/\.docx$/i,'');
+  return{content:{meta:{},secs:out,refs:[],memos:[]},title:unCaps(title),counts,skip,start}}
+window.pactImportDocx=importDocx; // for the import test (tools/test_docx_import.py)
+function docxSummary(r){const c=r.counts,s=r.skip,n=(k,one,many)=>`${k} ${k===1?one:many}`;
+  const found=`${n(c.secs,'section','sections')}, ${n(c.subs,'subsection','subsections')}, ${n(c.paras,'numbered paragraph','numbered paragraphs')} and ${n(c.items,'list item','list items')}${c.heads?`, plus ${n(c.heads,'heading','headings')} inside subsections`:''}.`;
+  const left=[s.cover&&n(s.cover,'line of cover page or title text before the first section','lines of cover page or title text before the first section'),s.images&&n(s.images,'picture','pictures'),s.textboxes&&n(s.textboxes,'text box','text boxes'),
+    s.headers&&'page headers and footers (PACT makes its own)',s.footnotes&&n(s.footnotes,'footnote','footnotes'),s.signatures&&n(s.signatures,'signature line','signature lines'),s.comments&&'Word comments'].filter(Boolean);
+  const check=[c.typed&&`Typed numbers were removed from ${n(c.typed,'paragraph or list item','paragraphs and list items')}; PACT numbers them itself. Check the list levels.`,
+    s.tables&&`${n(s.tables,'table was','tables were')} brought in as plain text, one row per line with “|” between cells.`,
+    c.caps&&`${n(c.caps,'title in ALL CAPS was','titles in ALL CAPS were')} changed to Title Case.`,c.bold&&(c.bold===1?'1 bold line was made a heading inside its subsection.':`${c.bold} bold lines were made headings inside their subsections.`),
+    s.tracked&&'This file had tracked changes; PACT used the text as if every change were accepted.'].filter(Boolean);
+  return`<div class="box"><b>Found:</b> ${found}${left.length?`<p style="margin:6px 0 0"><b>Left out:</b> ${left.join('; ')}.</p>`:''}${check.length?`<p style="margin:6px 0 0"><b>Worth checking:</b></p><ul style="margin:2px 0 0">${check.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}<p style="margin:6px 0 0">Approval names and dates are filled in when you first publish, as with a scanned SOP. Proofread before publishing.</p></div>`}
 function newDocDialog(deptId){
   gen(`<h2>New document</h2><form class="form" id="fNew"><label>Title<input name="title" required placeholder="Standard Operating Procedures"></label>
   <label>Type<select name="type"><option value="sop">SOP</option><option value="training">Training</option><option value="reference">Reference</option><option value="other">Other</option></select></label>
   <label>Who can read it once it’s published<select name="visibility"><option value="all">Everyone with a PACT account</option><option value="department">This department only</option></select></label>
-  <label>Start from<select name="from"><option value="blank">A blank document</option><option value="sample">The sample SOP (Sections V and VI)</option><option value="json">A PACT data file (.json): an imported SOP, or data saved from the browser version</option></select></label>
+  <label>Start from<select name="from"><option value="blank">A blank document</option><option value="sample">The sample SOP (Sections V and VI)</option><option value="docx">A Word document (.docx)</option><option value="json">A PACT data file (.json)</option></select></label>
+  <div id="docxWrap" hidden><label>Word document<input type="file" id="docxFile" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label><p class="sub2" style="margin:4px 0 0">Older .doc files: open them in Word and use File → Save As → Word Document (.docx) first.</p><div id="docxOut"></div></div>
   <label id="jsonWrap" hidden>Open the .json file, or paste its contents<textarea name="json" rows="5" style="font:13px ui-monospace,monospace"></textarea><input type="file" id="jsonFile" accept=".json,application/json"></label>
   <div class="err" id="eNew"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Create</button></div></form>`);
   const f=$('#fNew');f.type.onchange=()=>{f.visibility.value=f.type.value==='sop'?'all':'department'};
-  f.from.onchange=()=>$('#jsonWrap').hidden=f.from.value!=='json';
+  let DX=null;
+  f.from.onchange=()=>{$('#jsonWrap').hidden=f.from.value!=='json';$('#docxWrap').hidden=f.from.value!=='docx'};
+  $('#docxFile').onchange=async e=>{const x=e.target.files[0];DX=null;$('#docxOut').innerHTML='';$('#eNew').textContent='';if(!x)return;
+    $('#docxOut').innerHTML='<p class="sub2">Reading the document…</p>';
+    try{DX=await importDocx(await x.arrayBuffer(),x.name);if(!f.title.value.trim())f.title.value=DX.title;$('#docxOut').innerHTML=docxSummary(DX)}
+    catch(er){$('#docxOut').innerHTML='';$('#eNew').textContent=er.message||'PACT couldn’t read that Word file.'}};
   $('#jsonFile').onchange=e=>{const x=e.target.files[0];if(x)x.text().then(t=>f.json.value=t)};
   f.onsubmit=async e=>{e.preventDefault();let content;
-    try{if(f.from.value==='sample')content=sampleContent();else if(f.from.value==='json'){content=JSON.parse(f.json.value);if(!Array.isArray(content.secs))throw 0}
+    if(f.from.value==='docx'&&!DX){$('#eNew').textContent='Choose a Word document first.';return}
+    try{if(f.from.value==='sample')content=sampleContent();else if(f.from.value==='docx'){content={...DX.content,meta:{...sampleContent().meta,org:ME.depts.find(d=>d.id===deptId).name}}}else if(f.from.value==='json'){content=JSON.parse(f.json.value);if(!Array.isArray(content.secs))throw 0}
       else{content={meta:{...sampleContent().meta,org:ME.depts.find(d=>d.id===deptId).name},secs:[],refs:[],memos:[]}}
-      if(f.from.value!=='json'){content.meta.logo='';content.meta.logoMode='dept'}}
+      if(f.from.value!=='json'){content.meta.logo='';content.meta.logoMode='dept'}
+      if(f.from.value==='docx'){content.meta.start=DX.start;content.meta.coverTitle=''}}
     catch(x){$('#eNew').textContent='That isn’t valid PACT data.';return}
     try{const r=await api('POST','/api/docs',{dept_id:deptId,title:f.title.value,type:f.type.value,visibility:f.visibility.value,content});closeGen();location.hash='doc-'+r.id}
     catch(x){$('#eNew').textContent=x.message}};
