@@ -735,9 +735,10 @@ app.post('/api/docs/:id/files', wrap(async (req, res, next) => {
   if (!acc.edit) fail(403, 'You need editor access to upload files.');
   await new Promise((ok, bad) => upload.single('file')(req, res, e => (e ? bad(new HttpError(400, e.code === 'LIMIT_FILE_SIZE' ? 'Files can be up to 25 MB.' : 'That upload didn’t work.')) : ok())));
   if (!req.file) fail(400, 'Upload a PDF, PNG, JPG or WebP file.');
+  const isPic = /^image\//.test(req.file.mimetype);
   const id = uid();
   await db('files').insert({ id, doc_id: doc.id, name: str(req.file.originalname, 255) || 'memo.pdf', mime: req.file.mimetype, size: req.file.size, stored: req.file.filename, uploaded_by: req.user.id, created_at: now() });
-  await audit(req, doc.dept_id, 'file.upload', `doc:${doc.id}`, { name: req.file.originalname });
+  await audit(req, doc.dept_id, isPic ? 'picture.upload' : 'file.upload', `doc:${doc.id}`, { name: req.file.originalname });
   res.json({ id, name: req.file.originalname });
 }));
 app.get('/api/files/:fid', wrap(async (req, res) => {
@@ -745,13 +746,26 @@ app.get('/api/files/:fid', wrap(async (req, res) => {
   const f = await db('files').where({ id: req.params.fid }).first();
   if (!f) fail(404, 'File not found.');
   const { doc, acc } = await ctxDoc(req, f.doc_id);
-  if (!acc.readDraft) {
-    // Readers may open a file only through a memo they can see.
-    let memos = await memosOf(doc.id);
-    if (!acc.seeRestricted) memos = filterMemos(memos, filterRestricted(JSON.parse((await db('doc_versions').where({ doc_id: doc.id, version: doc.published_version }).first()).content)).hidden);
-    if (!memos.some(m => m.file && m.file.id === f.id)) fail(404, 'File not found.');
+  if (!acc.readDraft || (!acc.seeRestricted && acc.assignment)) {
+    // Readers may open a file only through something they can see: a memo, or a picture in a part
+    // of the document they can read (a picture in a department-only part stays restricted with it).
+    const tag = `[img:${f.id}:`;
+    const visible = c => (acc.seeRestricted ? c : filterRestricted(c, new Set(acc.assignment ? acc.assignment.subs : [])).content);
+    let ok = false;
+    if (acc.assignment && JSON.stringify(visible(JSON.parse(doc.draft))).includes(tag)) ok = true;
+    if (!ok && doc.published_version) {
+      const vs = await db('doc_versions').where({ doc_id: doc.id }).andWhere('version', '<=', doc.published_version).select('content');
+      ok = vs.some(v => JSON.stringify(visible(JSON.parse(v.content))).includes(tag));
+      if (!ok) {
+        let memos = await memosOf(doc.id);
+        if (!acc.seeRestricted) memos = filterMemos(memos, filterRestricted(JSON.parse((await db('doc_versions').where({ doc_id: doc.id, version: doc.published_version }).first()).content)).hidden);
+        ok = memos.some(m => m.file && m.file.id === f.id);
+      }
+    }
+    if (!ok) fail(404, 'File not found.');
   }
   res.setHeader('Content-Type', f.mime);
+  res.setHeader('Cache-Control', 'private, max-age=86400');
   res.setHeader('Content-Disposition', `inline; filename="${f.name.replace(/[^\w.\- ]/g, '_')}"`);
   res.sendFile(path.join(UPLOAD_DIR, f.stored));
 }));

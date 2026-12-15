@@ -36,6 +36,7 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .rvin{margin-top:8px;padding-left:4px}.rvtog2{border:0;background:none;padding:0;min-height:0;font:inherit;font-weight:600;color:inherit;cursor:pointer;text-align:left}.rvin>.rvsh{font-size:14px;font-weight:600}.rvnote{margin:6px 0 0;font-size:14px;color:var(--mut)}
 details.repsec{border:1px solid var(--line);border-radius:10px;padding:6px 12px;margin:0 0 12px}details.repsec>summary{display:flex;gap:12px;align-items:center;justify-content:space-between;cursor:pointer;padding:4px 0;list-style:none}
 details.repsec>summary::before{content:'▸';color:var(--mut)}details.repsec[open]>summary::before{content:'▾'}details.repsec[open]>summary{margin-bottom:8px}.rvdone{color:#2e7d4f;font-weight:700}
+.picprev{background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px;margin:0 0 12px;text-align:center}.picprev img{max-width:100%;max-height:260px}
 .sg,.sgcard{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:8px 0;background:var(--bg)}.sg.accepted,.sg.modified,.sgcard.done.accepted,.sgcard.done.modified{border-color:#8cc5a0}.sg.rejected,.sgcard.done.rejected{border-color:#e0a8a1;opacity:.85}
 .sg .rh,.sgcard .rh{display:flex;gap:8px;justify-content:space-between;align-items:center;margin-bottom:4px}.sgcols{display:grid;grid-template-columns:1fr 1fr;gap:10px}.sglab{display:block;font-size:12px;font-weight:600;color:var(--mut)}
 .sgtx{white-space:pre-wrap;padding:6px 8px;border-radius:6px;background:var(--conc);font-size:14px;line-height:1.45}mark.cins{background:#cdebd6;color:#0e3d1f}.sgwhy{margin:6px 0 0;font-size:14px}
@@ -204,6 +205,9 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
 .rt b{font-weight:700}.blk.h .rt{font-weight:700}.row.cmp>.rt{flex:1 1 0;min-width:0}
 .tok{display:inline-block;padding:0 6px;margin:0 1px;border-radius:9px;font-size:13px;line-height:20px;font-weight:600;vertical-align:1px;user-select:all;cursor:default;white-space:nowrap}
 .tok.lnk{background:light-dark(#dbe8ff,#1f3352);color:light-dark(#123a7a,#cfe0ff)}.tok.cit{background:light-dark(#eadff7,#3a2c4d);color:light-dark(#4b2a7a,#e6d7ff)}.tok.bad{background:#fbe1de;color:#7a1b13}
+.tok.pic{width:max-content;max-width:100%;padding:2px;background:var(--conc);border:1px solid var(--line);border-radius:6px;cursor:pointer;vertical-align:middle;user-select:none}.tok.pic img{display:block;max-height:110px;max-width:240px;border-radius:4px}.tok.pic.l img{max-width:420px;max-height:160px}.tok.pic:hover{border-color:var(--ink)}
+.pic{display:block;margin:8px 0;break-inside:avoid}.pic img{display:block;max-width:100%;height:auto;border:1px solid #ccc}.pic.s img{width:33%}.pic.m img{width:66%}.pic.l img{width:100%}.pic .cap{display:block;font-size:.86em;color:#444;margin-top:3px;font-style:italic}
+mark.chw .pic img{outline:4px solid #d9d9d9}
 #fmtbar{position:absolute;z-index:30;display:none;gap:2px;padding:3px;border:1px solid var(--line);border-radius:8px;background:var(--bg);box-shadow:0 2px 8px rgba(0,0,0,.18)}#fmtbar.on{display:flex}
 #fmtbar button{min-height:0;width:32px;height:30px;padding:0;border:1px solid transparent;font-size:15px}#fmtbar button[aria-pressed=true]{background:var(--conc);border-color:var(--line)}#fmtbar .sep{width:1px;background:var(--line);margin:3px 2px}
 .row textarea:hover{border-color:var(--line)}.row textarea:focus{border-color:var(--ink);background:var(--bg);outline:0}
@@ -439,7 +443,7 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
 </div>
 <div class="ov" id="ovRev" role="dialog" aria-modal="true" aria-label="Reviews"><div class="dlg rvdash" id="rvBody"></div></div>
 <div class="ov" id="ovGen" role="dialog" aria-modal="true"><div class="dlg" id="genBody"></div></div>
-<div id="fmtbar" role="toolbar" aria-label="Formatting"><button type="button" data-cmd="bold" title="Bold (Ctrl+B)" aria-label="Bold"><b>B</b></button><button type="button" data-cmd="italic" title="Italic (Ctrl+I)" aria-label="Italic"><i>I</i></button><button type="button" data-cmd="underline" title="Underline (Ctrl+U)" aria-label="Underline"><u>U</u></button></div>
+<div id="fmtbar" role="toolbar" aria-label="Formatting"><button type="button" data-cmd="bold" title="Bold (Ctrl+B)" aria-label="Bold"><b>B</b></button><button type="button" data-cmd="italic" title="Italic (Ctrl+I)" aria-label="Italic"><i>I</i></button><button type="button" data-cmd="underline" title="Underline (Ctrl+U)" aria-label="Underline"><u>U</u></button><span class="sep"></span><button type="button" data-pic-add title="Add a picture (you can also paste or drag one in)" aria-label="Add a picture">🖼</button><input type="file" id="picFile" accept="image/png,image/jpeg,image/webp" hidden></div>
 <div id="cite" role="menu"></div>
 <script>
 {
@@ -447,7 +451,19 @@ const $=s=>document.querySelector(s);
 const uid=()=>Math.random().toString(36).slice(2,10);
 const KEY='sop-builder-v1';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt=s=>xrefs(cites(esc(s))).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/__(.+?)__/g,'<u>$1</u>').replace(/\*(.+?)\*/g,'<i>$1</i>').replace(/\n/g,'<br>');
+/* Pictures live in the text as [img:ID:size:alt:caption] (alt and caption URL-encoded), so adding,
+   replacing or removing one is a change like any other. On the server ID is an uploaded file;
+   in the browser-only version the picture itself is kept in S.pics. */
+const PIC_RE=/\[img:([\w-]+):([sml]):([^:\]\s]*):([^:\]\s]*)\]/g;
+const enc=t=>encodeURIComponent(t||'').replace(/[*_!'()~]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase());
+const dec=t=>{try{return decodeURIComponent(t||'')}catch(e){return t||''}};
+const picTok=(id,size,alt,cap)=>`[img:${id}:${size||'m'}:${enc(alt)}:${enc(cap)}]`;
+const picSrc=id=>SRV?`/api/files/${id}`:((S.pics||{})[id]||'');
+const PSZ={s:'Small',m:'Medium',l:'Full width'};
+const picHTML=(id,sz,alt,cap)=>`<span class="pic ${sz}"><img src="${esc(picSrc(id))}" alt="${esc(dec(alt))}" loading="lazy">${cap?`<span class="cap">${esc(dec(cap))}</span>`:''}</span>`;
+const fmt=s=>{const P=[];let h=esc(s).replace(PIC_RE,(x,id,sz,alt,cap)=>{P.push([id,sz,alt,cap]);return`\u0003${P.length-1}\u0003`});
+  h=xrefs(cites(h)).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/__(.+?)__/g,'<u>$1</u>').replace(/\*(.+?)\*/g,'<i>$1</i>').replace(/\n/g,'<br>');
+  return h.replace(/\u0003(\d+)\u0003/g,(x,i)=>picHTML(...P[i]))};
 const roman=n=>{let r='';[[1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']].forEach(([v,s])=>{while(n>=v){r+=s;n-=v}});return r};
 const alpha=n=>{let s='';while(n>0){n--;s=String.fromCharCode(97+n%26)+s;n=Math.floor(n/26)}return s};
 const marker=(d,i)=>{const k=d%3;return (k===0?alpha(i+1).toUpperCase():k===1?String(i+1):alpha(i+1))+'.'};
@@ -592,10 +608,10 @@ const tools=(id,extra='')=>`<div class="tools">${extra}<button data-act="up" dat
    with links and citations as small chips. It's still stored as the same plain text with
    **bold**, *italic*, __underline__, [#=id] links and [@KEY] citations, so the preview, change
    marks, history, Compare and reviews work on it unchanged. */
-function rtHTML(v){if(typeof XM!=='object'||!XM)refMap();let h=esc(v||'')
+function rtHTML(v){if(typeof XM!=='object'||!XM)refMap();const P=[];let h=esc(v||'').replace(PIC_RE,(x,id,sz,alt,cap)=>{P.push(`<span class="tok pic ${sz}" contenteditable="false" data-tok="${x}" data-pic="${id}" role="button" tabindex="-1" title="Picture${alt?': '+esc(dec(alt)):''} (${PSZ[sz]}). Click to change it."><img src="${esc(picSrc(id))}" alt="${esc(dec(alt))}"></span>`);return`\u0003${P.length-1}\u0003`})
     .replace(/\[#=(\w+)\]/g,(x,id)=>`<span class="tok lnk${XM[id]?'':' bad'}" contenteditable="false" data-tok="${x}" title="Link to ${esc(XM[id]||'a part that no longer exists')}">↗ ${esc(XM[id]||'missing')}</span>`)
     .replace(/\[@([\w.\-]+)\]/g,(x,k)=>`<span class="tok cit${S.refs.some(r=>r.key===k)?'':' bad'}" contenteditable="false" data-tok="${x}" title="Citation: ${esc((S.refs.find(r=>r.key===k)||{}).title||'not in Works cited')}">${esc(k)}</span>`)
-    .replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/__(.+?)__/g,'<u>$1</u>').replace(/\*(.+?)\*/g,'<i>$1</i>').replace(/\n/g,'<br>');
+    .replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/__(.+?)__/g,'<u>$1</u>').replace(/\*(.+?)\*/g,'<i>$1</i>').replace(/\n/g,'<br>').replace(/\u0003(\d+)\u0003/g,(x,i)=>P[i]);
   return /<br>$/.test(h)?h+'<br>':h}
 // The stored text of a rich text box (or of pasted HTML): formatting back to markers.
 function rtText(root){const el=root.cloneNode(true);
@@ -808,7 +824,7 @@ function renderPreview(){refMap();document.documentElement.style.setProperty('--
 }
 function plain(id){
   const L=locate(id),s=L.owner,si=S.secs.indexOf(s),ui=L.i,u=L.n;let pn=0;
-  citeInfo();refMap();const strip=t=>toLabel(t).replace(/\[#([^\]]+)\]/g,'$1').replace(/\[@([\w.\-]+)\]/g,(x,k)=>`${k} [${CI.order.indexOf(k)+1}]`).replace(/\*\*|__|\*/g,'');
+  citeInfo();refMap();const strip=t=>toLabel(t).replace(PIC_RE,(x,id,sz,alt,cap)=>`[Picture${alt?': '+dec(alt):''}${cap?' – '+dec(cap):''}]`).replace(/\[#([^\]]+)\]/g,'$1').replace(/\[@([\w.\-]+)\]/g,(x,k)=>`${k} [${CI.order.indexOf(k)+1}]`).replace(/\*\*|__|\*/g,'');
   const li=(items,d,pad)=>items.map((it,i)=>`${pad}${marker(d,i)} ${strip(it.text)}\n`+li(it.items,d+1,pad+'    ')).join('');
   if(isPre(si))return `${u.title}\n\n`+u.blocks.map(b=>`${strip(b.text)}\n`+li(b.items,0,'      ')).join('\n');
   return `${subNum(si,ui)}  ${u.title}\n\n`+u.blocks.map(b=>b.type==='p'?`${subNum(si,ui)}.${++pn}  ${strip(b.text)}\n`+li(b.items,0,'      '):`${strip(b.text)}\n`+li(b.items,0,'      ')).join('\n');
@@ -1007,6 +1023,41 @@ document.addEventListener('paste',e=>{const t=rtOf(e.target);if(!t)return;if([..
   e.preventDefault();const txt=cleanPaste(e.clipboardData);if(txt)document.execCommand('insertHTML',false,rtHTML(txt).replace(/<br><br>$/,'<br>'))});
 document.addEventListener('drop',e=>{const t=rtOf(e.target);if(!t||[...(e.dataTransfer.files||[])].length)return;const txt=cleanPaste(e.dataTransfer);if(!txt)return;
   e.preventDefault();const r=document.caretRangeFromPoint?document.caretRangeFromPoint(e.clientX,e.clientY):null;if(r){const g=getSelection();g.removeAllRanges();g.addRange(r)}t.focus();document.execCommand('insertHTML',false,rtHTML(txt))});
+/* ---------- pictures: add, change, remove ---------- */
+// Big pictures are scaled down to 1600 px wide; screenshots stay PNG so text stays sharp.
+function shrinkPic(file){return new Promise(ok=>{if(file.size<1.5e6&&!/webp/.test(file.type))return ok(file);const u=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{const k=Math.min(1,1600/im.width);if(k===1&&file.size<4e6){URL.revokeObjectURL(u);return ok(file)}const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+    c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>ok(b||file),file.type==='image/png'?'image/png':'image/jpeg',.88)};im.onerror=()=>{URL.revokeObjectURL(u);ok(file)};im.src=u})}
+async function storePic(file){const b=await shrinkPic(file);
+  if(SRV){const fd=new FormData();fd.append('file',b,file.name||'picture.png');const r=await api('POST',`/api/docs/${SRV.doc.id}/files`,fd);return r.id}
+  const id='p'+uid();S.pics=S.pics||{};S.pics[id]=await new Promise(ok=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.readAsDataURL(b)});return id}
+async function addPicture(t,file,range){
+  if(!/^image\/(png|jpeg|webp)$/.test(file.type)){alert2(new Error('Use a PNG, JPG or WebP picture.'));return}
+  const L=locate(t.dataset.id);if(!L)return;let id;
+  try{if(SRV&&typeof barNote==='function')barNote('Adding the picture…');id=await storePic(file)}catch(e){alert2(e);return}
+  snap();const tok=picTok(id,'m','',''),tmp=document.createElement('span');tmp.innerHTML=rtHTML(tok);const node=tmp.firstChild;
+  let r=range&&t.contains(range.startContainer)?range:null;if(!r){r=document.createRange();r.selectNodeContents(t);r.collapse(false)}
+  r.deleteContents();r.insertNode(node);L.n.text=rtText(t);save();if(!SRV)renderOutline();if(SRV&&typeof barNote==='function')barNote('Picture added. Click it any time to change its size, alt text or caption.');picDialog(t.dataset.id,id,true)}
+window.pastePicture=(e,t)=>{const f=[...e.clipboardData.files].find(x=>/^image\//.test(x.type));if(!f)return false;e.preventDefault();const g=getSelection();addPicture(t,f,g.rangeCount?g.getRangeAt(0).cloneRange():null);return true};
+document.addEventListener('dragover',e=>{if(rtOf(e.target)&&[...(e.dataTransfer.items||[])].some(i=>i.kind==='file'))e.preventDefault()});
+document.addEventListener('drop',e=>{const t=rtOf(e.target);const f=t&&[...(e.dataTransfer.files||[])].find(x=>/^image\//.test(x.type));if(!f)return;e.preventDefault();
+  const r=document.caretRangeFromPoint?document.caretRangeFromPoint(e.clientX,e.clientY):null;addPicture(t,f,r)});
+let PICFOR=null;
+$('#fmtbar').addEventListener('click',e=>{if(!e.target.closest('[data-pic-add]'))return;const t=rtOf(document.activeElement);if(!t)return;PICFOR={t,r:RANGE&&t.contains(RANGE.startContainer)?RANGE.cloneRange():null};$('#picFile').value='';$('#picFile').click()});
+$('#picFile').onchange=e=>{const f=e.target.files[0];if(f&&PICFOR)addPicture(PICFOR.t,f,PICFOR.r)};
+document.addEventListener('click',e=>{const c=e.target.closest('#main .tok.pic');if(!c||RO())return;const t=c.closest('.rt');picDialog(t.dataset.id,c.dataset.pic)});
+// Size, alt text and caption, or replace / remove. Works on the token in the stored text.
+function picDialog(nodeId,picId,isNew){const L=locate(nodeId);if(!L)return;const m=[...L.n.text.matchAll(PIC_RE)].find(x=>x[1]===picId);if(!m)return;const [tok,,sz,alt,cap]=m;
+  gen(`<h2>${isNew?'Picture added':'Picture'}</h2><div class="picprev"><img src="${esc(picSrc(picId))}" alt=""></div><form class="form" id="fPic">
+    <div class="rowlab">Size in the printed manual</div><div class="radios">${Object.entries(PSZ).map(([k,l])=>`<label><input type="radio" name="sz" value="${k}"${k===sz?' checked':''}> ${l}</label>`).join('')}</div>
+    <label>Alt text: what the picture shows, for screen readers<input name="alt" maxlength="300" value="${esc(dec(alt))}" placeholder="For example: CAD screen with the unit status panel open"></label>
+    <label>Caption (optional, printed under the picture)<input name="cap" maxlength="300" value="${esc(dec(cap))}"></label>
+    <div class="dfoot"><button type="button" class="bad" id="picDel">Remove picture</button><button type="button" id="picRep">Replace…</button><span class="sp"></span><button class="pri">Done</button></div></form>`);
+  const f=$('#fPic'),put=nt=>{snap();L.n.text=L.n.text.replace(tok,nt);save();renderMain();if(!SRV)renderOutline()};
+  f.onsubmit=e=>{e.preventDefault();put(picTok(picId,f.sz.value,f.alt.value.trim(),f.cap.value.trim()));closeGen()};
+  $('#picDel').onclick=()=>{if(!confirm('Remove this picture from the paragraph?'))return;put('');closeGen()};
+  $('#picRep').onclick=()=>{const inp=document.createElement('input');inp.type='file';inp.accept='image/png,image/jpeg,image/webp';inp.onchange=async()=>{const x=inp.files[0];if(!x)return;
+    try{const nid=await storePic(x);put(picTok(nid,f.sz.value,f.alt.value.trim(),f.cap.value.trim()));picDialog(nodeId,nid)}catch(er){alert2(er)}};inp.click()}}
 // Put a link or citation at the caret (where it was when the box was last used), or at the end.
 function insertTok(tok){const t=citeFor.ta,L=locate(t.dataset.id);if(!L)return;snap();
   tok=toStore(tok);const chip=document.createElement('span');chip.innerHTML=rtHTML(tok);const node=chip.firstChild;
@@ -1253,7 +1304,9 @@ async function docxRead(buf){const dv=new DataView(buf),u8=new Uint8Array(buf);l
   const read=async name=>{const f=files[name];if(!f)return null;const s=f.off+30+dv.getUint16(f.off+26,true)+dv.getUint16(f.off+28,true),d=u8.subarray(s,s+f.size);
     if(f.m===0)return td.decode(d);if(f.m!==8)throw new Error('PACT can’t read how this Word file is compressed. Open it in Word and save it again as .docx.');
     return await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()};
-  return{names:Object.keys(files),read}}
+  const bytes=async name=>{const f=files[name];if(!f)return null;const s=f.off+30+dv.getUint16(f.off+26,true)+dv.getUint16(f.off+28,true),d=u8.subarray(s,s+f.size);
+    if(f.m===0)return d.slice();return new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())};
+  return{names:Object.keys(files),read,bytes}}
 const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const wk=(el,name)=>el?[...el.children].filter(c=>c.localName===name):[];
 const w1=(el,name)=>wk(el,name)[0]||null;
@@ -1265,6 +1318,12 @@ async function importDocx(buf,fileName){
   const z=await docxRead(buf),doc=await z.read('word/document.xml');if(!doc)throw new Error('That file has no Word document inside it.');
   const D=xmlDoc(doc),St=xmlDoc(await z.read('word/styles.xml')||'<x/>'),Nm=xmlDoc(await z.read('word/numbering.xml')||'<x/>');
   const skip={images:0,textboxes:0,tables:0,cover:0,signatures:0,empty:0,tracked:0,headers:0,footnotes:0,comments:0};
+  const rels={};[...xmlDoc(await z.read('word/_rels/document.xml.rels')||'<x/>').getElementsByTagName('Relationship')].forEach(r=>{rels[r.getAttribute('Id')]=r.getAttribute('Target')});
+  const pics=[],RNS='http://schemas.openxmlformats.org/officeDocument/2006/relationships',MIME={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp'};
+  // a picture in a paragraph becomes a placeholder token; its file is uploaded once the draft exists
+  const picOf=x=>{const blip=x.getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/main','blip')[0],rid=blip&&blip.getAttributeNS(RNS,'embed'),tgt=rid&&rels[rid];
+    const ext=tgt&&(tgt.split('.').pop()||'').toLowerCase();if(!tgt||!MIME[ext])return null;const dp=x.getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing','docPr')[0];
+    const key='tmp'+pics.length;pics.push({key,path:'word/'+tgt.replace(/^\/?word\//,'').replace(/^\.\.\//,''),type:MIME[ext],name:tgt.split('/').pop()});return picTok(key,'m',dp&&(dp.getAttribute('descr')||'')||'','')};
   // styles: heading level, Title, inherited numbering and indent
   const styles={};[...St.getElementsByTagNameNS(W,'style')].forEach(s=>{if(s.getAttributeNS(W,'type')!=='paragraph')return;const ppr=w1(s,'pPr');
     styles[s.getAttributeNS(W,'styleId')]={name:(wv(s,'name')||'').toLowerCase(),based:wv(s,'basedOn'),outline:ppr&&wv(ppr,'outlineLvl'),num:ppr&&w1(ppr,'numPr'),ind:ppr&&w1(ppr,'ind')}});
@@ -1279,7 +1338,7 @@ async function importDocx(buf,fileName){
     const walk=el=>{for(const c of el.children){const k=c.localName;
       if(k==='r'){const rpr=w1(c,'rPr'),f={b:on(rpr,'b'),i:on(rpr,'i'),u:on(rpr,'u')};
         for(const x of c.children){if(x.localName==='t')seg.push({t:x.textContent,...f});else if(x.localName==='tab')seg.push({t:'\t',...f});else if(x.localName==='br'&&x.getAttributeNS(W,'type')!=='page'||x.localName==='cr')seg.push({t:'\n'});
-          else if(x.localName==='drawing'||x.localName==='pict'||x.localName==='object'){if(x.getElementsByTagNameNS(W,'txbxContent').length)skip.textboxes++;else skip.images++}}}
+          else if(x.localName==='drawing'||x.localName==='pict'||x.localName==='object'){if(x.getElementsByTagNameNS(W,'txbxContent').length)skip.textboxes++;else{const t=x.localName==='drawing'&&picOf(x);if(t)seg.push({t:' '+t+' '});else skip.images++}}}}
       else if(k==='del'||k==='moveFrom'){skip.tracked++}
       else if(k==='ins'||k==='moveTo'){skip.tracked++;walk(c)}
       else if(k==='hyperlink'||k==='smartTag'||k==='fldSimple'||k==='sdt'||k==='sdtContent'||k==='customXml')walk(c)
@@ -1369,16 +1428,18 @@ async function importDocx(buf,fileName){
   // drop empty preamble, and sections with nothing in them stay (the person may fill them)
   const out=secs.filter(s=>s.subs.length||!s.pre);
   const title=(items.find(x=>x.k==='p'&&x.head===0&&x.plain)||{}).plain||fileName.replace(/\.docx$/i,'');
-  return{content:{meta:{},secs:out,refs:[],memos:[]},title:unCaps(title),counts,skip,start}}
+  const used=JSON.stringify(out);const keep=pics.filter(p=>used.includes(`[img:${p.key}:`));skip.images+=pics.length-keep.length;
+  for(const p of keep)p.bytes=await z.bytes(p.path);
+  return{content:{meta:{},secs:out,refs:[],memos:[]},title:unCaps(title),counts:{...counts,pics:keep.filter(p=>p.bytes).length},skip,start,pics:keep.filter(p=>p.bytes)}}
 window.pactImportDocx=importDocx; // for the import test (tools/test_docx_import.py)
 function docxSummary(r){const c=r.counts,s=r.skip,n=(k,one,many)=>`${k} ${k===1?one:many}`;
-  const found=`${n(c.secs,'section','sections')}, ${n(c.subs,'subsection','subsections')}, ${n(c.paras,'numbered paragraph','numbered paragraphs')} and ${n(c.items,'list item','list items')}${c.heads?`, plus ${n(c.heads,'heading','headings')} inside subsections`:''}.`;
-  const left=[s.cover&&n(s.cover,'line of cover page or title text before the first section','lines of cover page or title text before the first section'),s.images&&n(s.images,'picture','pictures'),s.textboxes&&n(s.textboxes,'text box','text boxes'),
+  const found=`${n(c.secs,'section','sections')}, ${n(c.subs,'subsection','subsections')}, ${n(c.paras,'numbered paragraph','numbered paragraphs')} and ${n(c.items,'list item','list items')}${c.heads?`, plus ${n(c.heads,'heading','headings')} inside subsections`:''}${c.pics?`, and ${n(c.pics,'picture','pictures')}`:''}.`;
+  const left=[s.cover&&n(s.cover,'line of cover page or title text before the first section','lines of cover page or title text before the first section'),s.images&&n(s.images,'picture outside the sections or in a format PACT can’t show','pictures outside the sections or in formats PACT can’t show'),s.textboxes&&n(s.textboxes,'text box','text boxes'),
     s.headers&&'page headers and footers (PACT makes its own)',s.footnotes&&n(s.footnotes,'footnote','footnotes'),s.signatures&&n(s.signatures,'signature line','signature lines'),s.comments&&'Word comments'].filter(Boolean);
   const check=[c.typed&&`Typed numbers were removed from ${n(c.typed,'paragraph or list item','paragraphs and list items')}; PACT numbers them itself. Check the list levels.`,
     s.tables&&`${n(s.tables,'table was','tables were')} brought in as plain text, one row per line with “|” between cells.`,
     c.caps&&`${n(c.caps,'title in ALL CAPS was','titles in ALL CAPS were')} changed to Title Case.`,c.bold&&(c.bold===1?'1 bold line was made a heading inside its subsection.':`${c.bold} bold lines were made headings inside their subsections.`),
-    s.tracked&&'This file had tracked changes; PACT used the text as if every change were accepted.'].filter(Boolean);
+    s.tracked&&'This file had tracked changes; PACT used the text as if every change were accepted.',c.pics&&'Pictures came in at medium size. Click each one to set its size, add a caption, and check its alt text (what it shows, for screen readers).'].filter(Boolean);
   return`<div class="box"><b>Found:</b> ${found}${left.length?`<p style="margin:6px 0 0"><b>Left out:</b> ${left.join('; ')}.</p>`:''}${check.length?`<p style="margin:6px 0 0"><b>Worth checking:</b></p><ul style="margin:2px 0 0">${check.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}<p style="margin:6px 0 0">Approval names and dates are filled in when you first publish, as with any document brought into PACT. Proofread before publishing.</p></div>`}
 function newDocDialog(deptId){
   gen(`<h2>New document</h2><form class="form" id="fNew"><label>Title<input name="title" required placeholder="For example: Standard Operating Procedures"></label>
@@ -1404,7 +1465,11 @@ function newDocDialog(deptId){
       if(f.from.value!=='json'){content.meta.doc={sop:'SOP',training:'Training',reference:'Reference',other:''}[f.type.value]}
       if(f.from.value==='docx'){content.meta.start=DX.start;content.meta.coverTitle=''}}
     catch(x){$('#eNew').textContent='That isn’t valid PACT data.';return}
-    try{const r=await api('POST','/api/docs',{dept_id:deptId,title:f.title.value,type:f.type.value,visibility:f.visibility.value,content});closeGen();location.hash='doc-'+r.id}
+    try{const r=await api('POST','/api/docs',{dept_id:deptId,title:f.title.value,type:f.type.value,visibility:f.visibility.value,content});
+      if(f.from.value==='docx'&&DX.pics&&DX.pics.length){$('#eNew').textContent=`Adding ${DX.pics.length} picture${DX.pics.length>1?'s':''}…`;let txt=JSON.stringify(content);
+        for(const p of DX.pics){const fd=new FormData();fd.append('file',new Blob([p.bytes],{type:p.type}),p.name);try{const u=await api('POST',`/api/docs/${r.id}/files`,fd);txt=txt.split(`[img:${p.key}:`).join(`[img:${u.id}:`)}catch(e){}}
+        const d=await api('GET',`/api/docs/${r.id}`);await api('PUT',`/api/docs/${r.id}/draft`,{content:JSON.parse(txt),rev:d.rev})}
+      closeGen();location.hash='doc-'+r.id}
     catch(x){$('#eNew').textContent=x.message}};
 }
 function requestDialog(d){

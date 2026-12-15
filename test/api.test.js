@@ -465,3 +465,25 @@ test('suggested changes: reviewers propose paragraph wording with a reason; appr
   assert.equal((await A('GET', `/api/docs/${id}/assignments`)).body[0].report.notes.gu.sugg.length, 3);
   assert.ok((await A('GET', '/api/audit')).body.some(a => a.action === 'suggestion.modified'));
 });
+
+test('pictures: readers can open a picture only in a part they can read', async () => {
+  const id = (await E('POST', '/api/docs', { dept_id: deptId, title: 'Picture SOP', type: 'sop', visibility: 'all', content: { meta: {}, refs: [], secs: [] } })).body.id;
+  const up = async n => { const fd = new FormData(); fd.append('file', new Blob([Buffer.from('\x89PNG\r\n\x1a\n' + n)], { type: 'image/png' }), n + '.png'); return (await E('POST', `/api/docs/${id}/files`, null, fd)).body.id; };
+  const pub = await up('public'), sec = await up('secret'), unused = await up('unused');
+  const content = { meta: {}, refs: [], secs: [{ id: 'ps', title: 'Pics', subs: [
+    { id: 'pa', title: 'Open', by: '', date: '', blocks: [{ id: 'pb', type: 'p', text: `See [img:${pub}:m:CAD%20screen:]`, items: [] }] },
+    { id: 'pc', title: 'Dept', by: '', date: '', restricted: true, blocks: [{ id: 'pd', type: 'p', text: `[img:${sec}:l::]`, items: [] }] }] }] };
+  let d = (await E('GET', `/api/docs/${id}`)).body;
+  await E('PUT', `/api/docs/${id}/draft`, { content, rev: d.rev });
+  // before publishing: outsiders see nothing
+  const X = client();
+  const xid = (await A('POST', '/api/admin/users', { username: 'outsider', name: 'Out Sider', password: 'password123' })).body.id;
+  assert.equal((await X('POST', '/api/login', { username: 'outsider', password: 'password123' })).status, 200);
+  assert.equal((await X('GET', `/api/files/${pub}`)).status, 404);
+  await A('POST', `/api/docs/${id}/publish`, { approve_rest: true });
+  assert.equal((await X('GET', `/api/files/${pub}`)).status, 200);      // in a part they can read
+  assert.equal((await X('GET', `/api/files/${sec}`)).status, 404);      // in a department-only part
+  assert.equal((await X('GET', `/api/files/${unused}`)).status, 404);   // not in the document at all
+  assert.equal((await E('GET', `/api/files/${sec}`)).status, 200);      // department members can
+  assert.ok((await A('GET', '/api/audit')).body.some(a => a.action === 'picture.upload'));
+});
