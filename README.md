@@ -10,10 +10,10 @@
   - Readers can compare against any earlier version ("Mark changes since…").
   - Clicking a paragraph number shows every version where it changed, with the old and new wording.
 - **Who can read what:**
-  - Published SOPs are readable by everyone with an account.
+  - Published documents that are open to everyone are readable by everyone with an account.
   - A document can be set to "department only."
   - Single sections or subsections can be ticked **Department only**. People outside the department see a numbered placeholder ("6.3 Restricted to BCECC staff"), so numbering matches for everyone.
-- **Read-access requests:** someone outside a department (for example a union steward) can ask for read-only access. That department's admin approves it with a scope (published SOPs only, or including department-only parts) and an end date. Access lasts up to a year by default.
+- **Read-access requests:** someone outside a department (for example a union steward) can ask for read-only access. That department's admin approves it with a scope (published documents only, or including department-only parts) and an end date. Access lasts up to a year by default.
 - **Memos:**
   - Editors tag a memo to the sections or paragraphs it overrides and attach the signed PDF.
   - Readers see a notice on those spots.
@@ -21,6 +21,9 @@
 - **Works cited and internal links:** cite sources as `[@KEY]` and link to other parts as `[#6.3.1 C]`. Links follow their target when it moves.
 - **Header template, cover page, automatic table of contents, blank back page, preview, print to PDF, copy text with numbers.**
 - **Collapsible outline and editor:** fold sections in the sidebar and subsections in the editor; PACT remembers what you folded.
+- **Formatting:** a B / I / U bar beside the paragraph you're typing in (or Ctrl+B, Ctrl+I, Ctrl+U); the formatting shows while you edit. Pasting from Word, Outlook or a web page keeps bold, italic, underline and line breaks and drops fonts, colors and sizes. Strikethrough and highlighting are left out because PACT uses them to mark changes.
+- **Pictures:** paste, drag in or add a picture (🖼 on the formatting bar) in any paragraph or list item, such as a screenshot of a CAD or radio screen. Click it to set the size (small, medium, full width), alt text for screen readers and a caption. Pictures print and show in PDFs, count as changes, and stay restricted in department-only parts. Word import brings pictures in too.
+- **Light and dark mode:** follows the computer by default; the ◐ button in the top bar switches between Auto, Light and Dark, remembered per person. Printing is always light.
 - **Activity log** of sign-ins, edits, approvals, memo decisions and access changes.
 
 ## Roles (per department)
@@ -104,12 +107,7 @@ Opening `public/index.html` straight from disk (without the server) runs the ori
   - Personal copy (maybe keep; revisit when IT takes over): each person can add an optional personal email address as well as their work address and choose which notices go there too. Password-reset and account-security emails go to every address on file. Admins can turn the feature off site-wide, and the address is only visible to the person and site admins
   - Mail server: settings live in the app (host, port, security, username, password, from address), so moving from the interim SMTP2GO account to the county's mail relay is a settings change, not a code change. County mail filters may hold or block outside senders, so the in-app bell is the reliable channel; email is a copy
 - County single sign-on (Entra ID / AD) and AD-group role mapping
-- Neutral wording for any document type: PACT handles SOPs, training guides (such as SEGs), policies and more, so the app should say "document" rather than "SOP" wherever the feature isn't SOP-specific (buttons, help text, notices, sample content), with the document type shown where it matters
-- County-wide, not one department: remove wording, placeholders and sample content that assume a dispatch center or one department, so any county department can use PACT as-is (department names, logos and types come from each department's own settings)
 - Printable review reports: approvers can print or save as PDF one reviewer's report, or all reports for a draft combined (by section or by person, like the dashboard), for meetings about the findings. Each printout shows the document, version or draft date, reviewers, ratings, notes, and suggested changes with current and suggested wording side by side and any decisions. Printouts are marked "Review report: for internal discussion" and include department-only parts only when the approver chooses to
-- Richer text editing: a formatting toolbar on each paragraph (Bold, Italic, Underline) plus Ctrl+B / Ctrl+I / Ctrl+U, instead of typing \*\*, \_\_ and \* by hand. The formatting shows while editing, not only in the preview. Pasting from Word, Outlook or a web page keeps bold, italic, underline and line breaks and drops fonts, colors and sizes, so the manual stays consistent. Leave out strikethrough and highlighting, because PACT uses those to mark changes. Formatting changes count as changes in the change marks and the list of changes
-- Pictures in paragraphs: paste (Ctrl+V), drag in or upload a picture into a paragraph or list item, such as a screenshot of a CAD or radio screen. It's stored with the document's files and shown in the preview, the printed manual and PDFs, with optional resizing (small / medium / full width), a caption and alt text for screen readers. Adding, replacing or removing a picture shows as a change. A picture in a department-only part stays restricted with that part. The Word import (which now leaves pictures out) should bring them in this way too
-- Light / dark mode toggle: follows the computer's setting by default, with a switch in the top bar to pick light or dark, remembered per person. Printed pages and PDFs always stay light
 - Per-document roles and approval chains: a document can have its own editors and approvers on top of the department's roles. For example, a training guide where all trainers are editors and the training manager is the approver, because it's her document. Approval can also require concurrence: more than one person must approve before it publishes (for example the training manager and the department director), in order or in any order, with each approval recorded in the version history
 - Optional union review step before publishing
 - Sharing a department document with specific people
