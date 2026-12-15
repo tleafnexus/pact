@@ -19,7 +19,7 @@ try { nodemailer = require('nodemailer'); } catch (e) { /* email off until insta
 const CATS = {
   reviews: 'Reviews assigned to you, and reports sent to you',
   suggestions: 'Suggested changes and decisions on them',
-  drafts: 'Drafts sent for approval, sent back, or published',
+  drafts: 'Drafts and change drafts sent for approval, sent back, or published; full reviews coming due',
   memos: 'Memos: new memos, yearly reviews, expiry',
   access: 'Read access and changes to your roles',
   following: 'Documents you follow',
@@ -209,14 +209,15 @@ async function once(key, fn) {
   await fn();
 }
 const addDays = (d, n) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+const addMonths = (d, n) => { const t = new Date(d + 'T12:00:00Z'); const day = t.getUTCDate(); t.setUTCDate(1); t.setUTCMonth(t.getUTCMonth() + n); const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate(); t.setUTCDate(Math.min(day, last)); return t.toISOString().slice(0, 10); };
 async function reminders() {
   const t = today();
   // Reviews due in 2 days, and overdue.
   const asg = await db('assignments').join('docs', 'docs.id', 'assignments.doc_id').where('assignments.status', 'open').whereNotNull('assignments.due_on')
     .select('assignments.*', 'docs.title');
   for (const a of asg) {
-    if (a.due_on >= t && a.due_on <= addDays(t, 2)) await once(`rev-soon:${a.id}:${a.due_on}`, () => notify(a.reviewer_id, { cat: 'reviews', kind: 'review.due', title: `Your review of “${a.title}” is due ${a.due_on === t ? 'today' : a.due_on}`, link: `#doc-${a.doc_id}-report`, doc_id: a.doc_id }));
-    if (a.due_on < t) await once(`rev-late:${a.id}:${a.due_on}`, () => notify(a.reviewer_id, { cat: 'reviews', kind: 'review.overdue', title: `Your review of “${a.title}” was due ${a.due_on} and hasn’t been sent`, link: `#doc-${a.doc_id}-report`, doc_id: a.doc_id }));
+    if (a.due_on >= t && a.due_on <= addDays(t, 2)) await once(`rev-soon:${a.id}:${a.due_on}`, () => notify(a.reviewer_id, { cat: 'reviews', kind: 'review.due', title: `Your review of “${a.title}” is due ${a.due_on === t ? 'today' : a.due_on}`, link: `#doc-${a.doc_id}${a.change_id ? '-c' + a.change_id : ''}-report`, doc_id: a.doc_id }));
+    if (a.due_on < t) await once(`rev-late:${a.id}:${a.due_on}`, () => notify(a.reviewer_id, { cat: 'reviews', kind: 'review.overdue', title: `Your review of “${a.title}” was due ${a.due_on} and hasn’t been sent`, link: `#doc-${a.doc_id}${a.change_id ? '-c' + a.change_id : ''}-report`, doc_id: a.doc_id }));
   }
   // Memos: yearly review due, expiring within 7 days, expired and waiting for confirmation.
   const memos = await db('memos').join('docs', 'docs.id', 'memos.doc_id').select('memos.id', 'memos.data', 'memos.doc_id', 'docs.title', 'docs.dept_id');
@@ -233,12 +234,23 @@ async function reminders() {
   const grants = await db('grants').join('departments', 'departments.id', 'grants.dept_id').where('grants.revoked', false)
     .andWhere('grants.expires_on', '>=', t).andWhere('grants.expires_on', '<=', addDays(t, 14)).select('grants.*', 'departments.code');
   for (const g of grants) await once(`grant-exp:${g.id}:${g.expires_on}`, () => notify(g.user_id, { cat: 'access', kind: 'access.expiring', title: `Your read access to ${g.code} documents ends ${g.expires_on}`, body: 'Ask for read access again from the Documents page if you still need it.', link: '#home' }));
+  // Review cycle (RM-11.5): tell approvers 30 days before a full review is due, and when it's overdue.
+  const docs = await db('docs').where('review_months', '>', 0).whereNotNull('published_version').select('id', 'title', 'dept_id', 'review_months', 'published_version');
+  for (const d of docs) {
+    const rows = await db('doc_versions').where({ doc_id: d.id }).andWhere('version', '<=', d.published_version).orderBy('version', 'desc').select('version', 'change_no', 'effective_on', 'published_at');
+    const start = rows.find(r => r.change_no === 0) || rows[rows.length - 1];
+    if (!start) continue;
+    const due = addMonths(start.effective_on || String(start.published_at).slice(0, 10), d.review_months);
+    const base = { cat: 'drafts', link: `#doc-${d.id}`, doc_id: d.id };
+    if (due >= t && due <= addDays(t, 30)) await once(`doc-due:${d.id}:${due}`, async () => notify(await deptMembers(d.dept_id, 'approver'), { ...base, kind: 'doc.review_due', title: `“${d.title}” is due for its full review by ${due}` }));
+    if (due < t) await once(`doc-late:${d.id}:${due}`, async () => notify(await deptMembers(d.dept_id, 'approver'), { ...base, kind: 'doc.review_overdue', title: `“${d.title}” was due for its full review on ${due}` }));
+  }
   // Versions published with a later effective date: tell followers when they take effect.
   const vs = await db('doc_versions').join('docs', 'docs.id', 'doc_versions.doc_id').where('doc_versions.effective_on', '<=', t).andWhere('doc_versions.published_at', '<', t + 'T00:00:00')
-    .andWhere('doc_versions.effective_on', '>=', addDays(t, -3)).select('doc_versions.doc_id', 'doc_versions.version', 'doc_versions.effective_on', 'docs.title');
+    .andWhere('doc_versions.effective_on', '>=', addDays(t, -3)).select('doc_versions.doc_id', 'doc_versions.version', 'doc_versions.edition', 'doc_versions.change_no', 'doc_versions.effective_on', 'docs.title');
   for (const v of vs) {
     const doc = await db('docs').where({ id: v.doc_id }).first();
-    if (doc && v.version > 1) await once(`eff:${v.doc_id}:${v.version}`, async () => notify(await followersOf(doc), { cat: 'following', kind: 'doc.effective', title: `Version ${v.version} of “${v.title}” is now in effect`, link: `#doc-${v.doc_id}`, doc_id: v.doc_id }));
+    if (doc && v.version > 1) await once(`eff:${v.doc_id}:${v.version}`, async () => notify(await followersOf(doc), { cat: 'following', kind: 'doc.effective', title: `Edition ${v.edition || 1}, Change ${v.change_no || 0} of “${v.title}” is now in effect`, link: `#doc-${v.doc_id}`, doc_id: v.doc_id }));
   }
 }
 async function tick(d = new Date()) {

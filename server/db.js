@@ -219,6 +219,41 @@ const migrations = [
     // Scheduled reminders already sent, so each goes out once.
     await k.schema.createTable('sent_keys', t => { t.string('key', 200).primary(); t.string('at', 30).notNullable(); });
   },
+  async function changeDrafts(k) {
+    // RM-10: change drafts update a few subsections on their own, beside the full draft.
+    // overlay: { subs: { id: subsection }, refs: [new works cited] }; places: where new subsections go.
+    await k.schema.createTable('change_drafts', t => {
+      t.increments('id');
+      t.integer('doc_id').notNullable().references('docs.id');
+      t.string('title', 200).notNullable();
+      t.text('subs').notNullable(); t.text('places').notNullable(); t.text('overlay', 'longtext').notNullable(); t.text('base_sigs').notNullable();
+      t.integer('base_version').nullable();
+      t.integer('rev').notNullable().defaultTo(1);
+      t.string('state', 12).notNullable().defaultTo('editing'); // editing | submitted | published | cancelled
+      t.integer('submitted_by').nullable(); t.string('submitted_at', 30).nullable(); t.text('state_note').nullable();
+      t.text('reviews').nullable(); t.text('conflicts').nullable();
+      t.string('memo_id', 40).nullable();
+      t.integer('created_by').notNullable(); t.string('created_at', 30).notNullable();
+      t.integer('updated_by').nullable(); t.string('updated_at', 30).nullable();
+      t.integer('published_version').nullable(); t.string('closed_at', 30).nullable();
+    });
+    // Subsections the full draft also changed when a change draft was published: the editor picks.
+    await k.schema.alterTable('docs', t => {
+      t.text('conflicts').nullable();
+      t.integer('review_months').notNullable().defaultTo(12); // RM-11.5: 0 = no review cycle
+      t.string('adopted_on', 10).nullable(); // RM-11.3: original approval date, when it predates PACT's version 1
+    });
+    // RM-11.1: edition and change numbers; RM-10: which change draft a version came from; RM-10.4 signed copy.
+    await k.schema.alterTable('doc_versions', t => {
+      t.integer('edition').nullable(); t.integer('change_no').nullable(); t.boolean('full_review').notNullable().defaultTo(false);
+      t.integer('change_id').nullable(); t.string('title', 200).nullable(); t.integer('changed').nullable();
+      t.string('signed_file', 40).nullable(); t.boolean('signed_restricted').notNullable().defaultTo(false);
+    });
+    await k.schema.alterTable('assignments', t => { t.integer('change_id').nullable(); });
+    // Existing documents: version 1 is Edition 1, Change 0; every later version is the next change.
+    const vs = await k('doc_versions').select('id', 'version');
+    for (const v of vs) await k('doc_versions').where({ id: v.id }).update({ edition: 1, change_no: v.version - 1 });
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.

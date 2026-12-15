@@ -85,7 +85,7 @@ test('drafts: sent for approval, sent back, published to followers; emails carry
   assert.equal((await V('GET', `/api/docs/${docId}`)).body.following, true);
   await A('POST', `/api/docs/${docId}/publish`, { approve_rest: true });
   const vn = (await bell(V)).items.find(x => x.kind === 'doc.published');
-  assert.ok(vn && /Version 2 of “Leave Policy” was published/.test(vn.title));
+  assert.ok(vn && /Edition 1, Change 1 of “Leave Policy” was published/.test(vn.title));
   // a new memo goes to followers
   await E('PUT', `/api/docs/${docId}/memos/mm1`, { data: { no: 'Memo 2026-04', title: 'Holiday', targets: ['b1'] } });
   assert.ok((await bell(V)).items.some(x => x.kind === 'memo.added' && /Memo 2026-04 was added/.test(x.title)));
