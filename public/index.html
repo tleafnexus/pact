@@ -170,7 +170,7 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
     <h2 style="display:flex;gap:6px;align-items:center">Outline<span style="flex:1"></span><button class="mini" data-act="oall" data-v="0" title="Collapse every section">Collapse all</button><button class="mini" data-act="oall" data-v="1" title="Expand every section">Expand all</button></h2>
     <div id="outline"></div>
     <button class="add" data-act="addsec">+ Section</button>
-    <p class="hint">Drag the ⠿ handles to move anything. Numbers update on their own. In a list item: Enter adds the next item, Tab indents, Shift+Tab outdents. Text: **bold**, __underline__, *italic*. Cite a source with [@KEY], like [@IPRA]. Link to another part of the document with [#6.3.1 C] or the Link button; links follow the paragraph if it moves.</p>
+    <p class="hint">Drag the ⠿ handles to move anything. Numbers update on their own. Enter starts the next paragraph or list item; Shift+Enter starts a new line inside one. In a list, Tab indents and Shift+Tab outdents. Bold, italic and underline: the B / I / U bar, or Ctrl+B, Ctrl+I, Ctrl+U. Pasting keeps those and drops other formatting. Cite and Link add a source or a link to another part of the document; links follow the paragraph if it moves.</p>
   </nav>
 
 <style>
@@ -199,6 +199,13 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
 @media(max-width:1100px){.row.cmp{flex-wrap:wrap}.row.cmp>.orig{flex-basis:100%;order:5}.cmphead{display:none}}
 .row .num{flex:none;min-width:52px;font-weight:700;line-height:28px;font-variant-numeric:tabular-nums}
 .row textarea{flex:1;resize:none;overflow:hidden;border:1px solid transparent;border-radius:5px;padding:2px 6px;background:transparent;line-height:24px;min-height:30px;font-size:16px}
+.rt{flex:1;min-width:0;border:1px solid transparent;border-radius:5px;padding:2px 6px;line-height:24px;min-height:30px;font-size:16px;white-space:pre-wrap;overflow-wrap:anywhere;outline:0;cursor:text}
+.rt:hover{border-color:var(--line)}.rt:focus{border-color:var(--ink);background:var(--bg)}.rt:empty::before{content:attr(data-ph);color:var(--mut)}
+.rt b{font-weight:700}.blk.h .rt{font-weight:700}.row.cmp>.rt{flex:1 1 0;min-width:0}
+.tok{display:inline-block;padding:0 6px;margin:0 1px;border-radius:9px;font-size:13px;line-height:20px;font-weight:600;vertical-align:1px;user-select:all;cursor:default;white-space:nowrap}
+.tok.lnk{background:light-dark(#dbe8ff,#1f3352);color:light-dark(#123a7a,#cfe0ff)}.tok.cit{background:light-dark(#eadff7,#3a2c4d);color:light-dark(#4b2a7a,#e6d7ff)}.tok.bad{background:#fbe1de;color:#7a1b13}
+#fmtbar{position:absolute;z-index:30;display:none;gap:2px;padding:3px;border:1px solid var(--line);border-radius:8px;background:var(--bg);box-shadow:0 2px 8px rgba(0,0,0,.18)}#fmtbar.on{display:flex}
+#fmtbar button{min-height:0;width:32px;height:30px;padding:0;border:1px solid transparent;font-size:15px}#fmtbar button[aria-pressed=true]{background:var(--conc);border-color:var(--line)}#fmtbar .sep{width:1px;background:var(--line);margin:3px 2px}
 .row textarea:hover{border-color:var(--line)}.row textarea:focus{border-color:var(--ink);background:var(--bg);outline:0}
 .tools{display:flex;gap:2px;flex:none;opacity:.35}
 .row:hover .tools,.row:focus-within .tools,.subhead .tools,.sechead .tools{opacity:1}
@@ -252,7 +259,7 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
 .lst li>.lst{grid-column:2}
 .page .mb{margin:0 0 10px}.pp .mb{margin:0 0 6px}
 .thm{min-width:5.2em}
-@media print{:root{color-scheme:light!important}}
+@media print{:root{color-scheme:light!important}#fmtbar{display:none!important}}
 .xref{color:#0b4f8a;text-decoration:underline;font-weight:600}@media print{.xref{color:inherit;text-decoration:none}}
 .cite{font-size:.72em;vertical-align:super;line-height:0;margin-left:1px}a.cite{color:#0b4f8a;text-decoration:none;font-weight:600}a.cite:hover{text-decoration:underline}
 @media print{a.cite{color:inherit;font-weight:inherit}}.badcite{color:#b00020;font-weight:700}
@@ -432,6 +439,7 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
 </div>
 <div class="ov" id="ovRev" role="dialog" aria-modal="true" aria-label="Reviews"><div class="dlg rvdash" id="rvBody"></div></div>
 <div class="ov" id="ovGen" role="dialog" aria-modal="true"><div class="dlg" id="genBody"></div></div>
+<div id="fmtbar" role="toolbar" aria-label="Formatting"><button type="button" data-cmd="bold" title="Bold (Ctrl+B)" aria-label="Bold"><b>B</b></button><button type="button" data-cmd="italic" title="Italic (Ctrl+I)" aria-label="Italic"><i>I</i></button><button type="button" data-cmd="underline" title="Underline (Ctrl+U)" aria-label="Underline"><u>U</u></button></div>
 <div id="cite" role="menu"></div>
 <script>
 {
@@ -450,7 +458,7 @@ const LOGO='data:image/webp;base64,UklGRtgwAABXRUJQVlA4WAoAAAAQAAAAqgAAxwAAQUxQS
 const I=x=>typeof x==='string'?{id:uid(),text:x,items:[]}:{id:uid(),text:x[0],items:x[1].map(I)};
 const B=(type,text,items=[])=>({id:uid(),type,text,items:items.map(I)});
 const P=(t,i)=>B('p',t,i),T=(t,i)=>B('t',t,i),H=t=>B('h',t);
-const SUB=(title,blocks)=>({id:uid(),title,by:'',date:'2017-12-11',blocks});
+const SUB=(title,blocks)=>({id:uid(),title,by:'',date:'',blocks});
 function sample(){const D={meta:{org:'Bernalillo County',doc:'Policy',start:1,layout:'classic',accent:'#285952',logo:'',logoSet:1,appr:true},secs:[
 {id:uid(),title:'Purpose and Scope',subs:[
 SUB('Purpose',[
@@ -579,7 +587,36 @@ function renderOutline(){
   </div>`).join('');
 }
 const tools=(id,extra='')=>`<div class="tools">${extra}<button data-act="up" data-id="${id}" title="Move up" aria-label="Move up">↑</button><button data-act="down" data-id="${id}" title="Move down" aria-label="Move down">↓</button><button data-act="del" data-id="${id}" title="Delete" aria-label="Delete">✕</button></div>`;
-const ta=(id,v,ph)=>`<textarea rows="1" data-f="text" data-id="${id}" placeholder="${ph}">${esc(toLabel(v))}</textarea>`;
+/* ---------- rich text boxes ----------
+   Paragraph and list text is edited in place with its formatting showing (bold, italic, underline),
+   with links and citations as small chips. It's still stored as the same plain text with
+   **bold**, *italic*, __underline__, [#=id] links and [@KEY] citations, so the preview, change
+   marks, history, Compare and reviews work on it unchanged. */
+function rtHTML(v){if(typeof XM!=='object'||!XM)refMap();let h=esc(v||'')
+    .replace(/\[#=(\w+)\]/g,(x,id)=>`<span class="tok lnk${XM[id]?'':' bad'}" contenteditable="false" data-tok="${x}" title="Link to ${esc(XM[id]||'a part that no longer exists')}">↗ ${esc(XM[id]||'missing')}</span>`)
+    .replace(/\[@([\w.\-]+)\]/g,(x,k)=>`<span class="tok cit${S.refs.some(r=>r.key===k)?'':' bad'}" contenteditable="false" data-tok="${x}" title="Citation: ${esc((S.refs.find(r=>r.key===k)||{}).title||'not in Works cited')}">${esc(k)}</span>`)
+    .replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/__(.+?)__/g,'<u>$1</u>').replace(/\*(.+?)\*/g,'<i>$1</i>').replace(/\n/g,'<br>');
+  return /<br>$/.test(h)?h+'<br>':h}
+// The stored text of a rich text box (or of pasted HTML): formatting back to markers.
+function rtText(root){const el=root.cloneNode(true);
+  // neighbours with the same formatting become one, so "**a****b**" doesn't happen
+  const merge=n=>{[...n.children].forEach(merge);let c=n.firstChild;while(c){const nx=c.nextSibling;if(nx&&c.nodeType===1&&nx.nodeType===1&&c.tagName===nx.tagName&&/^(B|STRONG|I|EM|U)$/.test(c.tagName)){while(nx.firstChild)c.appendChild(nx.firstChild);nx.remove();continue}c=nx}};merge(el);
+  let out='';const walk=n=>{for(const c of n.childNodes){
+    if(c.nodeType===3){out+=c.nodeValue.replace(/ /g,' ');continue}if(c.nodeType!==1)continue;const g=c.tagName;
+    if(c.dataset&&c.dataset.tok){out+=c.dataset.tok;continue}
+    if(g==='BR'){out+='\n';continue}
+    if(/^(DIV|P|LI|H\d|TR)$/.test(g)){if(out&&!out.endsWith('\n'))out+='\n';walk(c);if(g!=='DIV'&&g!=='P')out+='\n';continue}
+    if(/^(TD|TH)$/.test(g)){if(out&&!/[\n|] ?$/.test(out))out+=' | ';walk(c);continue}
+    if(/^(SCRIPT|STYLE|META|TITLE|XML|HEAD)$/.test(g)||c.getAttribute&&c.getAttribute('contenteditable')==='false'&&!c.dataset.tok)continue;
+    const st=c.getAttribute&&c.getAttribute('style')||'';
+    const w=(/^(B|STRONG)$/.test(g)||/font-weight:\s*(bold|[6-9]00)/i.test(st)?'**':'')+(/^(I|EM)$/.test(g)||/font-style:\s*italic/i.test(st)?'*':'')+(g==='U'||/text-decoration[^;]*underline/i.test(st)?'__':'');
+    if(w){const a=out.length;walk(c);const inner=out.slice(a),m=inner.match(/^(\s*)([\s\S]*?)(\s*)$/);out=out.slice(0,a);
+      // marker order: bold outside, underline, italic inside (matches how the preview reads them)
+      const open=(w.includes('**')?'**':'')+(w.includes('__')?'__':'')+(w.replace('**','').includes('*')?'*':'');
+      out+=m[2]?m[1]+open+m[2]+[...open.match(/\*\*|__|\*/g)].reverse().join('')+m[3]:inner;continue}
+    walk(c)}};
+  walk(el);return toStore(out.replace(/\n{3,}/g,'\n\n').replace(/[ \t]+\n/g,'\n').replace(/\n+$/,''))}
+const ta=(id,v,ph)=>`<div class="rt" role="textbox" aria-multiline="true" aria-label="${esc(ph)}" contenteditable="${RO()?'false':'true'}" spellcheck="true" data-f="text" data-id="${id}" data-ph="${esc(ph)}">${rtHTML(v)}</div>`;
 /* Side-by-side compare while editing: each paragraph's approved text sits beside its editing box,
    with the words that the draft drops struck through. It follows "Mark changes since" when that's
    set, otherwise the newest approved version. */
@@ -628,7 +665,7 @@ function renderMain(){refMap();
       </div></article>`}`}).join('')}
     <button class="addsub" data-act="addsub" data-id="${s.id}">+ Subsection in ${secLab(si)}</button>`;
   document.querySelectorAll('#main textarea').forEach(grow);
-  if(pendingFocus){const el=document.querySelector(`#main [data-f][data-id="${pendingFocus}"]`);if(el){el.focus();const l=el.value.length;try{el.setSelectionRange(l,l)}catch(e){}}pendingFocus=null}
+  if(pendingFocus){const el=document.querySelector(`#main [data-f][data-id="${pendingFocus}"]`);if(el){el.focus();if(el.classList.contains('rt'))caretEnd(el);else{const l=el.value.length;try{el.setSelectionRange(l,l)}catch(e){}}}pendingFocus=null}
 }
 const grow=t=>{t.style.height='auto';t.style.height=t.scrollHeight+2+'px'};
 
@@ -827,11 +864,11 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{if(e.target.matches('select[data-act=type]'))act('type',e.target.dataset.id,e.target)});
 let lastTA=null;
-document.addEventListener('focusin',e=>{if(e.target.dataset.f)armed=true;if(e.target.matches('#main textarea[data-f=text]'))lastTA=e.target});
+document.addEventListener('focusin',e=>{if(e.target.dataset&&e.target.dataset.f)armed=true;if(e.target.matches('#main .rt[data-f=text]'))lastTA=e.target});
 document.addEventListener('input',e=>{
   const t=e.target,f=t.dataset.f;if(!f)return;
   if(armed){snap();armed=false}
-  const L=locate(t.dataset.id);if(!L)return;L.n[f]=t.type==='checkbox'?t.checked:f==='text'?toStore(t.value):t.value;
+  const L=locate(t.dataset.id);if(!L)return;L.n[f]=t.type==='checkbox'?t.checked:t.classList&&t.classList.contains('rt')?rtText(t):f==='text'?toStore(t.value):t.value;
   if(t.tagName==='TEXTAREA')grow(t);
   if(f==='text'){const o=document.getElementById('og-'+t.dataset.id);if(o)o.innerHTML=origHTML(t.dataset.id,L.n.text)}
   if(f==='pre'){preFirst();renderAll()}
@@ -840,15 +877,18 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('keydown',e=>{
   const t=e.target;
-  if(t.matches&&t.matches('#main textarea[data-f=text]')){
+  if(t.matches&&t.matches('#main .rt[data-f=text]')){
     const L=locate(t.dataset.id);if(!L)return;
     if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();act(L.k==='item'?'addafter':'blkafter',L.n.id)}
+    else if(e.key==='Enter'){e.preventDefault();document.execCommand('insertLineBreak')}
     else if(e.key==='Tab'&&L.k==='item'){e.preventDefault();act(e.shiftKey?'out':'in',L.n.id)}
-    else if(e.key==='Backspace'&&t.value===''&&L.k==='item'){e.preventDefault();act('del',L.n.id,'kb')}
+    else if(e.key==='Backspace'&&!rtText(t)&&L.k==='item'){e.preventDefault();act('del',L.n.id,'kb')}
+    // only bold, italic and underline: strikethrough and highlighting mark changes in PACT
+    else if((e.ctrlKey||e.metaKey)&&!e.altKey&&/^[biu]$/i.test(e.key)){e.preventDefault();document.execCommand({b:'bold',i:'italic',u:'underline'}[e.key.toLowerCase()])}
     return;
   }
   if(e.key==='Escape'){const o=[...document.querySelectorAll('.ov.open')];if(o.length)o[o.length-1].classList.remove('open')}
-  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!(t.matches&&t.matches('input,textarea'))){e.preventDefault();e.shiftKey?redo():undo()}
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!(t.matches&&t.matches('input,textarea,[contenteditable=true]'))){e.preventDefault();e.shiftKey?redo():undo()}
 });
 
 /* ---------- drag and drop ---------- */
@@ -931,7 +971,7 @@ $('#dReset').onclick=()=>{snap();S=sample();extras(S);sel=S.secs[0].id;$('#jsonB
 /* ---------- citations ---------- */
 let citeFor=null;
 function openCite(bid,btn){
-  citeFor={bid,ta:lastTA&&btn.closest('.blk')?.contains(lastTA)?lastTA:btn.closest('.blk').querySelector('textarea')};
+  citeFor={bid,ta:lastTA&&btn.closest('.blk')?.contains(lastTA)?lastTA:btn.closest('.blk').querySelector('.rt')};
   const r=btn.getBoundingClientRect(),c=$('#cite');
   c.innerHTML=(S.refs.length?S.refs.map(x=>`<button data-key="${esc(x.key)}">${esc(x.key)}<small>${esc(x.title)}</small></button>`).join(''):'<p style="margin:6px 10px;color:var(--mut)">No sources yet.</p>')+'<button data-key="" style="border-top:1px solid var(--line);border-radius:0">Manage works cited…</button>';
   c.style.top=Math.min(r.bottom+4,innerHeight-60)+'px';c.style.left=Math.max(8,Math.min(r.left,innerWidth-350))+'px';c.classList.add('open');
@@ -939,13 +979,43 @@ function openCite(bid,btn){
 $('#cite').onclick=e=>{const g=e.target.closest('[data-lk]');if(g){$('#cite').classList.remove('open');insertTok(`[#${g.dataset.lk}]`);return}
   const b=e.target.closest('[data-key]');if(!b)return;$('#cite').classList.remove('open');
   if(!b.dataset.key){openRefs();return}
-  const t=citeFor.ta,L=locate(t.dataset.id),tok=`[@${b.dataset.key}]`,a=t===lastTA?t.selectionStart:t.value.length,z=t===lastTA?t.selectionEnd:a;
-  snap();const pre=t.value.slice(0,a),sp=pre&&!/\s$/.test(pre)?' ':'';t.value=pre+sp+tok+t.value.slice(z);L.n.text=t.value;grow(t);t.focus();const at=a+sp.length+tok.length;t.setSelectionRange(at,at);save()};
+  insertTok(`[@${b.dataset.key}]`)};
 document.addEventListener('mousedown',e=>{if(!e.target.closest('#cite')&&!e.target.closest('[data-act=cite],[data-act=link]'))$('#cite').classList.remove('open')});
 
-function insertTok(tok){const t=citeFor.ta,L=locate(t.dataset.id),a=t===lastTA?t.selectionStart:t.value.length,z=t===lastTA?t.selectionEnd:a;
-  snap();const pre=t.value.slice(0,a),sp=pre&&!/\s$/.test(pre)?' ':'';t.value=pre+sp+tok+t.value.slice(z);L.n.text=toStore(t.value);grow(t);save();renderMain();
-  const nt=document.querySelector(`#main textarea[data-id="${L.n.id}"]`);if(nt){nt.focus();lastTA=nt}}
+let RANGE=null;
+const caretEnd=el=>{const r=document.createRange();r.selectNodeContents(el);r.collapse(false);const g=getSelection();g.removeAllRanges();g.addRange(r)};
+try{document.execCommand('styleWithCSS',false,false)}catch(e){}
+const rtOf=n=>{const e=n&&(n.nodeType===1?n:n.parentElement);return e&&e.closest?e.closest('#main .rt[contenteditable=true]'):null};
+// Formatting toolbar: floats above the paragraph being edited.
+function fmtState(){document.querySelectorAll('#fmtbar [data-cmd]').forEach(b=>{let on=false;try{on=document.queryCommandState(b.dataset.cmd)}catch(e){}b.setAttribute('aria-pressed',on)})}
+function fmtPlace(t){const bar=$('#fmtbar'),r=t.getBoundingClientRect(),top=+getComputedStyle(document.documentElement).getPropertyValue('--toph').replace('px','')||58;
+  bar.classList.add('on');const h=bar.offsetHeight||36;let y=r.top-h-4;if(y<top+4)y=r.bottom+4;
+  bar.style.top=(y+scrollY)+'px';bar.style.left=(Math.max(8,Math.min(r.left,innerWidth-bar.offsetWidth-8))+scrollX)+'px'}
+document.addEventListener('selectionchange',()=>{const g=getSelection();if(!g.rangeCount)return;const r=g.getRangeAt(0),t=rtOf(r.startContainer);if(t){RANGE=r.cloneRange();fmtState()}});
+document.addEventListener('focusin',e=>{const t=rtOf(e.target);if(t){fmtPlace(t);fmtState()}});
+document.addEventListener('focusout',()=>setTimeout(()=>{if(!rtOf(document.activeElement))$('#fmtbar').classList.remove('on')},120));
+addEventListener('scroll',()=>{const t=rtOf(document.activeElement);if(t)fmtPlace(t)},{passive:true});
+document.addEventListener('input',e=>{const t=rtOf(e.target);if(t)fmtPlace(t)});
+$('#fmtbar').addEventListener('mousedown',e=>e.preventDefault());
+$('#fmtbar').addEventListener('click',e=>{const b=e.target.closest('[data-cmd]');if(!b||!rtOf(document.activeElement))return;document.execCommand(b.dataset.cmd);fmtState()});
+// Pasting keeps bold, italic, underline and line breaks; fonts, colors, sizes, highlighting and
+// strikethrough are dropped, so the manual stays consistent.
+function cleanPaste(dt){const h=dt.getData('text/html'),p=dt.getData('text/plain');
+  if(h){const d=new DOMParser().parseFromString(h,'text/html');d.querySelectorAll('[style*="mso-list:Ignore"],[style*="mso-list: Ignore"],style,script,meta,title,o\\:p').forEach(x=>x.remove());return rtText(d.body)}
+  return toStore((p||'').replace(/\r\n?/g,'\n'))}
+document.addEventListener('paste',e=>{const t=rtOf(e.target);if(!t)return;if([...(e.clipboardData.files||[])].length&&window.pastePicture&&pastePicture(e,t))return;
+  e.preventDefault();const txt=cleanPaste(e.clipboardData);if(txt)document.execCommand('insertHTML',false,rtHTML(txt).replace(/<br><br>$/,'<br>'))});
+document.addEventListener('drop',e=>{const t=rtOf(e.target);if(!t||[...(e.dataTransfer.files||[])].length)return;const txt=cleanPaste(e.dataTransfer);if(!txt)return;
+  e.preventDefault();const r=document.caretRangeFromPoint?document.caretRangeFromPoint(e.clientX,e.clientY):null;if(r){const g=getSelection();g.removeAllRanges();g.addRange(r)}t.focus();document.execCommand('insertHTML',false,rtHTML(txt))});
+// Put a link or citation at the caret (where it was when the box was last used), or at the end.
+function insertTok(tok){const t=citeFor.ta,L=locate(t.dataset.id);if(!L)return;snap();
+  tok=toStore(tok);const chip=document.createElement('span');chip.innerHTML=rtHTML(tok);const node=chip.firstChild;
+  let r=t===lastTA&&RANGE&&t.contains(RANGE.startContainer)?RANGE.cloneRange():null;
+  if(!r){r=document.createRange();r.selectNodeContents(t);r.collapse(false)}
+  r.deleteContents();const before=r.startContainer.nodeType===3?r.startContainer.nodeValue.slice(0,r.startOffset):'';
+  const sp=document.createTextNode(' ');if(before&&!/\s$/.test(before))r.insertNode(sp),r.setStartAfter(sp);
+  r.insertNode(node);const after=document.createTextNode('\u00a0');node.after(after);
+  L.n.text=rtText(t);save();t.focus();const c=document.createRange();c.setStartAfter(after);c.collapse(true);getSelection().removeAllRanges();getSelection().addRange(c)}
 function linkList(q){const n=q.trim().toLowerCase();return XL.filter(x=>!n||(x.l+' '+x.t).toLowerCase().includes(n)).slice(0,80).map(x=>`<button data-lk="${esc(x.l)}">${esc(x.l)}<small>${esc(x.t.replace(/\[[#@]=?[^\]]*\]/g,'').slice(0,60))}</small></button>`).join('')||'<p style="margin:6px 10px;color:var(--mut)">Nothing matches.</p>'}
 function openLink(bid,btn){refMap();openCite(bid,btn);const c=$('#cite');
   c.innerHTML=`<input id="lkq" placeholder="Search by number or words" aria-label="Find the part to link to"><div class="lst2">${linkList('')}</div>`;
