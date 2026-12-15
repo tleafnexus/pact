@@ -8,6 +8,7 @@ const { db, migrate, DATA_DIR, baselineDate } = require('./db');
 const auth = require('./auth');
 const { RANK, makeCtx, rankIn, docAccess, filterRestricted, filterMemos, today } = require('./access');
 const changes = require('./changes');
+const N = require('./notify');
 
 const PORT = Number(process.env.PORT || 7228);
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
@@ -24,6 +25,7 @@ app.use((req, res, next) => {
 });
 app.use('/api', express.json({ limit: '15mb' }));
 app.use('/api', auth.loadUser);
+app.use('/api', (req, res, next) => { N.noteOrigin(req); next(); });
 // Requests that change data must carry this header. Browsers won't send a custom header
 // cross-site without CORS approval, which blocks cross-site request forgery.
 app.use('/api', (req, res, next) => {
@@ -44,7 +46,8 @@ const addDays = (d, n) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t
 async function audit(req, deptId, action, target, detail) {
   await db('audit').insert({ at: now(), user_id: req.user ? req.user.id : null, dept_id: deptId || null, action, target: target || null, detail: detail ? JSON.stringify(detail).slice(0, 4000) : null });
 }
-const publicUser = u => ({ id: u.id, username: u.username, name: u.name, is_admin: !!u.is_admin, must_change: !!u.must_change, theme: u.theme || null });
+const publicUser = u => ({ id: u.id, username: u.username, name: u.name, is_admin: !!u.is_admin, must_change: !!u.must_change, theme: u.theme || null, email: u.email || '' });
+const docLink = (id, what) => `#doc-${id}${what ? '-' + what : ''}`;
 
 function checkContent(c) {
   if (!c || typeof c !== 'object' || !Array.isArray(c.secs) || typeof c.meta !== 'object') fail(400, 'That isn’t valid manual content.');
@@ -139,9 +142,17 @@ app.post('/api/login', wrap(async (req, res) => {
   const u = await db('users').where({ username, active: true }).first();
   if (!u || !auth.checkPassword(String(req.body.password || ''), u.pass_hash)) {
     auth.noteFail(key);
+    if (u) {
+      // Tell the person once after 5 failed sign-ins in a row (it resets when they sign in).
+      const n = (u.failed_logins || 0) + 1;
+      await db('users').where({ id: u.id }).update({ failed_logins: n });
+      if (n === 5) await N.notify(u.id, { cat: 'account', kind: 'account.failed', security: true, title: 'Someone tried and failed to sign in to your PACT account 5 times',
+        body: 'If this wasn’t you, change your password (Account → Change password), or ask an administrator to.', link: '#account' });
+    }
     fail(401, 'That username and password don’t match.');
   }
   auth.clearFails(key);
+  if (u.failed_logins) await db('users').where({ id: u.id }).update({ failed_logins: 0 });
   await auth.startSession(res, u.id);
   req.user = u;
   await audit(req, null, 'login', u.username);
@@ -181,6 +192,7 @@ app.post('/api/me/password', wrap(async (req, res) => {
   const p = auth.passwordProblem(req.body.password); if (p) fail(400, p);
   await db('users').where({ id: u.id }).update({ pass_hash: auth.hashPassword(req.body.password), must_change: false });
   await audit(req, null, 'password.change', u.username);
+  await N.notify(u.id, { cat: 'account', kind: 'account.password', security: true, title: 'Your PACT password was changed', body: 'If you didn’t change it, tell an administrator right away.', link: '#account' });
   res.json({ ok: true });
 }));
 
@@ -278,6 +290,7 @@ app.get('/api/docs/:id', wrap(async (req, res) => {
     view, version, versionInfo, rev: view === 'draft' ? doc.draft_rev : null, base, review, assignment,
     can: { edit: acc.edit && view === 'draft' && doc.draft_state === 'editing', approve: acc.approve, manage: acc.manage, readDraft: acc.readDraft, memos: acc.edit, decide: acc.approve, member: acc.member, assign: acc.approve && view === 'draft' },
     filtered, content, memos,
+    following: !!(await db('follows').where({ doc_id: doc.id, user_id: req.user.id }).first()),
   });
 }));
 
@@ -319,6 +332,9 @@ app.delete('/api/docs/:id', wrap(async (req, res) => {
   const versions = (await db('doc_versions').where({ doc_id: doc.id }).count({ n: '*' }))[0].n;
   await db.transaction(async trx => {
     await trx('memos').where({ doc_id: doc.id }).del();
+    await trx('assignments').where({ doc_id: doc.id }).del();
+    await trx('follows').where({ doc_id: doc.id }).del();
+    await trx('notifications').where({ doc_id: doc.id }).update({ doc_id: null, link: null });
     await trx('files').where({ doc_id: doc.id }).del();
     await trx('doc_versions').where({ doc_id: doc.id }).del();
     await trx('docs').where({ id: doc.id }).del();
@@ -413,6 +429,8 @@ app.post('/api/docs/:id/assignments', wrap(async (req, res) => {
   const rid = typeof id === 'object' ? id.id : id;
   const out = await assignmentOut(await db('assignments').where({ id: rid }).first(), acc);
   await audit(req, doc.dept_id, 'review.assign', `doc:${doc.id}`, { reviewer: who.username, subsections: subs.length, due_on: due, outside: out.outside || undefined });
+  await N.notify(who.id, { cat: 'reviews', kind: 'review.assigned', actor: req.user.id, doc_id: doc.id, link: docLink(doc.id, 'report'),
+    title: `${req.user.name} asked you to review ${subs.length} subsection${subs.length > 1 ? 's' : ''} of “${doc.title}”${due ? `, due ${due}` : ''}`, body: out.note || null });
   res.json(out);
 }));
 // Reviews assigned to me that are still open, for the Documents page.
@@ -433,7 +451,12 @@ app.put('/api/assignments/:aid', wrap(async (req, res) => {
     const doc = await getDoc(a.doc_id);
     const report = cleanReport(req.body.report, subs, JSON.parse(doc.draft), a.report ? JSON.parse(a.report) : null), send = !!req.body.submit || a.status === 'submitted';
     await db('assignments').where({ id: a.id }).update({ report: JSON.stringify(report), status: send ? 'submitted' : 'open', submitted_at: send ? (a.submitted_at && !req.body.submit ? a.submitted_at : now()) : null });
-    if (req.body.submit) await audit(req, a.dept_id, a.status === 'submitted' ? 'review.amend' : 'review.submit', `doc:${a.doc_id}`);
+    if (req.body.submit) {
+      await audit(req, a.dept_id, a.status === 'submitted' ? 'review.amend' : 'review.submit', `doc:${a.doc_id}`);
+      const ns = Object.values(report.notes || {}).reduce((t, n) => t + (n.sugg || []).length, 0);
+      await N.notify(a.assigned_by, { cat: ns ? 'suggestions' : 'reviews', kind: a.status === 'submitted' ? 'review.amended' : 'review.sent', actor: u.id, doc_id: a.doc_id, link: docLink(a.doc_id, 'reviews'),
+        title: `${u.name} ${a.status === 'submitted' ? 'changed their' : 'sent their'} review report on “${doc.title}”${ns ? ` with ${ns} suggested change${ns > 1 ? 's' : ''}` : ''}` });
+    }
     return res.json({ ok: true, status: send ? 'submitted' : 'open', report });
   }
   const { acc } = await ctxDoc(req, a.doc_id);
@@ -449,6 +472,12 @@ app.put('/api/assignments/:aid', wrap(async (req, res) => {
   }
   if (Object.keys(upd).length) await db('assignments').where({ id: a.id }).update(upd);
   await audit(req, a.dept_id, 'review.change', `doc:${a.doc_id}`, { review: a.id });
+  if (Object.keys(upd).length) {
+    const d = await getDoc(a.doc_id), what = [upd.due_on !== undefined && upd.due_on !== a.due_on ? (upd.due_on ? `due date is now ${upd.due_on}` : 'no longer has a due date') : '',
+      upd.subs && upd.subs !== a.subs ? `now covers ${JSON.parse(upd.subs).length} subsection${JSON.parse(upd.subs).length > 1 ? 's' : ''}` : ''].filter(Boolean);
+    if (what.length || (upd.note !== undefined && upd.note !== a.note)) await N.notify(a.reviewer_id, { cat: 'reviews', kind: 'review.changed', actor: req.user.id, doc_id: a.doc_id, link: docLink(a.doc_id, 'report'),
+      title: `${req.user.name} changed your review of “${d.title}”${what.length ? ': ' + what.join(' and ') : ''}`, body: upd.note || null });
+  }
   res.json({ ok: true });
 }));
 // An approver decides a suggested change: accept (the suggested text replaces the paragraph in
@@ -484,6 +513,8 @@ app.post('/api/assignments/:aid/suggestions/:sid', wrap(async (req, res) => {
   sg.decision = decision;
   await db('assignments').where({ id: a.id }).update({ report: JSON.stringify(report) });
   await audit(req, a.dept_id, `suggestion.${decision.status}`, `doc:${a.doc_id}`, { review: a.id, block: sg.block });
+  await N.notify(a.reviewer_id, { cat: 'suggestions', kind: `suggestion.${decision.status}`, actor: req.user.id, doc_id: a.doc_id, link: docLink(a.doc_id, 'report'),
+    title: `${req.user.name} ${decision.status === 'modified' ? 'accepted with changes' : decision.status} a change you suggested in “${doc.title}”`, body: decision.reason ? `Reason: ${decision.reason}` : null });
   res.json({ ok: true, decision, rev });
 }));
 
@@ -494,6 +525,8 @@ app.delete('/api/assignments/:aid', wrap(async (req, res) => {
   if (!acc.approve) fail(403, 'Only approvers can withdraw a review.');
   await db('assignments').where({ id: a.id }).update({ status: 'withdrawn', closed_at: now() });
   await audit(req, a.dept_id, 'review.withdraw', `doc:${a.doc_id}`, { review: a.id });
+  const wd = await getDoc(a.doc_id);
+  await N.notify(a.reviewer_id, { cat: 'reviews', kind: 'review.withdrawn', actor: req.user.id, doc_id: a.doc_id, link: '#home', title: `${req.user.name} withdrew your review of “${wd.title}”. Nothing more is needed from you` });
   res.json({ ok: true });
 }));
 
@@ -504,6 +537,8 @@ app.post('/api/docs/:id/submit', wrap(async (req, res) => {
   const note = str(req.body.note, 2000);
   await db('docs').where({ id: doc.id }).update({ draft_state: 'submitted', submitted_by: req.user.id, submitted_at: now(), state_note: note || null });
   await audit(req, doc.dept_id, 'doc.submit', `doc:${doc.id}`, { note });
+  await N.notify(await N.deptMembers(doc.dept_id, 'approver'), { cat: 'drafts', kind: 'draft.submitted', actor: req.user.id, doc_id: doc.id, link: docLink(doc.id),
+    title: `${req.user.name} sent “${doc.title}” for approval`, body: note || null });
   res.json({ ok: true });
 }));
 
@@ -513,6 +548,8 @@ app.post('/api/docs/:id/return', wrap(async (req, res) => {
   const note = str(req.body.note, 2000);
   await db('docs').where({ id: doc.id }).update({ draft_state: 'editing', state_note: note ? `Sent back: ${note}` : 'Sent back for more edits.' });
   await audit(req, doc.dept_id, 'doc.return', `doc:${doc.id}`, { note });
+  await N.notify([doc.submitted_by, ...(await N.deptMembers(doc.dept_id, 'editor', true))], { cat: 'drafts', kind: 'draft.returned', actor: req.user.id, doc_id: doc.id, link: docLink(doc.id),
+    title: `${req.user.name} sent “${doc.title}” back for more edits`, body: note || null });
   res.json({ ok: true });
 }));
 
@@ -623,8 +660,12 @@ app.post('/api/docs/:id/publish', wrap(async (req, res) => {
     await trx('doc_versions').insert({ doc_id: doc.id, version, content: JSON.stringify(draft), note: note || null, submitted_by: doc.submitted_by, published_by: req.user.id, published_at: now(), effective_on: eff });
     await trx('docs').where({ id: doc.id }).update({ draft: JSON.stringify(next), draft_rev: doc.draft_rev + 1, draft_state: 'editing', state_note: null, published_version: version, submitted_by: null, submitted_at: null, reviews: null });
   });
+  const inputBy = (await db('assignments').where({ doc_id: doc.id }).whereIn('status', ['submitted']).select('reviewer_id')).map(r => r.reviewer_id);
   await closeAssignments(doc.id, version);
   await audit(req, doc.dept_id, 'doc.publish', `doc:${doc.id}`, { version, changed: list.length, effective_on: eff, note });
+  const fresh = await getDoc(doc.id);
+  await N.notify([...(await N.followersOf(fresh)), ...inputBy, doc.submitted_by], { cat: 'following', kind: 'doc.published', actor: req.user.id, doc_id: doc.id, link: docLink(doc.id),
+    title: `Version ${version} of “${doc.title}” was published${eff ? `; it takes effect ${eff}` : ''}`, body: note || null });
   res.json({ version, changed: list.length, effective_on: eff });
 }));
 
@@ -708,6 +749,10 @@ app.put('/api/docs/:id/memos/:mid', wrap(async (req, res) => {
   if (row) await db('memos').where({ id: row.id }).update({ data, updated_by: req.user.id, updated_at: now() });
   else await db('memos').insert({ id: str(req.params.mid, 40) || uid(), doc_id: doc.id, data, created_by: req.user.id, created_at: now() });
   await audit(req, doc.dept_id, `memo.${action}`, `doc:${doc.id}`, { memo: m.no });
+  if (!cur || ['adopt', 'rescind', 'extend'].includes(action)) {
+    const verb = !cur ? 'was added to' : action === 'adopt' ? 'was adopted into' : action === 'rescind' ? 'was rescinded from' : 'was extended on';
+    await N.notify(await N.followersOf(doc), { cat: 'following', kind: `memo.${cur ? action : 'added'}`, actor: req.user.id, doc_id: doc.id, link: docLink(doc.id), title: `Memo ${m.no} ${verb} “${doc.title}”` });
+  }
   res.json({ ...m, id: req.params.mid });
 }));
 
@@ -779,6 +824,8 @@ app.post('/api/requests', wrap(async (req, res) => {
   if (await db('access_requests').where({ user_id: req.user.id, dept_id: deptId, status: 'pending' }).first()) fail(409, 'You already have a request waiting for that department.');
   await db('access_requests').insert({ user_id: req.user.id, dept_id: deptId, reason, created_at: now() });
   await audit(req, deptId, 'access.request', req.user.username, { reason });
+  const dp = await db('departments').where({ id: deptId }).first();
+  await N.notify(await N.deciders(deptId), { cat: 'access', kind: 'access.requested', actor: req.user.id, link: '#admin-requests', title: `${req.user.name} asked for read access to ${dp.code} documents`, body: `Reason: ${reason}` });
   res.json({ ok: true });
 }));
 
@@ -827,6 +874,9 @@ app.post('/api/requests/:rid/decide', wrap(async (req, res) => {
     }
   });
   await audit(req, r.dept_id, approve ? 'access.approve' : 'access.deny', `user:${r.user_id}`, { scope: req.body.scope, expires_on: req.body.expires_on, note });
+  const rd = await db('departments').where({ id: r.dept_id }).first(), g = approve ? await db('grants').where({ user_id: r.user_id, dept_id: r.dept_id }).orderBy('id', 'desc').first() : null;
+  await N.notify(r.user_id, { cat: 'access', kind: approve ? 'access.approved' : 'access.denied', actor: req.user.id, link: '#home',
+    title: approve ? `Your request to read ${rd.code} documents was approved, until ${g.expires_on}` : `Your request to read ${rd.code} documents was turned down`, body: note || null });
   res.json({ ok: true });
 }));
 
@@ -857,7 +907,7 @@ app.put('/api/grants/:gid', wrap(async (req, res) => {
 app.get('/api/admin/users', wrap(async (req, res) => {
   const ids = await adminDepts(req);
   if (!ids.length) fail(403, 'Admins only.');
-  const users = await db('users').orderBy('name').select('id', 'username', 'name', 'is_admin', 'active', 'must_change', 'created_at');
+  const users = await db('users').orderBy('name').select('id', 'username', 'name', 'email', 'is_admin', 'active', 'must_change', 'created_at');
   const mem = await db('memberships');
   res.json(users.map(u => ({ ...u, is_admin: !!u.is_admin, active: !!u.active, roles: Object.fromEntries(mem.filter(m => m.user_id === u.id).map(m => [m.dept_id, m.role])) })));
 }));
@@ -867,11 +917,28 @@ app.post('/api/admin/users', wrap(async (req, res) => {
   const username = str(req.body.username, 80).toLowerCase(), name = str(req.body.name, 120);
   if (!/^[a-z0-9._-]{2,}$/.test(username)) fail(400, 'Usernames use letters, numbers, dots, dashes or underscores.');
   if (!name) fail(400, 'Enter the person’s name.');
-  const p = auth.passwordProblem(req.body.password); if (p) fail(400, p);
+  const email = str(req.body.email, 200);
+  if (email && !N.validEmail(email)) fail(400, 'That email address doesn’t look right.');
+  // With a welcome email the person sets their own password from a one-time link, so the admin
+  // never knows it. Without one, the admin gives a temporary password as before.
+  const welcome = !!req.body.send_welcome;
+  if (welcome && !email) fail(400, 'Add an email address to send a welcome email.');
+  if (welcome && !(await N.mailSettings()).enabled) fail(400, 'Email isn’t set up yet (Admin → Email). Give a temporary password instead.');
+  if (!welcome) { const p = auth.passwordProblem(req.body.password); if (p) fail(400, p); }
   if (await db('users').where({ username }).first()) fail(409, 'That username is taken.');
-  const [id] = (await db('users').insert({ username, name, pass_hash: auth.hashPassword(req.body.password), is_admin: !!req.body.is_admin, must_change: true, created_at: now() }).returning('id')).map(r => r.id ?? r);
-  await audit(req, null, 'user.create', username, { is_admin: !!req.body.is_admin });
-  res.json({ id });
+  const pw = welcome ? crypto.randomBytes(24).toString('base64url') : req.body.password;
+  const [id] = (await db('users').insert({ username, name, email: email || null, pass_hash: auth.hashPassword(pw), is_admin: !!req.body.is_admin, must_change: !welcome, created_at: now() }).returning('id')).map(r => r.id ?? r);
+  await audit(req, null, 'user.create', username, { is_admin: !!req.body.is_admin, welcome: welcome || undefined });
+  let sent = false;
+  if (welcome) {
+    const token = await N.makeToken(id, 'welcome', 24 * 7);
+    try {
+      await N.sendMail([email], 'Your new account', [`Hi ${name},`, `${req.user.name} set up a PACT account for you. Your username is ${username}.`,
+        'Use the button below to choose your password. The link works once and lasts 7 days.'], `#welcome-${token}`);
+      sent = true;
+    } catch (e) { await db('users').where({ id }).del().catch(() => {}); fail(502, `The welcome email couldn’t be sent (${e.message}). The account wasn’t created.`); }
+  }
+  res.json({ id, sent });
 }));
 
 app.put('/api/admin/users/:uid', wrap(async (req, res) => {
@@ -883,7 +950,10 @@ app.put('/api/admin/users/:uid', wrap(async (req, res) => {
   if (req.body.is_admin !== undefined) { if (u.id === req.user.id && !req.body.is_admin) fail(400, 'You can’t remove your own site admin role.'); up.is_admin = !!req.body.is_admin; }
   if (req.body.active !== undefined) { if (u.id === req.user.id && !req.body.active) fail(400, 'You can’t deactivate your own account.'); up.active = !!req.body.active; }
   if (req.body.password) { const p = auth.passwordProblem(req.body.password); if (p) fail(400, p); up.pass_hash = auth.hashPassword(req.body.password); up.must_change = true; }
+  if (req.body.email !== undefined) { const e = str(req.body.email, 200); if (e && !N.validEmail(e)) fail(400, 'That email address doesn’t look right.'); up.email = e || null; }
   await db('users').where({ id: u.id }).update(up);
+  if (up.pass_hash) await N.notify(u.id, { cat: 'account', kind: 'account.password', security: true, title: `${req.user.name} reset your PACT password`, body: 'Sign in with the temporary password they gave you, then choose your own.', link: '#account' });
+  if (up.active === false && u.active) await N.notify(u.id, { cat: 'account', kind: 'account.deactivated', security: true, title: `Your PACT account was turned off by ${req.user.name}`, body: 'Ask an administrator if you think this is a mistake.' });
   if (up.active === false || up.pass_hash) await db('sessions').where({ user_id: u.id }).del();
   await audit(req, null, 'user.change', u.username, { ...up, pass_hash: up.pass_hash ? 'reset' : undefined });
   res.json({ ok: true });
@@ -971,6 +1041,8 @@ app.put('/api/admin/depts/:did/members/:uid', wrap(async (req, res) => {
   if (role) await db('memberships').insert({ user_id: userId, dept_id: deptId, role });
   const u = await db('users').where({ id: userId }).first();
   await audit(req, deptId, 'role.change', u ? u.username : `user:${userId}`, { role: role || 'none' });
+  const rdp = await db('departments').where({ id: deptId }).first();
+  await N.notify(userId, { cat: 'access', kind: 'role.changed', actor: req.user.id, link: '#home', title: role ? `Your role in ${rdp.code} is now ${role}` : `You were removed from ${rdp.code}` });
   res.json({ ok: true });
 }));
 
@@ -981,6 +1053,125 @@ app.get('/api/audit', wrap(async (req, res) => {
     .select('audit.*', 'users.name as user_name', 'departments.code as dept_code').orderBy('audit.id', 'desc').limit(300);
   if (!req.user.is_admin) q = q.whereIn('audit.dept_id', ids);
   res.json(await q);
+}));
+
+/* ---------------- notifications ---------------- */
+app.get('/api/notifications', wrap(async (req, res) => {
+  const u = need(req);
+  const unread = Number((await db('notifications').where({ user_id: u.id }).whereNull('read_at').count({ n: '*' }))[0].n);
+  if (req.query.count) return res.json({ unread });
+  const rows = await db('notifications').where({ user_id: u.id }).orderBy('id', 'desc').limit(Math.min(Number(req.query.limit) || 50, 200))
+    .select('id', 'cat', 'kind', 'title', 'body', 'link', 'created_at', 'read_at');
+  res.json({ unread, items: rows });
+}));
+app.post('/api/notifications/read', wrap(async (req, res) => {
+  const u = need(req);
+  let q = db('notifications').where({ user_id: u.id }).whereNull('read_at');
+  if (!req.body.all) q = q.whereIn('id', (Array.isArray(req.body.ids) ? req.body.ids : []).map(Number));
+  await q.update({ read_at: now() });
+  res.json({ ok: true });
+}));
+app.get('/api/me/notify', wrap(async (req, res) => {
+  const u = need(req), mail = await N.mailSettings(), p = N.prefsOf(u);
+  res.json({ email: u.email || '', personal_email: mail.allow_personal ? u.personal_email || '' : undefined, allow_personal: mail.allow_personal, mail_on: mail.enabled,
+    cats: Object.entries(N.CATS).map(([id, label]) => ({ id, label, mode: p.modes[id], personal: p.personal.includes(id), fixed: id === 'account' })), digest: p.digest });
+}));
+app.put('/api/me/notify', wrap(async (req, res) => {
+  const u = need(req), b = req.body || {}, mail = await N.mailSettings(), up = {};
+  if (b.email !== undefined) { const e = str(b.email, 200); if (e && !N.validEmail(e)) fail(400, 'Your work email address doesn’t look right.'); up.email = e || null; }
+  if (b.personal_email !== undefined && mail.allow_personal) { const e = str(b.personal_email, 200); if (e && !N.validEmail(e)) fail(400, 'Your personal email address doesn’t look right.'); up.personal_email = e || null; }
+  const cur = N.prefsOf(u), modes = { ...cur.modes };
+  if (b.modes && typeof b.modes === 'object') Object.keys(N.CATS).forEach(c => { if (c !== 'account' && ['app', 'email', 'off'].includes(b.modes[c])) modes[c] = b.modes[c]; });
+  const personal = Array.isArray(b.personal) ? b.personal.filter(c => N.CATS[c]) : cur.personal;
+  up.notify = JSON.stringify({ modes, personal, digest: b.digest !== undefined ? !!b.digest : cur.digest });
+  await db('users').where({ id: u.id }).update(up);
+  // A changed address gets a security notice at every address on file, the old one included.
+  // (Adding a first address isn't a change worth a warning; replacing or removing one is.)
+  if ((up.email !== undefined && u.email && (up.email || '') !== u.email) || (up.personal_email !== undefined && (up.personal_email || '') !== (u.personal_email || '') && (u.personal_email || u.email))) {
+    const fresh = { ...u, ...up };
+    const old = [u.email, u.personal_email].filter(Boolean).filter(e => ![fresh.email, fresh.personal_email].includes(e));
+    await N.notify(u.id, { cat: 'account', kind: 'account.email', security: true, title: 'The email addresses on your PACT account were changed', body: 'If you didn’t change them, tell an administrator.', link: '#notifications' });
+    if (old.length && mail.enabled) N.sendMail(old, 'Email address changed', [`Hi ${u.name},`, 'This address was removed from your PACT account. If you didn’t do this, tell an administrator.'], '').catch(() => {});
+  }
+  await audit(req, null, 'notify.prefs', u.username);
+  res.json({ ok: true });
+}));
+// Anyone who can read a document can follow it to hear when it's published or a memo changes it.
+app.put('/api/docs/:id/follow', wrap(async (req, res) => {
+  const { doc } = await ctxDoc(req, req.params.id);
+  await db('follows').where({ doc_id: doc.id, user_id: req.user.id }).del();
+  if (req.body.follow) await db('follows').insert({ doc_id: doc.id, user_id: req.user.id, created_at: now() });
+  res.json({ following: !!req.body.follow });
+}));
+
+/* ----- password reset and welcome links ----- */
+const forgotSeen = new Map();
+app.post('/api/password/forgot', wrap(async (req, res) => {
+  // Always the same answer, so the form can't be used to find out who has an account.
+  const done = () => res.json({ ok: true });
+  const who = str(req.body && req.body.who, 200).toLowerCase();
+  if (!who) fail(400, 'Enter your username or email address.');
+  const k = who + '|' + req.ip, last = forgotSeen.get(k) || 0;
+  if (Date.now() - last < 60e3) return done();
+  forgotSeen.set(k, Date.now());
+  const mail = await N.mailSettings();
+  const u = await db('users').where({ active: true }).andWhere(q => q.where('username', who).orWhereRaw('lower(email) = ?', [who]).orWhereRaw('lower(personal_email) = ?', [who])).first();
+  if (!u || !mail.enabled) return done();
+  const to = [u.email, mail.allow_personal ? u.personal_email : null].filter(Boolean);
+  if (!to.length) return done();
+  const token = await N.makeToken(u.id, 'reset', 1);
+  try { await N.sendMail(to, 'Reset your password', [`Hi ${u.name},`, `Someone asked to reset the password for your PACT account (${u.username}).`,
+    'Use the button below to choose a new password. The link works once and lasts 1 hour. If you didn’t ask for this, ignore this email; your password stays the same.'], `#reset-${token}`); }
+  catch (e) { console.error('reset mail:', e.message); }
+  req.user = u; await audit(req, null, 'password.forgot', u.username); req.user = null;
+  done();
+}));
+app.get('/api/password/token', wrap(async (req, res) => {
+  const t = await N.checkToken(String(req.query.t || ''));
+  if (!t) fail(404, 'This link has expired or was already used.');
+  res.json({ username: t.u.username, name: t.u.name, purpose: t.t.purpose });
+}));
+app.post('/api/password/reset', wrap(async (req, res) => {
+  const t = await N.checkToken(String(req.body.token || ''));
+  if (!t) fail(404, 'This link has expired or was already used. Ask for a new one.');
+  const p = auth.passwordProblem(req.body.password); if (p) fail(400, p);
+  await N.useToken(req.body.token);
+  await db('users').where({ id: t.u.id }).update({ pass_hash: auth.hashPassword(req.body.password), must_change: false, failed_logins: 0 });
+  await db('sessions').where({ user_id: t.u.id }).del();
+  req.user = t.u;
+  await audit(req, null, t.t.purpose === 'welcome' ? 'password.welcome' : 'password.reset', t.u.username);
+  if (t.t.purpose === 'reset') await N.notify(t.u.id, { cat: 'account', kind: 'account.password', security: true, title: 'Your PACT password was reset', body: 'It was reset from a link sent to your email. If this wasn’t you, tell an administrator right away.', link: '#account' });
+  await auth.startSession(res, t.u.id);
+  res.json({ ok: true });
+}));
+
+/* ----- mail server (site admins) ----- */
+app.get('/api/admin/mail', wrap(async (req, res) => {
+  need(req); if (!req.user.is_admin) fail(403, 'Only site admins can set up email.');
+  const m = await N.mailSettings();
+  const failed = await db('notifications').where({ mailed: 'failed' }).orderBy('id', 'desc').first();
+  res.json({ ...m, pass: undefined, has_pass: !!m.pass, guessed_url: await N.siteUrl(), last_error: failed ? { at: failed.created_at, error: failed.mail_error } : null });
+}));
+app.put('/api/admin/mail', wrap(async (req, res) => {
+  need(req); if (!req.user.is_admin) fail(403, 'Only site admins can set up email.');
+  const b = req.body || {}, cur = (await N.getSetting('mail')) || {};
+  const next = { enabled: !!b.enabled, host: str(b.host, 200), port: Math.min(65535, Math.max(1, parseInt(b.port, 10) || 587)), security: ['tls', 'starttls', 'none'].includes(b.security) ? b.security : 'starttls',
+    user: str(b.user, 200), pass: b.pass ? String(b.pass).slice(0, 300) : b.clear_pass ? '' : cur.pass || '', from: str(b.from, 200), site_url: str(b.site_url, 300).replace(/\/+$/, ''), allow_personal: b.allow_personal !== false };
+  if (next.enabled && !next.host) fail(400, 'Enter the mail server (host) to turn email on.');
+  if (next.from && !/@/.test(next.from)) fail(400, 'The “from” address needs an email address in it.');
+  if (next.site_url && !/^https?:\/\/[^\s]+$/.test(next.site_url)) fail(400, 'The PACT web address should start with https://');
+  await N.putSetting('mail', next);
+  await audit(req, null, 'mail.settings', next.host, { enabled: next.enabled, port: next.port, security: next.security, user: next.user, from: next.from, site_url: next.site_url, allow_personal: next.allow_personal, pass: b.pass ? 'changed' : undefined });
+  res.json({ ok: true });
+}));
+app.post('/api/admin/mail/test', wrap(async (req, res) => {
+  need(req); if (!req.user.is_admin) fail(403, 'Only site admins can set up email.');
+  const to = str(req.body.to, 200) || req.user.email;
+  if (!N.validEmail(to || '')) fail(400, 'Enter the address to send the test to.');
+  try { await N.sendMail([to], 'Test email', [`Hi ${req.user.name},`, 'This is a test email from PACT. If you can read this, email is working.'], '#home'); }
+  catch (e) { fail(502, `The test email didn’t go: ${e.message}`); }
+  await audit(req, null, 'mail.test', to);
+  res.json({ ok: true, to });
 }));
 
 /* ---------------- errors, static files ---------------- */
@@ -994,7 +1185,7 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
 app.use(express.static(path.join(__dirname, '..', 'public'), { index: 'index.html', maxAge: 0 }));
 
 if (require.main === module) {
-  migrate().then(() => app.listen(PORT, () => console.log(`PACT listening on port ${PORT}`)))
+  migrate().then(() => { app.listen(PORT, () => console.log(`PACT listening on port ${PORT}`)); N.startScheduler(); })
     .catch(e => { console.error(e); process.exit(1); });
 }
 module.exports = { app, migrate };

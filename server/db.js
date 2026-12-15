@@ -187,6 +187,38 @@ const migrations = [
     // Light / dark choice, remembered per person: null = follow the computer.
     await k.schema.alterTable('users', t => { t.string('theme', 10).nullable(); });
   },
+  async function notifications(k) {
+    // Email addresses and notification choices (JSON: modes per kind, personal-copy kinds, daily email).
+    await k.schema.alterTable('users', t => {
+      t.string('email', 200).nullable(); t.string('personal_email', 200).nullable(); t.text('notify').nullable();
+      t.integer('failed_logins').notNullable().defaultTo(0);
+    });
+    // The bell. mailed: pending (to send now), digest (in tomorrow's daily email), sent, failed, no.
+    await k.schema.createTable('notifications', t => {
+      t.increments('id');
+      t.integer('user_id').notNullable().references('users.id');
+      t.string('cat', 20).notNullable(); t.string('kind', 40).notNullable();
+      t.string('title', 500).notNullable(); t.text('body').nullable(); t.string('link', 300).nullable();
+      t.integer('doc_id').nullable();
+      t.string('created_at', 30).notNullable(); t.string('read_at', 30).nullable();
+      t.string('mailed', 10).notNullable().defaultTo('no'); t.string('mailed_at', 30).nullable();
+      t.integer('mail_tries').notNullable().defaultTo(0); t.string('mail_error', 300).nullable();
+      t.boolean('security').notNullable().defaultTo(false);
+      t.index(['user_id', 'read_at']); t.index(['mailed']);
+    });
+    await k.schema.createTable('follows', t => {
+      t.integer('user_id').notNullable().references('users.id'); t.integer('doc_id').notNullable().references('docs.id');
+      t.string('created_at', 30).notNullable(); t.primary(['user_id', 'doc_id']);
+    });
+    // One-time links for welcome emails and password resets. Only a hash of the link is stored.
+    await k.schema.createTable('tokens', t => {
+      t.string('id', 64).primary(); t.integer('user_id').notNullable().references('users.id');
+      t.string('purpose', 12).notNullable(); t.bigInteger('expires_at').notNullable();
+      t.string('created_at', 30).notNullable(); t.string('used_at', 30).nullable();
+    });
+    // Scheduled reminders already sent, so each goes out once.
+    await k.schema.createTable('sent_keys', t => { t.string('key', 200).primary(); t.string('at', 30).notNullable(); });
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.

@@ -64,6 +64,15 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
 .sh-top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line)}
 .sh-top h1{font-size:22px;margin:0;font-weight:700}.sh-top h1 small{font-size:13px;font-weight:500;color:var(--mut);margin-left:6px}
 .sh-top .sp{flex:1}.sh-top .who{font-size:14px;color:var(--mut)}
+.bellb{position:relative;font-size:17px;line-height:1;padding:6px 10px}.bellb .bn{position:absolute;top:-6px;right:-6px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:#b3261e;color:#fff;font-size:11.5px;font-weight:700;line-height:19px;text-align:center}
+#bellPop{position:fixed;z-index:60;width:min(420px,calc(100vw - 20px));max-height:min(560px,calc(100vh - 90px));display:flex;flex-direction:column;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.25)}
+#bellPop .bh{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line)}#bellPop .bh b{flex:1}#bellPop .bh button{font-size:13px;padding:4px 8px}
+#bellPop .bl{overflow:auto}.nitem{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:10px 12px 10px 26px;position:relative;font:inherit;color:inherit;cursor:pointer}
+.nitem:hover,.nitem:focus-visible{background:var(--conc)}.nitem.un::before{content:'';position:absolute;left:10px;top:16px;width:8px;height:8px;border-radius:50%;background:var(--acc,#285952)}.nitem.un .nt{font-weight:650}
+.nitem .nt{font-size:14.5px;line-height:1.35}.nitem .nb{font-size:13px;color:var(--mut);margin-top:3px;white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.nitem .nw{font-size:12px;color:var(--mut);margin-top:3px}
+.nempty{padding:22px 14px;color:var(--mut);font-size:14px;text-align:center}
+.ntbl td,.ntbl th{text-align:center}.ntbl td:first-child,.ntbl th:first-child{text-align:left}
+.linkbtn{background:none;border:0;padding:0;color:var(--acc,#285952);text-decoration:underline;cursor:pointer;font:inherit}
 .sh-main{max-width:1040px;margin:0 auto;padding:24px clamp(16px,3vw,32px) 80px}
 .sh-main h2{font-size:28px;letter-spacing:-.02em;margin:0 0 6px;line-height:1.1}
 .sh-main h3{font-size:18px;margin:28px 0 10px}
@@ -1225,9 +1234,86 @@ function alertBar(t){const n=$('#docbar .snote')||null;if(n){n.textContent=t;n.c
 function gen(html,cls){$('#genBody').className='dlg'+(cls?' '+cls:'');$('#genBody').innerHTML=html;$('#ovGen').classList.add('open');$('#genBody').querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$('#ovGen').classList.remove('open'));const f=$('#genBody input,#genBody textarea,#genBody select');if(f)setTimeout(()=>f.focus())}
 const closeGen=()=>$('#ovGen').classList.remove('open');
 const topBar=()=>`<div class="sh-top"><h1>PACT <small>Policy Approval &amp; Creation Tracker</small></h1><span class="sp"></span><button class="thm" data-theme-btn title="Light or dark" aria-label="Light or dark">${themeLabel()}</button>
-  ${ME?`<span class="who">${esc(ME.user.name)}</span><button data-go="home">Documents</button>${isAdminAny()?'<button data-go="admin">Admin</button>':canGrantAny()||canLogoAny()?'<button data-go="admin">Department</button>':''}<button data-go="account">Account</button><button data-go="logout">Sign out</button>`:''}</div>`;
+  ${ME?`${bellBtn()}<span class="who">${esc(ME.user.name)}</span><button data-go="home">Documents</button>${isAdminAny()?'<button data-go="admin">Admin</button>':canGrantAny()||canLogoAny()?'<button data-go="admin">Department</button>':''}<button data-go="account">Account</button><button data-go="logout">Sign out</button>`:''}</div>`;
 document.addEventListener('click',e=>{const b=e.target.closest('#shell [data-go]');if(!b)return;const g=b.dataset.go;
   if(g==='logout')api('POST','/api/logout').finally(()=>{ME=null;location.hash='';route()});else location.hash=g==='home'?'home':g});
+
+/* ----- notifications: the bell ----- */
+let BELL_N=0;
+const bellBtn=()=>`<button class="bellb" data-bell aria-haspopup="dialog" aria-label="Notifications${BELL_N?`, ${BELL_N} unread`:''}" title="Notifications">🔔${BELL_N?`<span class="bn">${BELL_N>99?'99+':BELL_N}</span>`:''}</button>`;
+function bellPaint(){document.querySelectorAll('[data-bell]').forEach(b=>{const t=document.createElement('template');t.innerHTML=bellBtn();b.replaceWith(t.content.firstChild)})}
+async function bellPoll(){if(!ME||!location.protocol.startsWith('http'))return;try{const r=await api('GET','/api/notifications?count=1');if(r.unread!==BELL_N){BELL_N=r.unread;bellPaint()}}catch(e){}}
+setInterval(bellPoll,60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)bellPoll()});
+const ago=t=>{const s=(Date.now()-new Date(t))/1000;if(s<60)return'just now';if(s<3600)return`${Math.floor(s/60)} min ago`;if(s<86400)return`${Math.floor(s/3600)} h ago`;return new Date(t).toLocaleDateString(undefined,{month:'short',day:'numeric',year:new Date(t).getFullYear()===new Date().getFullYear()?undefined:'numeric'})};
+const nItem=n=>`<button class="nitem${n.read_at?'':' un'}" data-nid="${n.id}" data-link="${esc(n.link||'')}"><div class="nt">${esc(n.title)}</div>${n.body?`<div class="nb">${esc(n.body)}</div>`:''}<div class="nw">${esc(ago(n.created_at))}</div></button>`;
+function goLink(link){if(!link)return;const h=link.replace(/^#/,'');if(location.hash.slice(1)===h)route();else location.hash=h}
+async function nOpen(el){const id=+el.dataset.nid;if(el.classList.contains('un')){el.classList.remove('un');BELL_N=Math.max(0,BELL_N-1);bellPaint();api('POST','/api/notifications/read',{ids:[id]}).catch(()=>{})}
+  bellClose();goLink(el.dataset.link)}
+function bellClose(){const p=$('#bellPop');if(p){p.remove();const b=document.querySelector('[data-bell]');if(b)b.setAttribute('aria-expanded','false')}}
+async function bellOpen(btn){
+  if($('#bellPop')){bellClose();return}
+  const r=btn.getBoundingClientRect(),p=document.createElement('div');p.id='bellPop';p.setAttribute('role','dialog');p.setAttribute('aria-label','Notifications');
+  p.style.top=(r.bottom+8)+'px';p.style.right=Math.max(10,innerWidth-r.right)+'px';
+  p.innerHTML='<div class="bh"><b>Notifications</b></div><div class="bl"><div class="nempty">Loading…</div></div>';document.body.appendChild(p);btn.setAttribute('aria-expanded','true');
+  let d;try{d=await api('GET','/api/notifications?limit=30')}catch(x){p.querySelector('.bl').innerHTML=`<div class="nempty">${esc(x.message)}</div>`;return}
+  BELL_N=d.unread;bellPaint();
+  p.innerHTML=`<div class="bh"><b>Notifications</b>${d.unread?'<button id="nAll">Mark all read</button>':''}<button id="nMore">See all and settings</button></div>
+    <div class="bl">${d.items.length?d.items.map(nItem).join(''):'<div class="nempty">Nothing yet. You’ll see reviews, approvals, memos and access changes here.</div>'}</div>`;
+  p.querySelectorAll('.nitem').forEach(b=>b.onclick=()=>nOpen(b));
+  const all=p.querySelector('#nAll');if(all)all.onclick=async()=>{await api('POST','/api/notifications/read',{all:true});BELL_N=0;bellPaint();p.querySelectorAll('.nitem.un').forEach(x=>x.classList.remove('un'));all.remove()};
+  p.querySelector('#nMore').onclick=()=>{bellClose();goLink('#notifications')};
+  const f=p.querySelector('.nitem,button');if(f)f.focus();
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-bell]');if(b){e.stopPropagation();bellOpen(b);return}if($('#bellPop')&&!e.target.closest('#bellPop'))bellClose()},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#bellPop')){bellClose();const b=document.querySelector('[data-bell]');if(b)b.focus()}});
+
+/* ----- notifications page: everything, plus email and choices ----- */
+async function viewNotify(){
+  const [d,p]=await Promise.all([api('GET','/api/notifications?limit=200'),api('GET','/api/me/notify')]);BELL_N=d.unread;
+  const pers=p.allow_personal;
+  showShell(`${topBar()}<div class="sh-main"><h2>Notifications</h2>
+    <div class="row2" style="margin-bottom:8px"><h3 style="margin:0;flex:1">Recent</h3>${d.unread?'<button id="nAll2">Mark all read</button>':''}</div>
+    <div class="box" style="padding:0;overflow:hidden">${d.items.length?d.items.map(nItem).join(''):'<div class="nempty">Nothing yet.</div>'}</div>
+    <h3>Email and choices</h3>
+    ${p.mail_on?'':'<p class="reqnote" role="status">Email isn’t set up on this server yet, so notices show here and under the 🔔 only. Your choices are saved for when it is.</p>'}
+    <form class="box form" id="fNot">
+      <label>Work email<input name="email" type="email" value="${esc(p.email)}" placeholder="name@county.gov" autocomplete="email"></label>
+      ${pers?`<label>Personal email (optional)<input name="personal_email" type="email" value="${esc(p.personal_email||'')}" placeholder="For a copy of the notices you choose below"></label>
+        <p class="sub2" style="margin:0">County mail filters sometimes hold email from PACT. A personal address can get a copy of the kinds you tick. Only you and site administrators can see it. Emails only say what happened and link back to PACT; they never include document text.</p>`:'<p class="sub2" style="margin:0">Emails only say what happened and link back to PACT; they never include document text.</p>'}
+      <div class="scroll"><table class="tbl ntbl"><thead><tr><th>Notices about…</th><th>Email too</th><th>In PACT only</th><th>Off</th>${pers?'<th>Copy to personal email</th>':''}</tr></thead><tbody>
+      ${p.cats.map(c=>`<tr><td>${esc(c.label)}${c.fixed?'<br><span style="font-size:13px;color:var(--mut)">Always emailed to every address on file, for your security</span>':''}</td>
+        ${['email','app','off'].map(m=>`<td><input type="radio" name="m_${c.id}" value="${m}" aria-label="${esc(c.label)}: ${m==='email'?'email too':m==='app'?'in PACT only':'off'}"${c.mode===m?' checked':''}${c.fixed?' disabled':''}></td>`).join('')}
+        ${pers?`<td>${c.fixed?'✓':`<input type="checkbox" name="p_${c.id}" aria-label="${esc(c.label)}: copy to personal email"${c.personal?' checked':''}>`}</td>`:''}</tr>`).join('')}</tbody></table></div>
+      <label class="chk"><input type="checkbox" name="digest"${p.digest?' checked':''}> One email a day (each morning) instead of one email per notice. Account notices still come right away.</label>
+      <div class="err" id="eNot"></div><div class="row2"><button class="pri">Save</button><span id="okNot" style="color:var(--mut);font-size:14px"></span></div></form></div>`);
+  $('#shell').querySelectorAll('.nitem').forEach(b=>b.onclick=()=>nOpen(b));
+  if($('#nAll2'))$('#nAll2').onclick=async()=>{await api('POST','/api/notifications/read',{all:true});BELL_N=0;viewNotify()};
+  $('#fNot').onsubmit=async e=>{e.preventDefault();const f=e.target,modes={},personal=[];
+    p.cats.forEach(c=>{const r=f.querySelector(`[name=m_${c.id}]:checked`);if(r)modes[c.id]=r.value;if(f[`p_${c.id}`]&&f[`p_${c.id}`].checked)personal.push(c.id)});
+    try{await api('PUT','/api/me/notify',{email:f.email.value,...(pers?{personal_email:f.personal_email.value,personal}:{}),modes,digest:f.digest.checked});ME.user.email=f.email.value;$('#eNot').textContent='';$('#okNot').textContent='Saved.'}
+    catch(x){$('#eNot').textContent=x.message;$('#okNot').textContent=''}};
+}
+
+/* ----- password reset and welcome links (no sign-in needed) ----- */
+async function viewReset(kind,token){
+  closeGen();
+  let t;try{t=await api('GET',`/api/password/token?t=${encodeURIComponent(token)}`)}
+  catch(x){showShell(`${topBar()}<div class="auth"><h2>This link doesn’t work any more</h2><p class="lede">${kind==='welcome'?'Welcome links last 7 days and work once. Ask your administrator to send a new one, or use “Forgot your password?” on the sign-in page.':'Password reset links last 1 hour and work once. Ask for a new one from the sign-in page.'}</p><button class="pri" id="toLogin">Go to sign in</button></div>`);
+    $('#toLogin').onclick=()=>{history.replaceState(null,'',location.pathname);ME=null;route()};return}
+  showShell(`${topBar()}<div class="auth"><h2>${t.purpose==='welcome'?'Welcome to PACT':'Choose a new password'}</h2><p class="lede">${t.purpose==='welcome'?`Hi ${esc(t.name)}. Your username is <b>${esc(t.username)}</b>. Choose a password to finish setting up your account.`:`For ${esc(t.name)} (${esc(t.username)}).`}</p>
+    <form class="form" id="fRst"><input type="hidden" autocomplete="username" value="${esc(t.username)}"><label>New password (10 characters or more)<input name="password" type="password" required minlength="10" autocomplete="new-password"></label>
+    <label>New password again<input name="again" type="password" required minlength="10" autocomplete="new-password"></label><div class="err" id="eRst"></div><button class="pri">${t.purpose==='welcome'?'Save and sign in':'Save new password'}</button></form></div>`);
+  $('#fRst').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));if(f.password!==f.again){$('#eRst').textContent='The passwords don’t match.';return}
+    try{await api('POST','/api/password/reset',{token,password:f.password});ME=null;history.replaceState(null,'',location.pathname+'#home');route()}catch(x){$('#eRst').textContent=x.message}};
+}
+function forgotDialog(){
+  gen(`<h2>Forgot your password?</h2><form class="form" id="fFg"><label>Your username or email address<input name="who" required autocomplete="username"></label>
+    <p class="sub2">If it matches an account with an email address, PACT emails a link to choose a new password. The link lasts 1 hour. Check your junk folder; county filters sometimes hold these. If nothing comes, ask an administrator to reset it.</p>
+    <div class="err" id="eFg"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Send the link</button></div></form>`);
+  $('#fFg').onsubmit=async e=>{e.preventDefault();try{await api('POST','/api/password/forgot',{who:e.target.who.value});
+    $('#genBody').innerHTML='<h2>Check your email</h2><p>If that matches an account with an email address, a link is on its way. It lasts 1 hour.</p><div class="dfoot"><button class="pri" data-close>OK</button></div>';$('#genBody [data-close]').onclick=closeGen}
+    catch(x){$('#eFg').textContent=x.message}};
+}
 
 /* ----- first-run setup and sign in ----- */
 function viewSetup(){
@@ -1244,7 +1330,8 @@ function viewSetup(){
 function viewLogin(){
   showShell(`${topBar()}<div class="auth"><h2>Sign in</h2><p class="lede">Use the account your administrator gave you.</p>
   <form class="form" id="fLogin"><label>Username<input name="username" required autocomplete="username"></label><label>Password<input name="password" type="password" required autocomplete="current-password"></label>
-  <div class="err" id="eLogin"></div><button class="pri">Sign in</button></form></div>`);
+  <div class="err" id="eLogin"></div><button class="pri">Sign in</button><button type="button" class="linkbtn" id="bForgot" style="justify-self:start">Forgot your password?</button></form></div>`);
+  $('#bForgot').onclick=forgotDialog;
   $('#fLogin').onsubmit=async e=>{e.preventDefault();try{await api('POST','/api/login',Object.fromEntries(new FormData(e.target)));route()}catch(x){$('#eLogin').textContent=x.message}};
 }
 function viewAccount(forced){
@@ -1252,7 +1339,7 @@ function viewAccount(forced){
   <form class="form" id="fPw"><label>Current password<input name="current" type="password" required autocomplete="current-password"></label>
   <label>New password (10 characters or more)<input name="password" type="password" required minlength="10" autocomplete="new-password"></label>
   <label>New password again<input name="again" type="password" required minlength="10" autocomplete="new-password"></label>
-  <div class="err" id="ePw"></div><button class="pri">Save password</button></form></div>`);
+  <div class="err" id="ePw"></div><button class="pri">Save password</button></form>${forced?'':'<p style="margin-top:18px"><button class="linkbtn" data-go="notifications">Notifications and email settings →</button></p>'}</div>`);
   $('#fPw').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));
     if(f.password!==f.again){$('#ePw').textContent='The new passwords don’t match.';return}
     try{await api('POST','/api/me/password',f);ME.user.must_change=false;location.hash='home';route()}catch(x){$('#ePw').textContent=x.message}};
@@ -1485,7 +1572,7 @@ async function viewAdmin(){
   const adm=isAdminAny();
   if(!adm&&!canGrantAny()&&!canLogoAny()){location.hash='home';return}
   const site=ME.user.is_admin,mine=ME.depts.filter(d=>site||d.role==='admin'),granting=ME.depts.filter(d=>d.can_grant);
-  const tabs=[...(adm||canGrantAny()?[['requests',`Access requests${ME.requests_waiting?` (${ME.requests_waiting})`:''}`],['grants','Read access']]:[]),...(canLogoAny()?[['logos','Logos']]:[]),...(adm?[['people','People and roles']]:[]),...(site?[['depts','Departments']]:[]),...(adm?[['log','Activity log']]:[])];
+  const tabs=[...(adm||canGrantAny()?[['requests',`Access requests${ME.requests_waiting?` (${ME.requests_waiting})`:''}`],['grants','Read access']]:[]),...(canLogoAny()?[['logos','Logos']]:[]),...(adm?[['people','People and roles']]:[]),...(site?[['depts','Departments'],['mail','Email']]:[]),...(adm?[['log','Activity log']]:[])];
   if(!tabs.some(t=>t[0]===adminTab))adminTab=tabs[0][0];
   showShell(`${topBar()}<div class="sh-main"><h2>${adm?'Admin':'Department'}</h2><p class="lede">${site?'You’re a site administrator.':adm?'You administer '+mine.map(d=>esc(d.code)).join(', ')+'.':'Settings for the departments where you’re an approver.'}</p>
   <div class="tabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" data-tab="${k}" aria-selected="${k===adminTab}">${l}</button>`).join('')}</div><div id="adm">Loading…</div></div>`);
@@ -1523,14 +1610,20 @@ async function viewAdmin(){
     el.querySelectorAll('[data-gr]').forEach(x=>x.onclick=async()=>{if(!x.dataset.armed){x.dataset.armed=1;x.textContent='Click to confirm';return}await api('PUT',`/api/grants/${x.dataset.gr}`,{revoke:true});viewAdmin()})}
   if(adminTab==='people'){const us=await api('GET','/api/admin/users');
     el.innerHTML=`${site?`<div class="box"><b>Add a person</b><form class="form" id="fUser" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin-top:10px">
-      <label>Name<input name="name" required></label><label>Username<input name="username" required></label><label>Temporary password<input name="password" required minlength="10"></label>
+      <label>Name<input name="name" required></label><label>Username<input name="username" required></label><label>Work email<input name="email" type="email" placeholder="name@county.gov"></label>
+      <label id="lPw">Temporary password<input name="password" required minlength="10"></label>
+      <label class="chk" style="align-self:end"><input type="checkbox" name="send_welcome"> Send a welcome email</label>
       <label class="chk" style="align-self:end"><input type="checkbox" name="is_admin"> Site administrator</label><div class="err" id="eUser" style="grid-column:1/-1"></div><button class="pri" style="justify-self:start">Add person</button></form>
-      <p style="font-size:14px;color:var(--mut);margin:8px 0 0">They’ll be asked to pick their own password the first time they sign in.</p></div>`:''}
-      <div class="scroll"><table class="tbl"><thead><tr><th>Person</th>${mine.map(d=>`<th>${esc(d.code)} role</th>`).join('')}${site?'<th>Account</th>':''}</tr></thead><tbody>${us.map(u=>`<tr><td><b>${esc(u.name)}</b><br><span style="color:var(--mut);font-size:13px">${esc(u.username)}${u.is_admin?' · site admin':''}${u.active?'':' · deactivated'}</span></td>
+      <p style="font-size:14px;color:var(--mut);margin:8px 0 0" id="pwHint">They’ll be asked to pick their own password the first time they sign in. Or tick “Send a welcome email”: they get a link to choose their own password, so nobody else ever knows it.</p></div>`:''}
+      <div class="scroll"><table class="tbl"><thead><tr><th>Person</th>${mine.map(d=>`<th>${esc(d.code)} role</th>`).join('')}${site?'<th>Account</th>':''}</tr></thead><tbody>${us.map(u=>`<tr><td><b>${esc(u.name)}</b><br><span style="color:var(--mut);font-size:13px">${esc(u.username)}${u.email?' · '+esc(u.email):site?' · no email':''}${u.is_admin?' · site admin':''}${u.active?'':' · deactivated'}</span></td>
       ${mine.map(d=>`<td><select data-role="${d.id}:${u.id}"><option value="">None</option>${Object.keys(roleName).map(k=>`<option value="${k}"${u.roles[d.id]===k?' selected':''}>${roleName[k]}</option>`).join('')}</select></td>`).join('')}
-      ${site?`<td><div class="row2"><button data-reset="${u.id}">Reset password</button><button data-act2="${u.id}" data-on="${u.active?0:1}">${u.active?'Deactivate':'Reactivate'}</button>${u.id!==ME.user.id?`<button data-sa="${u.id}" data-on="${u.is_admin?0:1}">${u.is_admin?'Remove site admin':'Make site admin'}</button>`:''}</div></td>`:''}</tr>`).join('')}</tbody></table></div>
+      ${site?`<td><div class="row2"><button data-em="${u.id}">Email…</button><button data-reset="${u.id}">Reset password</button><button data-act2="${u.id}" data-on="${u.active?0:1}">${u.active?'Deactivate':'Reactivate'}</button>${u.id!==ME.user.id?`<button data-sa="${u.id}" data-on="${u.is_admin?0:1}">${u.is_admin?'Remove site admin':'Make site admin'}</button>`:''}</div></td>`:''}</tr>`).join('')}</tbody></table></div>
       <p style="font-size:14px;color:var(--mut)">Viewer: reads published and department-only parts. Editor: changes drafts and writes memos. Approver: publishes, sends drafts back, decides on memos and, unless the department chooses otherwise under Access requests, decides read-access requests. Admin: also manages roles.</p>`;
-    if(site)$('#fUser').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));try{await api('POST','/api/admin/users',{...f,is_admin:!!f.is_admin});viewAdmin()}catch(x){$('#eUser').textContent=x.message}};
+    if(site){const fu=$('#fUser');fu.send_welcome.onchange=()=>{const w=fu.send_welcome.checked;$('#lPw').hidden=w;fu.password.required=!w;if(w)fu.email.required=true;else fu.email.required=false};
+      fu.onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));try{const r=await api('POST','/api/admin/users',{...f,is_admin:!!f.is_admin,send_welcome:!!f.send_welcome});
+        viewAdmin().then(()=>{if(r.sent)$('#adm').insertAdjacentHTML('afterbegin',`<p class="reqnote" role="status">Welcome email sent to ${esc(f.email)}. The link lasts 7 days. If it doesn’t arrive, use Reset password to give a temporary one.</p>`)})}catch(x){$('#eUser').textContent=x.message}}}
+    el.querySelectorAll('[data-em]').forEach(x=>x.onclick=()=>{const u=us.find(v=>v.id===+x.dataset.em);gen(`<h2>Work email for ${esc(u.name)}</h2><form class="form" id="fEm"><label>Email<input name="e" type="email" value="${esc(u.email||'')}"></label><p class="sub2">PACT sends notices and password-reset links here. They can change it themselves under Notifications.</p><div class="err" id="eEm"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Save</button></div></form>`);
+      $('#fEm').onsubmit=async e=>{e.preventDefault();try{await api('PUT',`/api/admin/users/${u.id}`,{email:e.target.e.value});closeGen();viewAdmin()}catch(er){$('#eEm').textContent=er.message}}});
     el.querySelectorAll('[data-role]').forEach(x=>x.onchange=async()=>{const [d,u]=x.dataset.role.split(':');try{await api('PUT',`/api/admin/depts/${d}/members/${u}`,{role:x.value||null})}catch(e){x.closest('td').insertAdjacentHTML('beforeend',`<div class="err">${esc(e.message)}</div>`)}});
     el.querySelectorAll('[data-reset]').forEach(x=>x.onclick=()=>{gen(`<h2>Reset password</h2><form class="form" id="fRs"><label>New temporary password<input name="p" required minlength="10"></label><p class="sub2">They’ll pick their own password at their next sign-in. Any open sessions are signed out.</p><div class="err" id="eRs"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Reset</button></div></form>`);
       $('#fRs').onsubmit=async e=>{e.preventDefault();try{await api('PUT',`/api/admin/users/${x.dataset.reset}`,{password:e.target.p.value});closeGen()}catch(er){$('#eRs').textContent=er.message}}});
@@ -1540,6 +1633,26 @@ async function viewAdmin(){
     el.innerHTML=`<div class="box"><b>Add a department</b><form class="form" id="fDept" style="grid-template-columns:140px minmax(0,1fr) auto;align-items:end;margin-top:10px"><label>Code<input name="code" required maxlength="20" placeholder="For example: PW"></label><label>Name<input name="name" required placeholder="For example: Public Works"></label><button class="pri">Add</button><div class="err" id="eDept" style="grid-column:1/-1"></div></form></div>
       <table class="tbl"><thead><tr><th>Code</th><th>Name</th></tr></thead><tbody>${ME.depts.map(d=>`<tr><td>${esc(d.code)}</td><td>${esc(d.name)}</td></tr>`).join('')}</tbody></table>`;
     $('#fDept').onsubmit=async e=>{e.preventDefault();try{await api('POST','/api/admin/depts',Object.fromEntries(new FormData(e.target)));ME=await api('GET','/api/me');viewAdmin()}catch(x){$('#eDept').textContent=x.message}}}
+  if(adminTab==='mail'){const m=await api('GET','/api/admin/mail');
+    el.innerHTML=`<p class="lede">PACT sends notices by email as a copy of the 🔔 in the app. County mail filters can hold mail from an outside sender, so the bell is the one to rely on. Emails only say what happened and link back; they never include document text.</p>
+    ${m.last_error?`<p class="reqnote" role="status"><span><b>The last email that failed:</b> ${esc(m.last_error.error||'')} (${esc(new Date(m.last_error.at).toLocaleString())})</span></p>`:''}
+    <form class="box form" id="fMail" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
+      <label class="chk" style="grid-column:1/-1"><input type="checkbox" name="enabled"${m.enabled?' checked':''}> Send email</label>
+      <label>Mail server (SMTP host)<input name="host" value="${esc(m.host)}" placeholder="For example: mail.smtp2go.com"></label>
+      <label>Port<input name="port" type="number" min="1" max="65535" value="${esc(String(m.port))}"></label>
+      <label>Security<select name="security"><option value="starttls"${m.security==='starttls'?' selected':''}>STARTTLS (usually port 587 or 2525)</option><option value="tls"${m.security==='tls'?' selected':''}>TLS from the start (usually port 465)</option><option value="none"${m.security==='none'?' selected':''}>None (internal relay only)</option></select></label>
+      <label>Username<input name="user" value="${esc(m.user)}" autocomplete="off"></label>
+      <label>Password${m.pass_from_env?' (set on the server; can’t be changed here)':''}<input name="pass" type="password" autocomplete="new-password" placeholder="${m.has_pass?'Saved. Leave blank to keep it':''}"${m.pass_from_env?' disabled':''}></label>
+      <label>From address<input name="from" value="${esc(m.from)}" placeholder="PACT &lt;pact@example.org&gt;"></label>
+      <label style="grid-column:1/-1">PACT’s web address, for the links in emails<input name="site_url" value="${esc(m.site_url)}" placeholder="${esc(m.guessed_url||'https://pact.example.org')}"></label>
+      <label class="chk" style="grid-column:1/-1"><input type="checkbox" name="allow_personal"${m.allow_personal?' checked':''}> Let people add a personal email address for a copy of the notices they choose</label>
+      <div class="err" id="eMail" style="grid-column:1/-1"></div><div class="row2" style="grid-column:1/-1"><button class="pri">Save</button><span id="okMail" style="color:var(--mut);font-size:14px"></span></div></form>
+    <div class="box"><b>Send a test email</b><div class="row2" style="margin-top:8px"><input id="mTo" type="email" value="${esc(ME.user.email||'')}" placeholder="Address to send to" style="min-width:260px"><button id="mTest">Send test</button><span id="mRes" style="font-size:14px"></span></div>
+      <p class="sub2">Save first. With SMTP2GO: host mail.smtp2go.com, port 2525 (or 587) with STARTTLS, and the SMTP username and password from SMTP2GO; the from address must use a sender SMTP2GO has verified. Moving to the county relay later is only a change here.</p></div>`;
+    $('#fMail').onsubmit=async e=>{e.preventDefault();const f=e.target;
+      try{await api('PUT','/api/admin/mail',{enabled:f.enabled.checked,host:f.host.value,port:f.port.value,security:f.security.value,user:f.user.value,pass:f.pass.value||undefined,from:f.from.value,site_url:f.site_url.value,allow_personal:f.allow_personal.checked});
+        $('#eMail').textContent='';$('#okMail').textContent='Saved.';if(f.pass.value){f.pass.value='';f.pass.placeholder='Saved. Leave blank to keep it'}}catch(x){$('#okMail').textContent='';$('#eMail').textContent=x.message}};
+    $('#mTest').onclick=async()=>{const r=$('#mRes');r.textContent='Sending…';r.style.color='';try{const x=await api('POST','/api/admin/mail/test',{to:$('#mTo').value});r.textContent=`Sent to ${x.to}. Check that inbox (and junk).`}catch(x){r.textContent=x.message;r.style.color='#b3261e'}}}
   if(adminTab==='log'){const lg=await api('GET','/api/audit');
     el.innerHTML=`<div class="scroll"><table class="tbl"><thead><tr><th>When</th><th>Who</th><th>Dept</th><th>What</th><th>Details</th></tr></thead><tbody>${lg.map(a=>`<tr><td style="white-space:nowrap">${esc(new Date(a.at).toLocaleString())}</td><td>${esc(a.user_name||'')}</td><td>${esc(a.dept_code||'')}</td><td>${esc(a.action)}</td><td style="font-size:13px;color:var(--mut)">${esc(a.target||'')} ${esc(a.detail||'')}</td></tr>`).join('')}</tbody></table></div>`}
   }catch(x){el.innerHTML=`<p class="err">${esc(x.message)}</p>`}
@@ -1557,7 +1670,7 @@ async function openDoc(id,opt={}){if(!SRV||SRV.doc.id!==id)FLASH=null;
   if(SRV&&SRV.doc.id!==id)await flushSave();
   const q=opt.version?`?version=${opt.version}`:opt.view==='published'?'?view=published':'';
   let d;try{d=await api('GET',`/api/docs/${id}${q}`)}catch(x){showShell(`${topBar()}<div class="sh-main"><h2>Can’t open that document</h2><p class="lede">${esc(x.message)}</p><button data-go="home">Back to documents</button></div>`);return}
-  SRV={doc:d.doc,view:d.view,version:d.version,versionInfo:d.versionInfo,rev:d.rev,can:d.can,filtered:d.filtered,base:d.base,review:d.review||[],assignment:d.assignment||null,asg:[]};
+  SRV={doc:d.doc,view:d.view,version:d.version,versionInfo:d.versionInfo,rev:d.rev,can:d.can,filtered:d.filtered,base:d.base,review:d.review||[],assignment:d.assignment||null,asg:[],following:!!d.following};
   SRV.baseSig=d.base?new Map(d.base.secs.flatMap(s=>s.subs.map(u=>[u.id,JSON.stringify([u.title,u.blocks,!!u.restricted])]))):null;
   S=norm(d.content);S.memos=d.memos||[];sel=S.secs[0]?.id;loadCollapse();hist=[];fut=[];blocked=false;dirty=false;snooze=false;
   showEditor();document.title=`${d.doc.title} · PACT`;
@@ -1631,12 +1744,14 @@ function srvBar(){
     ${v==='draft'&&c.assign?`<button id="dbRev" title="Ask someone to review parts of this draft, and read their reports">Reviews${SRV.asg.length?` (${sentAsg} of ${SRV.asg.length} in)`:''}</button>`:''}
     ${v==='draft'&&A?`<button class="pri" id="dbMyRev">${A.status==='submitted'?'Your report (sent)':'Write your report'}</button>`:''}
     ${c.member||d.published_version?'<button id="dbHist">History</button>':''}${c.approve?'<button id="dbSet">Settings</button>':''}
+    <button id="dbFollow" aria-pressed="${!!SRV.following}" title="${SRV.following?'You hear when a new version is published or a memo changes it. Click to stop.':'Hear when a new version is published or a memo changes this document'}">${SRV.following?'★ Following':'☆ Follow'}</button>${bellBtn()}
     ${note?`<div class="snote">${note}</div>`:''}${FLASH?`<div class="snote">${FLASH}</div>`:''}`;
   const on=(id,f)=>{const b=el.querySelector(id);if(b)b.onclick=f};
   on('#dbHome',()=>{location.hash='home'});
   el.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>openDoc(d.id,{view:b.dataset.v}));
   el.querySelectorAll('[data-ver]').forEach(b=>b.onclick=()=>openDoc(d.id,{version:+b.dataset.ver}));
   on('#dbSubmit',()=>stateDialog('submit'));on('#dbReturn',()=>stateDialog('return'));on('#dbPublish',publishDialog);
+  on('#dbFollow',async()=>{try{const r=await api('PUT',`/api/docs/${d.id}/follow`,{follow:!SRV.following});SRV.following=r.following;srvBar()}catch(x){alertBar(x.message)}});
   on('#dbHist',historyDialog);on('#dbSet',settingsDialog);on('#dbRev',reviewsDialog);on('#dbMyRev',reportDialog);
 }
 async function stateDialog(kind){
@@ -1927,13 +2042,20 @@ window.addEventListener('beforeunload',e=>{if(SRV&&(dirty||saving)){e.preventDef
 async function route(){
   const h=location.hash.slice(1);
   try{
+    const rk=/^(reset|welcome)-([\w-]{20,})$/.exec(h);
+    if(rk)return viewReset(rk[1],rk[2]);
     if(!ME){try{ME=await api('GET','/api/me')}catch(x){if(x.status===401){SRV=null;const s=await api('GET','/api/setup');return s.needed?viewSetup():viewLogin()}throw x}
-      if((ME.user.theme||'')!==curTheme())setTheme(ME.user.theme||'',false)}
+      if((ME.user.theme||'')!==curTheme())setTheme(ME.user.theme||'',false);bellPoll()}
     if(ME.user.must_change)return viewAccount(true);
-    const m=/^doc-(\d+)$/.exec(h);
-    if(m){if(!SRV||SRV.doc.id!==+m[1]||$('#shell').classList.contains('on'))await openDoc(+m[1]);return}
+    // Links from notifications: #doc-ID-report opens your review report, #doc-ID-reviews the approver's reviews.
+    const m=/^doc-(\d+)(?:-(report|reviews))?$/.exec(h);
+    if(m){if(!SRV||SRV.doc.id!==+m[1]||$('#shell').classList.contains('on')||(m[2]&&SRV.view!=='draft'))await openDoc(+m[1],m[2]?{view:'draft'}:{});
+      if(m[2]){history.replaceState(null,'','#doc-'+m[1]);if(m[2]==='reviews'&&SRV.can.assign)await loadAsg();const b=$(m[2]==='report'?'#dbMyRev':'#dbRev');if(b)b.click()}
+      return}
     await flushSave();SRV=null;$('#docbar').classList.remove('on');
     if(h==='admin')return viewAdmin();
+    if(h==='admin-requests'){adminTab='requests';history.replaceState(null,'','#admin');return viewAdmin()}
+    if(h==='notifications')return viewNotify();
     if(h==='account')return viewAccount(false);
     ME=await api('GET','/api/me');return viewHome();
   }catch(x){showShell(`${topBar()}<div class="sh-main"><h2>PACT can’t reach its server</h2><p class="lede">${esc(x.message)}</p><button onclick="location.reload()">Try again</button></div>`)}

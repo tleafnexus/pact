@@ -1,0 +1,253 @@
+'use strict';
+// Notifications: the in-app bell, and email through SMTP as a copy.
+//
+// Every notice is a row in `notifications`, so the bell is the reliable channel; county mail
+// filters may hold mail from outside senders. Emails say only what happened and link back to
+// PACT: no document text, reasons or notes, so department-only content never lands in an inbox
+// (personal addresses included). The full notice is in the bell after signing in.
+//
+// Each person chooses per kind (CATS): in PACT only, email too, or off; and optionally one
+// daily email (digest) instead of one per notice. Account-security notices always go to every
+// address on file and can't be turned off.
+const crypto = require('crypto');
+const { db } = require('./db');
+const { RANK, today, makeCtx, docAccess } = require('./access');
+
+let nodemailer = null;
+try { nodemailer = require('nodemailer'); } catch (e) { /* email off until installed */ }
+
+const CATS = {
+  reviews: 'Reviews assigned to you, and reports sent to you',
+  suggestions: 'Suggested changes and decisions on them',
+  drafts: 'Drafts sent for approval, sent back, or published',
+  memos: 'Memos: new memos, yearly reviews, expiry',
+  access: 'Read access and changes to your roles',
+  following: 'Documents you follow',
+  account: 'Your account (password changes, sign-in problems)',
+};
+const DEFAULT_MODE = 'email';
+const now = () => new Date().toISOString();
+const sha = t => crypto.createHash('sha256').update(t).digest('hex');
+
+/* ---------------- settings ---------------- */
+async function getSetting(key) {
+  const r = await db('settings').where({ key }).first();
+  try { return r && r.value ? JSON.parse(r.value) : null; } catch (e) { return null; }
+}
+async function putSetting(key, value) {
+  const row = { key, value: JSON.stringify(value), updated_at: now() };
+  if (await db('settings').where({ key }).first()) await db('settings').where({ key }).update(row);
+  else await db('settings').insert(row);
+}
+// Mail server settings live in the app so moving from an interim provider to the county relay
+// is a settings change. SMTP_PASS in the environment, if set, is used instead of a stored password.
+async function mailSettings() {
+  const m = (await getSetting('mail')) || {};
+  return {
+    enabled: !!m.enabled, host: m.host || '', port: Number(m.port) || 587, security: m.security || 'starttls',
+    user: m.user || '', pass: process.env.SMTP_PASS || m.pass || '', from: m.from || '', site_url: (m.site_url || process.env.PUBLIC_URL || '').replace(/\/+$/, ''),
+    allow_personal: m.allow_personal !== false, pass_from_env: !!process.env.SMTP_PASS,
+  };
+}
+let seenOrigin = '';
+const noteOrigin = req => { if (!seenOrigin && req.get('host')) seenOrigin = `${req.protocol}://${req.get('host')}`; };
+async function siteUrl() { const m = await mailSettings(); return m.site_url || seenOrigin || ''; }
+
+let testTransport = null; // tests swap in a fake transport
+function setTestTransport(t) { testTransport = t; }
+async function transport() {
+  if (testTransport) return testTransport;
+  const m = await mailSettings();
+  if (!nodemailer) throw new Error('Email isn’t installed on this server (nodemailer missing).');
+  if (!m.host) throw new Error('The mail server isn’t set up.');
+  return nodemailer.createTransport({
+    host: m.host, port: m.port, secure: m.security === 'tls', requireTLS: m.security === 'starttls', ignoreTLS: m.security === 'none',
+    auth: m.user ? { user: m.user, pass: m.pass } : undefined, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 30000,
+  });
+}
+const escH = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+async function sendMail(to, subject, lines, link) {
+  const m = await mailSettings();
+  const url = link ? (await siteUrl()) + '/' + link : '';
+  const foot = 'You get this email from PACT (Policy Approval & Creation Tracker). Choose which emails you get under Notifications in PACT.';
+  const text = [...lines, url ? `\nOpen PACT: ${url}` : '', '\n--\n' + foot].join('\n');
+  const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#1d1d1d">${lines.map(l => `<p style="margin:0 0 10px">${escH(l)}</p>`).join('')}`
+    + (url ? `<p style="margin:16px 0"><a href="${escH(url)}" style="background:#285952;color:#fff;padding:8px 14px;border-radius:6px;text-decoration:none">Open in PACT</a></p>` : '')
+    + `<p style="margin-top:24px;font-size:12px;color:#666">${escH(foot)}</p></div>`;
+  const t = await transport();
+  await t.sendMail({ from: m.from || m.user, to, subject: `PACT: ${subject}`, text, html });
+}
+
+/* ---------------- preferences ---------------- */
+function prefsOf(u) {
+  let p = {};
+  try { p = JSON.parse(u.notify || '{}') || {}; } catch (e) { p = {}; }
+  const modes = {};
+  Object.keys(CATS).forEach(c => { modes[c] = ['app', 'email', 'off'].includes((p.modes || {})[c]) ? p.modes[c] : DEFAULT_MODE; });
+  modes.account = 'email';
+  return { modes, personal: Array.isArray(p.personal) ? p.personal.filter(c => CATS[c]) : [], digest: !!p.digest };
+}
+const validEmail = v => typeof v === 'string' && /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(v.trim()) && v.length <= 200;
+
+/* ---------------- notify ---------------- */
+// opts: { cat, kind, title, body, link, doc_id, actor, security }
+// title: one line, safe for email (document title and section numbers only).
+// body: more detail shown only in the bell (may include notes and reasons).
+async function notify(userIds, opts) {
+  const ids = [...new Set((Array.isArray(userIds) ? userIds : [userIds]).map(Number).filter(Boolean))].filter(id => id !== opts.actor || opts.security);
+  if (!ids.length) return;
+  const users = await db('users').whereIn('id', ids).select('id', 'notify', 'email', 'personal_email', 'active');
+  const mail = await mailSettings();
+  const rows = [];
+  for (const u of users) {
+    if (!u.active && !opts.security) continue;
+    const p = prefsOf(u), mode = opts.security ? 'email' : p.modes[opts.cat];
+    if (mode === 'off') continue;
+    const hasAddr = !!u.email || (mail.allow_personal && !!u.personal_email && (opts.security || p.personal.includes(opts.cat)));
+    const mailed = mail.enabled && mode === 'email' && hasAddr ? (p.digest && !opts.security ? 'digest' : 'pending') : 'no';
+    rows.push({ user_id: u.id, cat: opts.cat, kind: opts.kind, title: String(opts.title).slice(0, 500), body: opts.body ? String(opts.body).slice(0, 4000) : null,
+      link: opts.link || null, doc_id: opts.doc_id || null, created_at: now(), mailed, security: !!opts.security, mail_tries: 0 });
+  }
+  if (rows.length) await db('notifications').insert(rows);
+  if (rows.some(r => r.mailed === 'pending')) setImmediate(() => flushMail().catch(e => console.error('mail:', e.message)));
+}
+// Addresses for one notice: the work address, plus the personal one where the person chose it
+// for this kind (and the site allows it). Security notices go to every address on file.
+async function addressesFor(u, cat, security) {
+  const mail = await mailSettings(), p = prefsOf(u), out = [];
+  if (u.email) out.push(u.email);
+  if (u.personal_email && mail.allow_personal && (security || p.personal.includes(cat))) out.push(u.personal_email);
+  return [...new Set(out)];
+}
+let flushing = false;
+async function flushMail() {
+  if (flushing) return; flushing = true;
+  try {
+    const mail = await mailSettings();
+    if (!mail.enabled) return;
+    const rows = await db('notifications').where({ mailed: 'pending' }).andWhere('mail_tries', '<', 4).orderBy('id').limit(50);
+    for (const n of rows) {
+      const u = await db('users').where({ id: n.user_id }).first();
+      const to = u ? await addressesFor(u, n.cat, !!n.security) : [];
+      if (!to.length) { await db('notifications').where({ id: n.id }).update({ mailed: 'no' }); continue; }
+      try {
+        await sendMail(to, n.title, [`Hi ${u.name},`, n.title + '.'], n.link);
+        await db('notifications').where({ id: n.id }).update({ mailed: 'sent', mailed_at: now() });
+      } catch (e) {
+        const tries = n.mail_tries + 1;
+        await db('notifications').where({ id: n.id }).update({ mail_tries: tries, mailed: tries >= 4 ? 'failed' : 'pending', mail_error: String(e.message).slice(0, 300) });
+      }
+    }
+  } finally { flushing = false; }
+}
+// One email a day with everything new, for people who chose a daily email. Sent once a day
+// from DIGEST_HOUR (local time, default 7).
+async function sendDigests(d = new Date()) {
+  const mail = await mailSettings();
+  if (!mail.enabled || d.getHours() < Number(process.env.DIGEST_HOUR || 7)) return;
+  const rows = await db('notifications').where({ mailed: 'digest' }).orderBy('id');
+  const by = {};
+  rows.forEach(r => { (by[r.user_id] = by[r.user_id] || []).push(r); });
+  for (const [userId, list] of Object.entries(by)) {
+    const u = await db('users').where({ id: Number(userId) }).first();
+    const unread = u ? list.filter(r => !r.read_at) : [];
+    const cats = [...new Set(unread.map(r => r.cat))];
+    const to = u ? [...new Set((await Promise.all(cats.map(c => addressesFor(u, c, false)))).flat())] : [];
+    if (unread.length && to.length) {
+      try {
+        await sendMail(to, `${unread.length} new notice${unread.length > 1 ? 's' : ''}`, [`Hi ${u.name},`, `Here’s what happened in PACT since your last daily email:`, ...unread.slice(0, 40).map(r => '• ' + r.title), unread.length > 40 ? `…and ${unread.length - 40} more.` : ''].filter(Boolean), '#notifications');
+      } catch (e) { console.error('digest:', e.message); continue; }
+    }
+    await db('notifications').whereIn('id', list.map(r => r.id)).update({ mailed: unread.length && to.length ? 'sent' : 'no', mailed_at: now() });
+  }
+}
+
+/* ---------------- who to tell ---------------- */
+async function deptMembers(deptId, minRole, exact) {
+  const roles = Object.keys(RANK).filter(r => (exact ? RANK[r] === RANK[minRole] : RANK[r] >= RANK[minRole]));
+  return (await db('memberships').join('users', 'users.id', 'memberships.user_id').where({ 'memberships.dept_id': deptId, 'users.active': true })
+    .whereIn('memberships.role', roles).select('users.id')).map(r => r.id);
+}
+// People following a document who can still read it.
+async function followersOf(doc) {
+  const ids = (await db('follows').where({ doc_id: doc.id }).select('user_id')).map(r => r.user_id);
+  const out = [];
+  for (const id of ids) {
+    const u = await db('users').where({ id, active: true }).first();
+    if (u && docAccess(await makeCtx(u), doc).any) out.push(id);
+  }
+  return out;
+}
+// Approvers who decide read-access requests for a department; site admins if there are none.
+async function deciders(deptId) {
+  const d = await db('departments').where({ id: deptId }).first();
+  const ids = await deptMembers(deptId, (d && d.grant_role) || 'approver');
+  return ids.length ? ids : (await db('users').where({ is_admin: true, active: true }).select('id')).map(r => r.id);
+}
+
+/* ---------------- one-time links (welcome, password reset) ---------------- */
+async function makeToken(userId, purpose, hours) {
+  const token = crypto.randomBytes(32).toString('base64url');
+  await db('tokens').where({ user_id: userId, purpose }).whereNull('used_at').update({ used_at: now() }); // only the newest link works
+  await db('tokens').insert({ id: sha(token), user_id: userId, purpose, expires_at: Date.now() + hours * 36e5, created_at: now() });
+  return token;
+}
+async function checkToken(token) {
+  if (typeof token !== 'string' || token.length < 20) return null;
+  const t = await db('tokens').where({ id: sha(token) }).first();
+  if (!t || t.used_at || t.expires_at < Date.now()) return null;
+  const u = await db('users').where({ id: t.user_id, active: true }).first();
+  return u ? { t, u } : null;
+}
+const useToken = token => db('tokens').where({ id: sha(token) }).update({ used_at: now() });
+
+/* ---------------- scheduled reminders ----------------
+   Runs every few minutes. Each reminder is sent once: its key is kept in sent_keys. */
+async function once(key, fn) {
+  if (await db('sent_keys').where({ key }).first()) return;
+  await db('sent_keys').insert({ key, at: now() });
+  await fn();
+}
+const addDays = (d, n) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+async function reminders() {
+  const t = today();
+  // Reviews due in 2 days, and overdue.
+  const asg = await db('assignments').join('docs', 'docs.id', 'assignments.doc_id').where('assignments.status', 'open').whereNotNull('assignments.due_on')
+    .select('assignments.*', 'docs.title');
+  for (const a of asg) {
+    if (a.due_on >= t && a.due_on <= addDays(t, 2)) await once(`rev-soon:${a.id}:${a.due_on}`, () => notify(a.reviewer_id, { cat: 'reviews', kind: 'review.due', title: `Your review of “${a.title}” is due ${a.due_on === t ? 'today' : a.due_on}`, link: `#doc-${a.doc_id}-report`, doc_id: a.doc_id }));
+    if (a.due_on < t) await once(`rev-late:${a.id}:${a.due_on}`, () => notify(a.reviewer_id, { cat: 'reviews', kind: 'review.overdue', title: `Your review of “${a.title}” was due ${a.due_on} and hasn’t been sent`, link: `#doc-${a.doc_id}-report`, doc_id: a.doc_id }));
+  }
+  // Memos: yearly review due, expiring within 7 days, expired and waiting for confirmation.
+  const memos = await db('memos').join('docs', 'docs.id', 'memos.doc_id').select('memos.id', 'memos.data', 'memos.doc_id', 'docs.title', 'docs.dept_id');
+  for (const r of memos) {
+    let m; try { m = JSON.parse(r.data); } catch (e) { continue; }
+    if (m.state) continue;
+    const who = () => deptMembers(r.dept_id, 'approver');
+    const base = { cat: 'memos', link: `#doc-${r.doc_id}`, doc_id: r.doc_id };
+    if (m.review && m.review <= t) await once(`memo-rev:${r.id}:${m.review}`, async () => notify(await who(), { ...base, kind: 'memo.review', title: `Memo ${m.no} on “${r.title}” is due for its yearly review: adopt, extend or rescind it` }));
+    if (m.expires && m.expires >= t && m.expires <= addDays(t, 7)) await once(`memo-exp:${r.id}:${m.expires}`, async () => notify(await who(), { ...base, kind: 'memo.expiring', title: `Memo ${m.no} on “${r.title}” expires ${m.expires}` }));
+    if (m.expires && m.expires < t) await once(`memo-gone:${r.id}:${m.expires}`, async () => notify(await who(), { ...base, kind: 'memo.expired', title: `Memo ${m.no} on “${r.title}” has expired: confirm it so it can be cleared` }));
+  }
+  // Read access ending within 14 days.
+  const grants = await db('grants').join('departments', 'departments.id', 'grants.dept_id').where('grants.revoked', false)
+    .andWhere('grants.expires_on', '>=', t).andWhere('grants.expires_on', '<=', addDays(t, 14)).select('grants.*', 'departments.code');
+  for (const g of grants) await once(`grant-exp:${g.id}:${g.expires_on}`, () => notify(g.user_id, { cat: 'access', kind: 'access.expiring', title: `Your read access to ${g.code} documents ends ${g.expires_on}`, body: 'Ask for read access again from the Documents page if you still need it.', link: '#home' }));
+  // Versions published with a later effective date: tell followers when they take effect.
+  const vs = await db('doc_versions').join('docs', 'docs.id', 'doc_versions.doc_id').where('doc_versions.effective_on', '<=', t).andWhere('doc_versions.published_at', '<', t + 'T00:00:00')
+    .andWhere('doc_versions.effective_on', '>=', addDays(t, -3)).select('doc_versions.doc_id', 'doc_versions.version', 'doc_versions.effective_on', 'docs.title');
+  for (const v of vs) {
+    const doc = await db('docs').where({ id: v.doc_id }).first();
+    if (doc && v.version > 1) await once(`eff:${v.doc_id}:${v.version}`, async () => notify(await followersOf(doc), { cat: 'following', kind: 'doc.effective', title: `Version ${v.version} of “${v.title}” is now in effect`, link: `#doc-${v.doc_id}`, doc_id: v.doc_id }));
+  }
+}
+async function tick(d = new Date()) {
+  try { await reminders(); await flushMail(); await sendDigests(d); } catch (e) { console.error('notifications:', e.message); }
+}
+function startScheduler() {
+  setTimeout(() => tick(), 5000);
+  return setInterval(() => tick(), 5 * 60e3);
+}
+
+module.exports = { CATS, notify, flushMail, sendDigests, reminders, tick, startScheduler, prefsOf, validEmail, mailSettings, getSetting, putSetting, sendMail,
+  setTestTransport, noteOrigin, siteUrl, makeToken, checkToken, useToken, deptMembers, followersOf, deciders };

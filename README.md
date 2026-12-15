@@ -24,6 +24,9 @@
 - **Formatting:** a B / I / U bar beside the paragraph you're typing in (or Ctrl+B, Ctrl+I, Ctrl+U); the formatting shows while you edit. Pasting from Word, Outlook or a web page keeps bold, italic, underline and line breaks and drops fonts, colors and sizes. Strikethrough and highlighting are left out because PACT uses them to mark changes.
 - **Pictures:** paste, drag in or add a picture (🖼 on the formatting bar) in any paragraph or list item, such as a screenshot of a CAD or radio screen. Click it to set the size (small, medium, full width), alt text for screen readers and a caption. Pictures print and show in PDFs, count as changes, and stay restricted in department-only parts. Word import brings pictures in too.
 - **Light and dark mode:** follows the computer by default; the ◐ button in the top bar switches between Auto, Light and Dark, remembered per person. Printing is always light.
+- **Notifications:** a 🔔 in the top bar shows what needs you, with an unread count; click a notice to go straight to it. Notices cover reviews (assigned, changed, withdrawn, due soon, overdue, reports sent or changed), suggested changes and decisions on them, drafts (sent for approval, sent back, published, taking effect), memos (added, yearly review due, expiring, expired), read access (requests, decisions, access ending, role changes), your account (password changed or reset, email address changed, 5 failed sign-ins in a row, account turned off), and documents you follow (☆ Follow on any document).
+- **Email:** a copy of each notice by email, through any SMTP server (set under Admin → Email, with a test button). Under 🔔 → See all and settings, each person picks per kind: email too, in PACT only, or off, and can choose one email each morning instead. A personal address can get a copy of chosen kinds (site admins can turn this off). Account notices always go to every address. Emails only say what happened and link back; they never include document text, notes or reasons. County mail filters may hold mail from outside senders, so the bell is the reliable channel.
+- **Welcome emails and password reset:** an admin can add a person with “Send a welcome email”, so they choose their own password from a one-time link (7 days). “Forgot your password?” on the sign-in page emails a one-time link (1 hour). Only a hash of each link is stored.
 - **Activity log** of sign-ins, edits, approvals, memo decisions and access changes.
 
 ## Roles (per department)
@@ -65,6 +68,9 @@ Open `http://<server>:7228` (7228 spells PACT on a phone keypad). The first visi
 | `DATABASE_URL` | | Connection string when `DB_CLIENT` isn't SQLite |
 | `COOKIE_SECURE` | off | Set to `1` once PACT is served over HTTPS |
 | `TZ` | `America/Denver` in docker-compose.yml | Time zone for "today": effective dates change over at local midnight |
+| `SMTP_PASS` | | Mail server password, if you'd rather keep it out of the database (otherwise set it under Admin → Email) |
+| `PUBLIC_URL` | | PACT's web address for links in emails, if not set under Admin → Email (for example `https://pact.thunder-dome.us`) |
+| `DIGEST_HOUR` | `7` | Local hour the daily emails go out |
 | `TRUST_PROXY` | off | Set to `1` behind a reverse proxy |
 | `SESSION_DAYS` | `7` | How long a sign-in lasts |
 
@@ -92,21 +98,13 @@ Opening `public/index.html` straight from disk (without the server) runs the ori
   - Requests that change data must carry an `X-PACT` header, which blocks cross-site request forgery.
   - Repeated failed sign-ins trigger a lockout.
   - Uploads are limited to PDF and images, up to 25 MB.
+  - Email: the SMTP password is stored in the database's settings table unless `SMTP_PASS` is set, and it's never sent back to the browser. Emails carry no document content. “Forgot your password?” gives the same answer whether or not an account exists, and is limited to one email a minute per address.
+- **Notifications:** `server/notify.js` holds the notice kinds, email sending, the daily email and scheduled reminders (checked every 5 minutes; each reminder is sent once). `test/notify.test.js` covers them with a fake mail server.
 - **Single sign-on:** everything after sign-in depends only on `req.user` (`server/auth.js`), so county sign-in (Entra ID / AD) can replace local passwords without touching the rest.
 - **Tests:** `npm test` runs the API tests (roles, publishing, restricted filtering, memos, files, access requests).
 
 ## Roadmap
-Each item has a fixed ID (RM-01, RM-01.2 and so on) so it can be asked for by name. IDs are never reused or renumbered: a finished item is removed with its ID retired, and a new item takes the next unused number (next: RM-10).
-- **RM-01** **Priority: notifications and email (SMTP).** An in-app notification bell (unread count, list, mark read, link straight to the item) plus email through SMTP (county mail server or any provider). Each person chooses per kind: in app only, email too, or off; optional daily digest instead of one email per event. Admins set up SMTP in the app, with a "send test email" button. Notices:
-  - **RM-01.1** Reviews: you've been assigned a review (with subsections and due date); the review was changed (due date, subsections) or withdrawn; reminder before the due date and when overdue; a reviewer sent or amended a report (to the approver)
-  - **RM-01.2** Suggested changes: a suggestion was submitted (to approvers); a decision on your suggestion: accepted, modified or rejected, with the reason (to the person who suggested it)
-  - **RM-01.3** Drafts: a draft was sent for approval (to approvers); a draft was sent back for edits, with the note (to editors); a draft was published or a new version takes effect (to people who follow the document, and to reviewers and suggesters whose input went into it)
-  - **RM-01.4** Memos: a memo was added that overrides a section you follow; the annual adopt / extend / rescind review is due; a memo is about to expire, and expired memos waiting for confirmation before they're purged
-  - **RM-01.5** Access: a read-access request is waiting (to whoever decides them); your request was approved or denied; your read access is about to expire; your role in a department changed
-  - **RM-01.6** Accounts: optional "send welcome email" when an admin creates a user (with a one-time link to set their own password, never the password itself); self-service password reset by email (time-limited, single-use link); notice when your password is changed or your account is deactivated; repeated failed sign-ins on your account
-  - **RM-01.7** Following: anyone can follow a document to hear when it's published or a memo changes it
-  - **RM-01.8** Personal copy (maybe keep; revisit when IT takes over): each person can add an optional personal email address as well as their work address and choose which notices go there too. Password-reset and account-security emails go to every address on file. Admins can turn the feature off site-wide, and the address is only visible to the person and site admins
-  - **RM-01.9** Mail server: settings live in the app (host, port, security, username, password, from address), so moving from the interim SMTP2GO account to the county's mail relay is a settings change, not a code change. County mail filters may hold or block outside senders, so the in-app bell is the reliable channel; email is a copy
+Each item has a fixed ID (RM-01, RM-01.2 and so on) so it can be asked for by name. IDs are never reused or renumbered: a finished item is removed with its ID retired, and a new item takes the next unused number (next: RM-10). Retired: RM-01 (notifications and email).
 - **RM-02** County single sign-on (Entra ID / AD) and AD-group role mapping
 - **RM-03** Printable review reports: approvers can print or save as PDF one reviewer's report, or all reports for a draft combined (by section or by person, like the dashboard), for meetings about the findings. Each printout shows the document, version or draft date, reviewers, ratings, notes, and suggested changes with current and suggested wording side by side and any decisions. Printouts are marked "Review report: for internal discussion" and include department-only parts only when the approver chooses to
 - **RM-04** Per-document roles and approval chains: a document can have its own editors and approvers on top of the department's roles. For example, a training guide where all trainers are editors and the training manager is the approver, because it's her document. Approval can also require concurrence: more than one person must approve before it publishes (for example the training manager and the department director), in order or in any order, with each approval recorded in the version history
