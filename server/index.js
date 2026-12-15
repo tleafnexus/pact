@@ -363,7 +363,7 @@ app.get('/api/docs/:id', wrap(async (req, res) => {
   let assignment = null;
   if ((view === 'draft' || view === 'change') && acc.assignment) {
     const a = acc.assignment, by = await names([a.assigned_by]);
-    assignment = { id: a.id, subs: a.subs, due_on: a.due_on, note: a.note, status: a.status, report: a.report ? JSON.parse(a.report) : null, submitted_at: a.submitted_at, assigned_by: by[a.assigned_by] || '' };
+    assignment = { id: a.id, subs: a.subs, due_on: a.due_on, note: a.note, status: a.status, include_sugg: !!a.include_sugg, report: a.report ? JSON.parse(a.report) : null, submitted_at: a.submitted_at, assigned_by: by[a.assigned_by] || '' };
   }
   const nm = await names([doc.submitted_by, doc.updated_by]);
   res.json({

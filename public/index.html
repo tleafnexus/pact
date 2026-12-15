@@ -278,8 +278,20 @@ mark.chw .pic img{outline:4px solid #d9d9d9}
 @media print{a.cite{color:inherit;font-weight:inherit}}.badcite{color:#b00020;font-weight:700}
 .chg{position:relative}.chg::before{content:"";position:absolute;left:calc(-1 * var(--ind,0em) - 18px);top:2px;bottom:2px;width:3px;background:#3a3a3a}
 .chg.all,mark.chw{background:#e3e3e3;color:inherit;box-decoration-break:clone;-webkit-box-decoration-break:clone}mark.chw{padding:0 1px}
+#repPrint{display:none}
+@media print{body.printrep>*:not(#repPrint){display:none!important}body.printrep #repPrint{display:block!important;font:11pt/1.4 Arial,"Liberation Sans",sans-serif;color:#000;padding-top:22px}
+  #repPrint .pr-run{position:fixed;top:0;left:0;right:0;font-size:9pt;color:#444;border-bottom:1px solid #999;padding-bottom:3px}
+  #repPrint h1{font-size:18pt;margin:0 0 2px}#repPrint .pr-mark{font-weight:700;margin:0 0 10px}#repPrint h3{font-size:13pt;margin:16px 0 6px;break-after:avoid}#repPrint h4{font-size:11.5pt;margin:10px 0 4px;break-after:avoid}
+  #repPrint table{border-collapse:collapse;width:100%;margin:6px 0}#repPrint th,#repPrint td{border:1px solid #888;padding:4px 6px;text-align:left;vertical-align:top}#repPrint .pr-meta th{width:22%;background:#eee}
+  #repPrint .pr-sg{break-inside:avoid}#repPrint .pr-sg thead th{background:#eee}#repPrint .pr-r{margin:4px 0 8px;padding-left:8px;border-left:3px solid #999;break-inside:avoid}#repPrint .pr-who{font-weight:700}
+  #repPrint .pr-dept{font-size:9pt;border:1px solid #000;padding:0 4px;margin-left:6px}#repPrint .pr-left{font-style:italic;color:#444}#repPrint .pr-person+.pr-person{break-before:page}#repPrint .pr-m{color:#444}
+  #repPrint mark,#repPrint del{background:none}}
+.sgb{display:block;margin:2px 0 4px auto;font-size:12.5px;padding:2px 8px;opacity:0;transition:opacity .1s}.pp:hover>div>.sgb,.pt:hover>.sgb,li:hover>.sgb,.sgb:focus{opacity:1}@media (hover:none){.sgb{opacity:1}}
+@media print{.sgb,.rsg{display:none!important}}
+.rsg{margin:4px 0 8px;padding:7px 10px;border-left:4px solid #6a4fb3;background:color-mix(in srgb,#6a4fb3 9%,transparent);border-radius:4px;font-size:14px}.rsg button{margin-top:4px;font-size:13px;padding:2px 10px}.rsgt{background:color-mix(in srgb,#6a4fb3 14%,transparent)}.rsgw{font-size:13px;color:var(--mut);margin-top:2px}
+.sgl li{margin:0 0 12px;list-style:none}.sgl{padding:0}.sgl .m{font-size:13px;color:var(--mut)}.recs{display:grid;gap:6px;margin:8px 0}.recs .rc{font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:6px}
 .rwnote{font-style:italic;font-size:.92em;margin:6px 0 10px}.rwbody{position:relative}.rwbody::before{content:"";position:absolute;left:-18px;top:2px;bottom:2px;width:3px;background:#3a3a3a;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.c-dates{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,auto));justify-content:center;gap:6px 28px;margin-top:22px;font-size:15px}.c-dates div{display:grid;gap:2px}.c-dates span{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#555}
+.c-dates{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 32px;margin-top:22px;font-size:15px}.c-dates div{display:grid;gap:2px}.c-dates span{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#555}
 .c-ed{font-size:13px;color:#555;margin-top:6px}.scg{margin:0 0 20px}.scg h3{margin:16px 0 2px;font-size:17px}.scg .scm{font-size:13px;color:#555;margin-bottom:6px}
 .sub.locked{opacity:.62}.sub.locked .blocks,.sub.locked .meta,.sub.locked .reason,.sub.locked .tools,.sub.locked>.collapsed{display:none}.lockn{font-size:13px;color:var(--mut);margin:0 0 4px}
 .sechead.locked input,.sechead.locked .tools,.sechead.locked .dep{opacity:.6}.osub.locked{opacity:.55}.lchip{font-size:11px;padding:1px 6px;border-radius:8px;background:var(--conc);color:var(--mut);margin-left:auto}
@@ -677,7 +689,7 @@ function removedHTML(u){const I=baseIdx();if(!I)return'';const out=[];
 function itemsHTML(items,d,cm){return items.map((it,i)=>`<div class="item" data-k="item" data-id="${it.id}" style="--d:${d}">
   <div class="row${cm?' cmp':''}"><span class="grip" draggable="true" data-k="item" data-id="${it.id}">⠿</span><span class="num">${marker(d,i)}</span>${og(it.id,it.text,cm)}${ta(it.id,it.text,'List item')}
   ${tools(it.id,`<button data-act="out" data-id="${it.id}" title="Outdent (Shift+Tab)" aria-label="Outdent">←</button><button data-act="in" data-id="${it.id}" title="Indent (Tab)" aria-label="Indent">→</button><button data-act="addafter" data-id="${it.id}" title="Add item below" aria-label="Add item below">+</button>`)}</div>
-  ${itemsHTML(it.items,d+1,cm)}</div>`).join('')}
+  ${rsgNote(it.id)}${itemsHTML(it.items,d+1,cm)}</div>`).join('')}
 function renderMain(){refMap();
   const si=S.secs.findIndex(s=>s.id===sel),s=S.secs[si];
   if(!s){$('#main').innerHTML='<p class="empty">No sections yet. Add one from the outline.</p>';return}
@@ -704,7 +716,7 @@ function renderMain(){refMap();
           ${og(b.id,b.text,cm)}${ta(b.id,b.text,b.type==='h'?'Heading':'Paragraph text')}
           ${tools(b.id,`<select data-act="type" data-id="${b.id}" aria-label="Block type"><option value="p"${b.type==='p'?' selected':''}>Numbered</option><option value="t"${b.type==='t'?' selected':''}>Plain text</option><option value="h"${b.type==='h'?' selected':''}>Heading</option></select>${b.type==='h'?'':`<button data-act="additem" data-id="${b.id}" title="Add list item">+ List</button>`}<button data-act="link" data-id="${b.id}" title="Link to another part of the document">Link</button><button data-act="cite" data-id="${b.id}" title="Insert a citation">Cite</button>`)}</div>
           ${(l=>l.length?`<div class="xrefs">Links to:${l.map(i=>`<button data-act="goto" data-id="${i}">${XM[i]?esc(XM[i]):'deleted part'}</button>`).join('')}</div>`:'')(linksIn(b))}
-          ${b.type==='p'?banner(b.id,'paragraph'):''}${itemsHTML(b.items,0,cm)}</div>`}).join('')}${CS.has(u.id)?removedHTML(u):''}
+          ${b.type==='p'?banner(b.id,'paragraph'):''}${rsgNote(b.id)}${itemsHTML(b.items,0,cm)}</div>`}).join('')}${CS.has(u.id)?removedHTML(u):''}
         <div class="zone" data-k="blkzone" data-id="${u.id}">Add: <button data-act="addblk" data-t="p" data-id="${u.id}">Numbered paragraph</button><button data-act="addblk" data-t="t" data-id="${u.id}">Plain text</button><button data-act="addblk" data-t="h" data-id="${u.id}">Heading</button></div>
       </div></article>`}`}).join('')}
     <button class="addsub" data-act="addsub" data-id="${s.id}">+ Subsection in ${secLab(si)}</button>`;
@@ -778,12 +790,21 @@ function mk(id,text){
   return{cls:'chg',html:marked(d.raw)};
 }
 const hx=(id,what)=>SRV?` hx" data-hist="${id}" title="When did this ${what} change?`:'';
-const listHTML=(items,d,off=0)=>items.length?`<ol class="lst">${items.map((it,i)=>{const m=mk(it.id,it.text);return`<li id="r-${it.id}"><span class="${hx(it.id,'item')}">${marker(d,i)}</span><span class="${m.cls}" style="--ind:${(off+3.2+3.2*d).toFixed(1)}em">${m.html}</span>${listHTML(it.items,d+1,off)}</li>`}).join('')}</ol>`:'';
+const listHTML=(items,d,off=0)=>items.length?`<ol class="lst">${items.map((it,i)=>{const m=mk(it.id,it.text);return`<li id="r-${it.id}"><span class="${hx(it.id,'item')}">${marker(d,i)}</span><span class="${m.cls}" style="--ind:${(off+3.2+3.2*d).toFixed(1)}em">${m.html}</span>${sgBtn(it.id)}${rsgNote(it.id)}${listHTML(it.items,d+1,off)}</li>`}).join('')}</ol>`:'';
+/* ----- suggested changes from readers (RM-09) ----- */
+// Readers suggest on the version in effect; editors see open suggestions beside the text of the full draft.
+const canSG=()=>!!SRV&&SRV.can_suggest&&(SRV.view==='published'||(SRV.view==='version'&&SRV.version===SRV.doc.published_version));
+const sgBtn=id=>canSG()?`<button class="sgb" data-sugg="${id}" title="Suggest new wording for this, with a reason">Suggest a change</button>`:'';
+const openSG=()=>SRV&&SRV.view==='draft'&&(SRV.can.edit||SRV.assignment)?SRV.suggestions.filter(x=>x.status==='open'):[];
+function rsgNote(id){const L=openSG().filter(x=>x.block===id);if(!L.length)return'';
+  return L.map(x=>`<div class="rsg"><b>💬 ${esc(x.by)} suggests</b>${x.text?`: <span class="rsgt">${fmt(x.text)}</span>`:' a change'}<div class="rsgw">Why: ${esc(x.why)}</div>${x.recs.length?`<div class="rsgw">${x.recs.map(r=>`${esc(r.name)} recommends: ${esc(REC[r.rec])}`).join(' · ')}</div>`:''}${SRV.can.edit?`<button data-sgdec="${x.id}">Decide…</button>`:''}</div>`).join('')}
+const REC={approve:'approve',amend:'approve with an amendment',reject:'reject',discuss:'needs discussion'};
+const SGST={open:'Waiting',accepted:'Accepted',modified:'Accepted with changes',done:'Handled in the draft',declined:'Declined',withdrawn:'Withdrawn'};
 function bodyHTML(si,ui,u){let pn=0;const pre=isPre(si);return banner(u.id,'section')+u.blocks.map(b=>{const m=mk(b.id,b.text);
-  if(b.type==='p'&&pre)return`<div class="pt pre" id="r-${b.id}">${banner(b.id,'paragraph')}<p class="${m.cls}${hx(b.id,'paragraph')}" style="--ind:0em">${m.html}</p>${listHTML(b.items,0,0)}</div>`;
-  if(b.type==='p')return`<div class="pp" id="r-${b.id}"><span class="pn${hx(b.id,'paragraph')}">${subNum(si,ui)}.${++pn}</span><div>${banner(b.id,'paragraph')}<p class="${m.cls}" style="--ind:4.2em">${m.html}</p>${listHTML(b.items,0,4.2)}</div></div>`;
+  if(b.type==='p'&&pre)return`<div class="pt pre" id="r-${b.id}">${banner(b.id,'paragraph')}<p class="${m.cls}${hx(b.id,'paragraph')}" style="--ind:0em">${m.html}</p>${sgBtn(b.id)}${rsgNote(b.id)}${listHTML(b.items,0,0)}</div>`;
+  if(b.type==='p')return`<div class="pp" id="r-${b.id}"><span class="pn${hx(b.id,'paragraph')}">${subNum(si,ui)}.${++pn}</span><div>${banner(b.id,'paragraph')}<p class="${m.cls}" style="--ind:4.2em">${m.html}</p>${sgBtn(b.id)}${rsgNote(b.id)}${listHTML(b.items,0,4.2)}</div></div>`;
   if(b.type==='h')return`<div class="ph" id="r-${b.id}"><span class="${m.cls}" style="--ind:4.2em;display:block">${m.html}</span></div>`;
-  return`<div class="pt" id="r-${b.id}"><p class="${m.cls}" style="--ind:0em">${m.html}</p>${listHTML(b.items,0,0)}</div>`}).join('')}
+  return`<div class="pt" id="r-${b.id}"><p class="${m.cls}" style="--ind:0em">${m.html}</p>${sgBtn(b.id)}${rsgNote(b.id)}${listHTML(b.items,0,0)}</div>`}).join('')}
 
 /* ----- summary of changes ----- */
 function cmpIndex(c){
@@ -1398,7 +1419,7 @@ function viewAccount(forced){
 
 /* ----- home: documents ----- */
 async function viewHome(){
-  const [docs,me,myRevList]=await Promise.all([api('GET','/api/docs'),api('GET','/api/me').catch(()=>ME),api('GET','/api/assignments/mine').catch(()=>[])]);ME=me;const myRev=myRevList;
+  const [docs,me,myRevList,bin]=await Promise.all([api('GET','/api/docs'),api('GET','/api/me').catch(()=>ME),api('GET','/api/assignments/mine').catch(()=>[]),api('GET','/api/recycle').catch(()=>[])]);ME=me;const myRev=myRevList;
   const nReq=ME.requests_waiting||0;
   const waiting=docs.filter(d=>d.can.approve&&d.draft_state==='submitted');
   // Your own departments first, highest role first; then departments you have read access to;
@@ -1422,7 +1443,16 @@ async function viewHome(){
   ${granted.length?`<h3>Read access</h3>${granted.map(dp=>deptBox(dp,`<span class="tag">${dp.grant==='restricted'?'Read access, including department-only parts':'Read access'}</span>`,'','Nothing published yet.')).join('')}`:''}
   ${outside.length?`<h3>Other departments</h3><p class="lede">Documents they publish for everyone are listed here. Need to read the rest, for example as a union representative? Ask for read-only access, and that department decides.</p>
     ${outside.map(dp=>deptBox(dp,'',dp.pending?'<span class="tag warn">Request sent</span>':`<button data-req="${dp.id}">Request read access</button>`,'Nothing published for everyone.')).join('')}`:''}
+  ${bin.length?`<h3>Recycle bin</h3><p class="sub2" style="margin-top:-4px">Deleted documents stay here for 30 days, so a department admin can restore them. Then they’re removed for good.</p>
+    <div class="dl">${bin.map(d=>`<div class="drow binrow"><span class="t">${esc(d.title)}</span><span class="tag">${esc(d.dept_code)}</span><span class="row2" style="font-size:13px;color:var(--mut)">Deleted by ${esc(d.deleted_by)} on ${esc(fmtDate(day(d.deleted_at)))}${d.reason?` (${esc(d.reason)})`:''} · removed for good on ${esc(fmtDate(d.purge_on))}</span><span class="sp"></span><button data-restore="${d.id}">Restore</button><button class="bad" data-purge="${d.id}">Delete now…</button></div>`).join('')}</div>`:''}
   </div>`);
+  $('#shell').querySelectorAll('[data-restore]').forEach(b=>b.onclick=async()=>{try{await api('POST',`/api/docs/${b.dataset.restore}/restore`);await viewHome()}catch(x){alert2(x)}});
+  $('#shell').querySelectorAll('[data-purge]').forEach(b=>b.onclick=()=>{const d=bin.find(x=>x.id==b.dataset.purge);
+    gen(`<h2>Delete “${esc(d.title)}” for good?</h2><p class="sub2">It’s removed now instead of on ${esc(fmtDate(d.purge_on))}: the draft, every version, change drafts, memos, reviews, suggestions and uploaded files. This can’t be undone.</p>
+      <form class="form" id="fPg"><label>Type the title to confirm<input name="confirm" autocomplete="off" placeholder="${esc(d.title)}"></label><div class="err" id="ePg"></div>
+      <div class="dfoot"><button type="button" data-close>Cancel</button><button class="bad" id="pgGo" disabled>Delete for good</button></div></form>`);
+    const f=$('#fPg');f.confirm.oninput=()=>$('#pgGo').disabled=f.confirm.value.trim()!==d.title.trim();f.confirm.focus();
+    f.onsubmit=async e=>{e.preventDefault();try{await api('POST',`/api/docs/${d.id}/purge`,{confirm:f.confirm.value});closeGen();viewHome()}catch(x){$('#ePg').textContent=x.message}}});
   $('#shell').querySelectorAll('[data-doc]').forEach(r=>{r.onclick=()=>location.hash='doc-'+r.dataset.doc;r.onkeydown=e=>{if(e.key==='Enter')r.click()}});
   $('#shell').querySelectorAll('[data-new]').forEach(b=>b.onclick=()=>newDocDialog(+b.dataset.new));
   if($('#goReq'))$('#goReq').onclick=()=>{adminTab='requests';location.hash='admin'};
@@ -1722,7 +1752,7 @@ async function openDoc(id,opt={}){if(!SRV||SRV.doc.id!==id)FLASH=null;
   const q=opt.version?`?version=${opt.version}`:opt.view==='published'?'?view=published':opt.change?`?change=${opt.change}`:'';
   let d;try{d=await api('GET',`/api/docs/${id}${q}`)}catch(x){showShell(`${topBar()}<div class="sh-main"><h2>Can’t open that document</h2><p class="lede">${esc(x.message)}</p><button data-go="home">Back to documents</button></div>`);return}
   SRV={doc:d.doc,view:d.view,version:d.version,versionInfo:d.versionInfo,rev:d.rev,can:d.can,filtered:d.filtered,base:d.base,review:d.review||[],assignment:d.assignment||null,asg:[],following:!!d.following,
-    change:d.change||null,conflicts:d.conflicts||[],dates:d.dates||null,changes:d.changes||[],review_months:d.review_months,adopted_on:d.adopted_on};
+    change:d.change||null,conflicts:d.conflicts||[],suggestions:d.suggestions||[],can_suggest:!!d.can_suggest,dates:d.dates||null,changes:d.changes||[],review_months:d.review_months,adopted_on:d.adopted_on};
   document.body.classList.toggle('chgmode',d.view==='change');
   SRV.baseSig=d.base?new Map(d.base.secs.flatMap(s=>s.subs.map(u=>[u.id,JSON.stringify([u.title,u.blocks,!!u.restricted])]))):null;
   S=norm(d.content);S.memos=d.memos||[];sel=S.secs[0]?.id;loadCollapse();hist=[];fut=[];blocked=false;dirty=false;snooze=false;
@@ -1779,7 +1809,55 @@ async function editionCompare(){
     rwLabel:id=>{const b=rwAt[id];return b?`Rewritten in ${edL(b.edition,b.change_no)} (${fmtDate(b.date)})`:`Rewritten during Edition ${SRV.versionInfo.edition}`}};
 }
 async function refreshReview(){try{const d=await api('GET',`/api/docs/${SRV.doc.id}${CQ()}`);SRV.review=d.review||[];SRV.doc=d.doc;SRV.conflicts=d.conflicts||[];if(d.change)SRV.change=d.change;renderAll()}catch(x){alertBar(x.message)}}
-const reopen=()=>openDoc(SRV.doc.id,CV()?{change:SRV.change.id}:{});
+const reopen=()=>openDoc(SRV.doc.id,CV()?{change:SRV.change.id}:SRV.view==='draft'?{}:SRV.view==='version'?{version:SRV.version}:{view:SRV.view});
+
+/* ----- suggested changes from readers (RM-09): dialogs ----- */
+document.addEventListener('click',e=>{const a=e.target.closest('[data-sugg]');if(a){e.preventDefault();suggestDialog(a.dataset.sugg);return}
+  const d=e.target.closest('[data-sgdec]');if(d){e.preventDefault();decideDialog(+d.dataset.sgdec)}});
+function suggestDialog(id){const L=locate(id);if(!L)return;refMap();const lab=XM[id]||'';
+  gen(`<h2>Suggest a change to ${esc(lab)}</h2><p class="sub2">Editors see your suggestion beside the text, and you’ll be told what they decide. It doesn’t change the document by itself.</p>
+    <div class="sgcols" style="margin-bottom:8px"><div><span class="sglab">Now</span><div class="sgtx">${fmt(L.n.text)}</div></div></div>
+    <form class="form" id="fSg"><label>Your wording (optional; leave as it is if you’re only pointing out a problem)<textarea name="text" rows="4">${esc(toLabel(L.n.text))}</textarea></label>
+    <label>Why should it change? (required)<textarea name="why" rows="3" required placeholder="For example: this no longer matches how we handle it since the new CAD went live"></textarea></label>
+    <div class="err" id="eSg"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Send suggestion</button></div></form>`);
+  const f=$('#fSg');f.text.style.height=f.text.scrollHeight+4+'px';f.why.focus();
+  f.onsubmit=async e=>{e.preventDefault();const t=toStore(f.text.value.trim());
+    try{await api('POST',`/api/docs/${SRV.doc.id}/suggestions`,{block:id,text:t===L.n.text?'':t,why:f.why.value});closeGen();await reopen();barNote(`Suggestion sent for ${esc(lab)}. You’ll get a notice when an editor decides. See it under <b>Your suggestions</b>.`)}
+    catch(x){$('#eSg').textContent=x.message}};
+}
+// Editors and up: every open suggestion on the document, with where it is and the reason.
+function suggestionsDialog(){const L=openSG();
+  gen(`<h2>Suggested changes</h2><p class="sub2">From people who read the published document. Each is shown beside its paragraph in the draft too. Accepting one puts the wording in the draft; it takes effect when the draft is approved and published.</p>
+    ${L.length?`<ul class="sgl">${L.map(x=>`<li><b>${esc(x.label||'(no longer in the draft)')}</b> · ${esc(x.by)}, ${esc(fmtDate(day(x.created_at)))}<div>${x.text?`<span class="rsgt">${fmt(x.text)}</span>`:'<i>No wording suggested</i>'}</div><div class="m">Why: ${esc(x.why)}</div>${x.recs.length?`<div class="m">${x.recs.map(r=>`${esc(r.name)} recommends: ${esc(REC[r.rec])}`).join(' · ')}</div>`:''}
+      <div class="row2" style="margin-top:4px">${x.label?`<button data-sgshow="${x.block}">Show it</button>`:''}${SRV.can.edit?`<button class="pri" data-sgdec="${x.id}">Decide…</button>`:''}</div></li>`).join('')}</ul>`:'<p>No suggestions are waiting.</p>'}
+    <div class="dfoot"><button class="pri" data-close>Close</button></div>`);
+  $('#genBody').querySelectorAll('[data-sgshow]').forEach(b=>b.onclick=()=>{closeGen();goTo(b.dataset.sgshow)});
+}
+function decideDialog(sid){const x=SRV.suggestions.find(z=>z.id===sid);if(!x)return;refMap();const L=locate(x.block),cur=L?L.n.text:null;
+  const ins=x.text?fmt(wdiff(cur===null?'':cur,x.text).raw).replace(/\u0001/g,'<mark class="cins">').replace(/\u0002/g,'</mark>'):'<i>No wording suggested</i>';
+  gen(`<h2>Suggestion for ${esc(x.label||'a paragraph')}</h2><p class="sub2">From ${esc(x.by)}, ${esc(fmtDate(day(x.created_at)))}.${x.original!==null&&cur!==null&&x.original!==cur?' The paragraph has changed in the draft since then: compare carefully.':''}</p>
+    <div class="sgcols"><div><span class="sglab">In the draft now</span><div class="sgtx">${cur===null?'<i>No longer in the draft</i>':fmt(cur)}</div></div><div><span class="sglab">Suggested</span><div class="sgtx">${ins}</div></div></div>
+    <p><b>Why:</b> ${esc(x.why)}</p>${x.recs.length?`<div class="recs">${x.recs.map(r=>`<div class="rc"><b>${esc(r.name)}</b> recommends: ${esc(REC[r.rec])}${r.note?` · ${esc(r.note)}`:''}${r.text?`<div class="sgtx" style="margin-top:4px">${fmt(r.text)}</div>`:''}</div>`).join('')}</div>`:''}
+    <div id="sgForm"></div><div class="err" id="eDec"></div>
+    <div class="dfoot" id="sgBtns"><button type="button" data-close>Later</button><button id="dcDecl">Decline…</button><button id="dcDone" title="You made the change yourself, or will">Mark as done…</button>${cur!==null?`<button id="dcMod">Change it, then accept…</button>${x.text?'<button class="pri" id="dcAcc">Accept</button>':''}`:''}</div>`,'xl');
+  const go=async(action,extra)=>{try{await flushSave();await api('POST',`/api/suggestions/${sid}/decide`,{action,...extra});const keep=mode;closeGen();await reopen();if(keep==='prev')setMode('prev');
+      barNote({accept:'Accepted: the wording is in the draft, and the subsection needs sign-off like any other change.',modify:'Accepted with your changes: the wording is in the draft.',done:'Marked as handled.',decline:'Declined. The draft wasn’t changed.'}[action]+` ${esc(x.by)} has been told.`)}
+    catch(e){$('#eDec').textContent=e.message}};
+  const form=(html,label,fn)=>{$('#sgForm').innerHTML=`<div class="form">${html}</div>`;$('#sgBtns').innerHTML=`<button type="button" id="dcBack">Back</button><button class="pri" id="dcOk">${label}</button>`;$('#dcBack').onclick=()=>decideDialog(sid);$('#dcOk').onclick=fn;const t=$('#sgForm textarea,#sgForm input');if(t)t.focus()};
+  if($('#dcAcc'))$('#dcAcc').onclick=()=>go('accept',{});
+  if($('#dcMod'))$('#dcMod').onclick=()=>form(`<label>Wording to put in the draft<textarea id="dcT" rows="4">${esc(toLabel((x.recs.find(r=>r.text)||{}).text||x.text||cur||''))}</textarea></label><label>Note for ${esc(x.by)} (optional)<input id="dcR" maxlength="2000"></label>`,'Apply to the draft',()=>go('modify',{text:toStore($('#dcT').value),reason:$('#dcR').value}));
+  $('#dcDone').onclick=()=>form(`<label>Note for ${esc(x.by)} (optional)<input id="dcR" maxlength="2000" placeholder="For example: covered in the rewrite of 2.1"></label>`,'Mark as done',()=>go('done',{reason:$('#dcR').value}));
+  $('#dcDecl').onclick=()=>form(`<label>Reason (${esc(x.by)} sees it)<input id="dcR" maxlength="2000"></label>`,'Decline',()=>go('decline',{reason:$('#dcR').value}));
+}
+// Readers: what they've suggested on this document and what happened.
+function mySuggestionsDialog(){const L=SRV.suggestions;
+  gen(`<h2>Your suggestions</h2>${L.length?`<ul class="sgl">${L.map(x=>`<li><b>${esc(x.label||'a paragraph')}</b> <span class="tag ${x.status==='declined'?'warn':x.status==='open'?'':'good'}">${SGST[x.status]}</span> <span class="m">${esc(fmtDate(day(x.created_at)))}</span>
+      <div>${x.text?fmt(x.text):'<i>No wording suggested</i>'}</div><div class="m">Why: ${esc(x.why)}</div>
+      ${x.decided_by&&x.status!=='withdrawn'?`<div class="m">${esc(SGST[x.status])} by ${esc(x.decided_by)}${x.decision_reason?`: ${esc(x.decision_reason)}`:''}</div>${x.decision_text?`<div class="m">Applied as: ${fmt(x.decision_text)}</div>`:''}`:''}
+      ${x.status==='open'?`<button data-sgwd="${x.id}">Withdraw</button>`:''}</li>`).join('')}</ul>`:'<p>You haven’t suggested any changes to this document.</p>'}
+    <p class="sub2">To suggest a change, point at a paragraph or list item in the published document and click <b>Suggest a change</b>.</p><div class="dfoot"><button class="pri" data-close>Close</button></div>`);
+  $('#genBody').querySelectorAll('[data-sgwd]').forEach(b=>b.onclick=async()=>{try{await api('DELETE',`/api/suggestions/${b.dataset.sgwd}`);await reopen();mySuggestionsDialog()}catch(x){alert2(x)}});
+}
 
 /* ----- change drafts (RM-10) ----- */
 const subLabelIn=(c,id)=>{let out=null;(c.secs||[]).forEach((s,si)=>(s.subs||[]).forEach((u,ui)=>{if(u.id===id)out={n:s.pre?'':`${secNo(c,si)}.${ui+1}`,t:u.title}}));return out};
@@ -1910,6 +1988,7 @@ function srvBar(){
     if(v==='version'&&i.version>(d.published_version||0))note=`This is the approved upcoming version. It takes effect ${esc(fmtDate(i.effective_on))}.`}
   if(dv&&SRV.review.length&&!SRV.assignment){const ok=SRV.review.filter(r=>r.approved).length;st+=` · ${ok} of ${SRV.review.length} changed subsection${SRV.review.length>1?'s':''} signed off`}
   if(d.upcoming&&c.member&&!(v==='version'&&SRV.version===d.upcoming.version))note=(note?note+' ':'')+`A newer version (${esc(((x=>x?edS(x.edition,x.change_no):'version '+d.upcoming.version)(VLIST.find(v=>v.version===d.upcoming.version))))}) is approved and takes effect ${esc(fmtDate(d.upcoming.effective_on))}. Until then, readers see the version in effect now.`;
+  if(canSG()&&!SRV.suggestions.length&&!c.edit)note=(note?note+' ':'')+'Something out of date? Point at a paragraph and click <b>Suggest a change</b>.';
   if(SRV.filtered)note=(note?note+' ':'')+`Some parts are for ${esc(d.dept_code)} staff only and are shown as placeholders.`;
   const A=SRV.assignment;
   if(dv&&A)note=(note?note+' ':'')+`${esc(A.assigned_by)} asked you to review ${A.subs.length} subsection${A.subs.length>1?'s':''} of this ${v==='change'?'change draft':'draft'}${A.due_on?` by ${esc(fmtDate(A.due_on))}`:''}. Each one has a blue “You’re asked to review” marker, and “Show it” in your report takes you there. ${c.edit?'You can still edit the draft as usual; the report is separate.':'You can read the draft and its marked changes, but not change it.'}${A.status==='submitted'?' Your report is sent; you can still amend it until the draft is published.':''}`;
@@ -1920,6 +1999,8 @@ function srvBar(){
     ${dv&&ds==='editing'&&c.edit?'<button id="dbSubmit">Send for approval</button>':''}
     ${dv&&c.approve&&(v==='draft'||['editing','submitted'].includes(ds))?`${ds==='submitted'?'<button id="dbReturn">Send back</button>':''}<button class="pri" id="dbPublish">${ds==='submitted'?'Approve and publish':'Publish'}</button>`:''}
     ${dv&&c.assign?`<button id="dbRev" title="Ask someone to review parts of this draft, and read their reports">Reviews${SRV.asg.length?` (${sentAsg} of ${SRV.asg.length} in)`:''}</button>`:''}
+    ${v==='draft'&&openSG().length?`<button id="dbSg" title="Changes suggested by readers">Suggestions (${openSG().length})</button>`:''}
+    ${v!=='draft'&&v!=='change'&&SRV.suggestions.length?`<button id="dbMySg">Your suggestions (${SRV.suggestions.length})</button>`:''}
     ${v!=='change'&&(c.changes||SRV.changes.length)?`<button id="dbChg" title="Update a few subsections on their own, without waiting for the rest of the draft">Change drafts${SRV.changes.length?` (${SRV.changes.length})`:''}</button>`:''}
     ${v==='change'&&c.member&&['editing','submitted'].includes(ds)?'<button id="dbChgMore" title="Rename or cancel this change draft">…</button>':''}
     ${dv&&A?`<button class="pri" id="dbMyRev">${A.status==='submitted'?'Your report (sent)':'Write your report'}</button>`:''}
@@ -1929,7 +2010,7 @@ function srvBar(){
   const on=(id,f)=>{const b=el.querySelector(id);if(b)b.onclick=f};
   on('#dbHome',()=>{location.hash='home'});
   el.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>openDoc(d.id,{view:b.dataset.v}));
-  on('#dbFull',()=>openDoc(d.id));on('#dbChg',changesDialog);on('#dbConf',conflictsDialog);on('#dbChgMore',changeMoreDialog);
+  on('#dbFull',()=>openDoc(d.id));on('#dbSg',suggestionsDialog);on('#dbMySg',mySuggestionsDialog);on('#dbChg',changesDialog);on('#dbConf',conflictsDialog);on('#dbChgMore',changeMoreDialog);
   on('#dbMemo',()=>{const m=SRV.change.memo;gen(`<h2>${esc(m.no)}${m.title?': '+esc(m.title):''}</h2><div class="memobody">${fmt(m.body||'')}</div>${m.file?`<p><a href="/api/files/${esc(m.file.id)}" target="_blank" rel="noopener">Open the memo’s PDF</a></p>`:''}<div class="dfoot"><button class="pri" data-close>Close</button></div>`)});
   el.querySelectorAll('[data-ver]').forEach(b=>b.onclick=()=>openDoc(d.id,{version:+b.dataset.ver}));
   on('#dbSubmit',()=>stateDialog('submit'));on('#dbReturn',()=>stateDialog('return'));on('#dbPublish',publishDialog);
@@ -2036,8 +2117,55 @@ function sugEdit(subId,x){refMap();const d=x.decision;
 function reportHTML(a){const r=a.report||{overall:'',notes:{}},can=!!(SRV&&SRV.can.approve&&DV()&&['open','submitted'].includes(a.status));
   return`${a.note?`<p class="sub2"><b>Asked:</b> ${esc(a.note)}</p>`:''}<div class="rep"><h3>Overall</h3><p>${esc(r.overall)||'<i>No overall comments.</i>'}</p>
     ${a.subs.map(id=>{const n=r.notes[id]||{};return`<div class="repsub ${n.rating||''}"><div class="rh"><b>${subLbl(id)}</b><span class="tag">${esc(RATE[n.rating]||'Not rated')}</span></div>${n.text?`<p>${esc(n.text)}</p>`:''}${n.wording?`<div class="wording"><span>Additional notes</span>${esc(n.wording)}</div>`:''}${(n.sugg||[]).map(x=>sugHTML(a,x,can,id)).join('')}</div>`}).join('')}</div>`}
+/* ----- printable review reports (RM-03) -----
+   One reviewer's report, or all of them combined by section or by person, for a meeting about the
+   findings. Marked "for internal discussion" on every page. Department-only parts are left out
+   unless the approver chooses to include them. */
+function printDialog(L,only){
+  const anyDept=S.secs.some(s=>s.restricted||s.subs.some(u=>u.restricted));
+  gen(`<h2>Print review reports</h2><p class="sub2">Opens the print window: choose your printer, or “Save as PDF”.</p><form class="form" id="fPr">
+    ${L.length>1?`<label>Which reports<select name="who"><option value="">All ${L.length} reports</option>${L.map(a=>`<option value="${a.id}"${a.id===only?' selected':''}>${esc(a.reviewer)} only</option>`).join('')}</select></label>`:''}
+    <div class="radios"><span style="color:var(--mut)">Arrange</span><label><input type="radio" name="by" value="sec" checked> By section</label><label><input type="radio" name="by" value="per"${only?' checked':''}> By person</label></div>
+    ${anyDept?`<label class="chk"><input type="checkbox" name="dept"> <span>Include department-only parts. Leave this off if the printout goes to anyone outside ${esc(SRV.doc.dept_code)}.</span></label>`:''}
+    <div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Print</button></div></form>`);
+  $('#fPr').onsubmit=e=>{e.preventDefault();const f=e.target,who=f.who?f.who.value:'';closeGen();
+    printReports(who?L.filter(a=>a.id==who):only?L.filter(a=>a.id===only):L,{by:f.by.value,dept:!!(f.dept&&f.dept.checked)})};
+}
+function printReports(L,o){
+  const N=numMap(),isDept=id=>{const sec=S.secs.find(x=>x.subs.some(u=>u.id===id)),u=sec&&sec.subs.find(x=>x.id===id);return !!(sec&&(sec.restricted||u.restricted))};
+  const hide=id=>!o.dept&&isDept(id);
+  const C=CV()?`Change draft “${esc(SRV.change.title)}”`:SRV.view==='draft'?'Draft':'Published version';
+  const lv=(VLIST||[]).find(v=>v.version===SRV.doc.latest_version);
+  const subPart=(a,id,showWho)=>{const n=((a.report||{}).notes||{})[id]||{};
+    return`<div class="pr-r">${showWho?`<div class="pr-who">${esc(a.reviewer)}${a.status==='submitted'?'':' (not sent yet)'}</div>`:''}<div><b>Rating:</b> ${esc(RATE[n.rating]||'Not rated')}</div>${n.text?`<div><b>Notes:</b> ${esc(n.text)}</div>`:''}${n.wording?`<div><b>Additional notes:</b> ${esc(n.wording)}</div>`:''}
+      ${(n.sugg||[]).map(x=>{const Lc=locate(x.block),cur=Lc?Lc.n.text:null,d=x.decision;
+        return`<table class="pr-sg"><thead><tr><th colspan="2">Suggested change to ${esc(blockLab(id,x.block))}</th></tr><tr><th>Current wording</th><th>Suggested wording</th></tr></thead><tbody><tr><td>${cur===null?'<i>No longer in the draft</i>':fmt(cur)}</td><td>${fmt(x.text)}</td></tr>
+          <tr><td colspan="2"><b>Why:</b> ${esc(x.why||'')}${d?`<br><b>Decision:</b> ${esc(DEC[d.status]||d.status)} by ${esc(d.by)}, ${esc(fmtDate(day(d.at)))}${d.reason?` · ${esc(d.reason)}`:''}${d.text?`<br><b>Applied as:</b> ${fmt(d.text)}`:''}`:'<br><b>Decision:</b> not decided yet'}</td></tr></tbody></table>`}).join('')}</div>`};
+  const subHead=id=>`<h4>${subLbl(id)}${isDept(id)?' <span class="pr-dept">Department only</span>':''}</h4>`;
+  const left=id=>`<p class="pr-left">${esc((N[id]||{}).lab||'')}: a department-only part, left out of this printout.</p>`;
+  let body='';
+  if(o.by==='sec'){
+    body=S.secs.map((sec,si)=>{const ids=sec.subs.map(u=>u.id).filter(id=>L.some(a=>a.subs.includes(id)));if(!ids.length)return'';
+      return`<h3>${esc(secLab(si))}${sec.title?' · '+esc(sec.title):''}</h3>${ids.map(id=>hide(id)?left(id):`<div class="pr-sub">${subHead(id)}${L.filter(a=>a.subs.includes(id)).map(a=>subPart(a,id,true)).join('')}</div>`).join('')}`}).join('')
+      +`<h3>Overall comments</h3>${L.map(a=>`<div class="pr-r"><div class="pr-who">${esc(a.reviewer)}</div>${esc((a.report||{}).overall||'')||'<i>No overall comments.</i>'}</div>`).join('')}`;
+  }else{
+    body=L.map(a=>`<div class="pr-person"><h3>${esc(a.reviewer)}${a.outside?' (outside the department)':''}</h3><div class="pr-m">${a.status==='submitted'?`Sent ${esc(fmtDate(day(a.submitted_at)))}`:a.status==='closed'?'Closed with the version it reviewed':'Not sent yet'}${a.due_on?` · due ${esc(fmtDate(a.due_on))}`:''}</div>
+      ${a.note?`<p><b>Asked:</b> ${esc(a.note)}</p>`:''}<p><b>Overall:</b> ${esc((a.report||{}).overall||'')||'<i>No overall comments.</i>'}</p>
+      ${S.secs.flatMap(sec=>sec.subs.map(u=>u.id)).filter(id=>a.subs.includes(id)).map(id=>hide(id)?left(id):`<div class="pr-sub">${subHead(id)}${subPart(a,id,false)}</div>`).join('')}</div>`).join('');
+  }
+  let el=$('#repPrint');if(!el){el=document.createElement('div');el.id='repPrint';document.body.appendChild(el)}
+  el.innerHTML=`<div class="pr-run">Review report: for internal discussion · ${esc(SRV.doc.title)}</div>
+    <h1>Review report</h1><p class="pr-mark">For internal discussion. Not part of the approved document.${o.dept?' Includes department-only parts.':''}</p>
+    <table class="pr-meta"><tr><th>Document</th><td>${esc(SRV.doc.title)} (${esc(SRV.doc.dept_code)})</td></tr><tr><th>Reviewed</th><td>${C}${SRV.view!=='version'?`, as of ${esc(fmtDate(today()))}`:''}${lv?`, compared with ${esc(edL(lv.edition,lv.change_no))}`:''}</td></tr>
+      <tr><th>Reviewers</th><td>${L.map(a=>`${esc(a.reviewer)} (${a.subs.length} subsection${a.subs.length>1?'s':''}, ${a.status==='submitted'?'sent '+esc(fmtDate(day(a.submitted_at))):a.status==='closed'?'closed':'not sent yet'})`).join('<br>')}</td></tr>
+      <tr><th>Printed</th><td>${esc(fmtDate(today()))} by ${esc(ME?ME.user.name:'')}</td></tr></table>${body}`;
+  document.body.classList.add('printrep');
+  const done=()=>{document.body.classList.remove('printrep');window.removeEventListener('afterprint',done)};
+  window.addEventListener('afterprint',done);setTimeout(()=>{try{window.print()}catch(x){}setTimeout(()=>{if(!matchMedia('print').matches)done()},1500)},60);
+}
 function viewReport(a,back){gen(`<h2>Review by ${esc(a.reviewer)}</h2><p class="sub2">${a.status==='submitted'?`Sent ${esc(fmtDate(day(a.submitted_at)))}`:a.status==='closed'?`Kept with version ${a.version}`:'Not sent yet. This is what they’ve saved so far.'}${a.outside?' · outside the department':''}</p>${reportHTML(a)}
-  <div class="dfoot">${back?'<button id="repBack">Back</button>':''}<button class="pri" data-close>Close</button></div>`,'xl');if($('#repBack'))$('#repBack').onclick=back;
+  <div class="dfoot">${back?'<button id="repBack">Back</button>':''}<button id="repPrint">Print…</button><button class="pri" data-close>Close</button></div>`,'xl');if($('#repBack'))$('#repBack').onclick=back;
+  $('#repPrint').onclick=()=>printDialog([a],a.id);
   const all=Object.values((a.report||{}).notes||{}).flatMap(n=>n.sugg||[]);
   $('#genBody').querySelectorAll('.sg [data-sgdo]').forEach(btn=>btn.onclick=()=>{const box=btn.closest('.sg'),x=all.find(z=>z.id===box.dataset.sg),act=btn.dataset.sgdo,form=box.querySelector('.sgform');
     const go=async(action,extra)=>{try{await flushSave();await api('POST',`/api/assignments/${a.id}/suggestions/${x.id}`,{action,...extra});const keep=mode;await reopen();if(keep==='prev')setMode('prev');await loadAsg();
@@ -2087,13 +2215,13 @@ function renderRevDash(){const L=SRV.asg,ch=changedSet(),N=numMap();
   }
   const tot=L.reduce((x,a)=>x+a.subs.length,0),done=L.reduce((x,a)=>x+a.subs.filter(id=>rated(a,id)).length,0);
   $('#rvBody').innerHTML=`<div class="rvtop"><div><h2 style="margin:0">Reviews</h2><p class="sub2" style="margin:2px 0 0">${L.length?`${L.length} reviewer${L.length>1?'s':''} · ${L.filter(a=>a.status==='submitted').length} report${L.filter(a=>a.status==='submitted').length===1?'':'s'} sent`:'Ask someone to review parts of this draft before you publish it.'}</p></div>
-      ${tot?`<span class="rvbar big">${bar(done,tot,`${Math.round(done/tot*100)}% reviewed`)}</span>`:''}<span class="sp"></span><button class="pri" id="rvNew">Ask someone to review…</button><button id="rvClose">Close</button></div>
+      ${tot?`<span class="rvbar big">${bar(done,tot,`${Math.round(done/tot*100)}% reviewed`)}</span>`:''}<span class="sp"></span>${L.length?'<button id="rvPrint" title="Print the reports, or save them as a PDF, for a meeting">Print…</button>':''}<button class="pri" id="rvNew">Ask someone to review…</button><button id="rvClose">Close</button></div>
     <div class="rvctl"><div class="seg" role="group" aria-label="Group by"><button data-rvv="sec" aria-pressed="${RVV==='sec'}">By section</button><button data-rvv="per" aria-pressed="${RVV==='per'}">By person</button></div>
       <label class="dep"><input type="checkbox" id="rvChg"${RVCH?' checked':''}> Only changed subsections</label><span class="sp"></span><button data-rvall="0">Collapse all</button><button data-rvall="1">Expand all</button></div>
     <p class="rvhelp">Reviewers can read the draft and its marked changes but can’t edit it, and only approvers see their reports. A ✓ means the reviewer has rated that subsection, even if they haven’t sent the report yet. Reviews close when the draft is published; their reports stay with that version in History.</p>
     <div class="err" id="eRv"></div><div class="rvbody">${body}</div>`;
   const g=$('#rvBody');
-  $('#rvClose').onclick=()=>$('#ovRev').classList.remove('open');$('#rvNew').onclick=()=>assignDialog();
+  $('#rvClose').onclick=()=>$('#ovRev').classList.remove('open');$('#rvNew').onclick=()=>assignDialog();if($('#rvPrint'))$('#rvPrint').onclick=()=>printDialog(L);
   g.querySelectorAll('[data-rvv]').forEach(b=>b.onclick=()=>{RVV=b.dataset.rvv;renderRevDash()});
   $('#rvChg').onchange=e=>{RVCH=e.target.checked;renderRevDash()};
   g.querySelectorAll('[data-rvt]').forEach(b=>b.onclick=()=>{const k=b.dataset.rvt;RVC.has(k)?RVC.delete(k):RVC.add(k);renderRevDash()});
@@ -2112,6 +2240,7 @@ async function assignDialog(pre){let people;try{people=await api('GET','/api/peo
     <label>Reviewer<select name="who" required><option value="">Choose a person…</option>${people.filter(p=>!taken.has(p.id)).map(p=>`<option value="${p.id}">${esc(p.name)} (${esc(p.username)})${p.depts.length?' · '+p.depts.map(x=>esc(x.code)).join(', '):''}</option>`).join('')}</select></label>
     <div><div class="rowlab">Subsections to review <button type="button" class="lnk" id="asgChg">Pick the changed ones</button> · <button type="button" class="lnk" id="asgNone">Clear</button></div>
       <div class="asgsubs">${S.secs.map((sec,si)=>`<div class="asgsec"><label class="chk"><input type="checkbox" data-secall="${sec.id}"> <b>${esc(secLab(si))}${sec.title?' · '+esc(sec.title):''}</b></label>${sec.subs.map(u=>`<label class="chk"><input type="checkbox" name="sub" value="${u.id}"${preset.has(u.id)?' checked':''}> <span>${subLbl(u.id)}${changed.has(u.id)?' <span class="cchip">Changed</span>':''}${u.restricted||sec.restricted?' <span class="dchip">Dept</span>':''}</span></label>`).join('')}</div>`).join('')}</div></div>
+    ${!CV()?`<label class="chk"><input type="checkbox" name="incsg"> <span>Also ask them to sort readers’ suggestions on these subsections${SRV.suggestions.filter(x=>x.status==='open').length?` (${SRV.suggestions.filter(x=>x.status==='open').length} waiting on the whole document)`:''}: recommend approve, amend, reject or discuss. You or an editor still decide.</span></label>`:''}
     <label>Due date (optional)<input type="date" name="due" min="${todayISO()}"></label>
     <label>What you’d like them to look at (optional)<textarea name="note" rows="2" placeholder="For example: check that 2.2 still matches how we handle this today"></textarea></label>
     <div id="asgOut" hidden></div>
@@ -2127,7 +2256,7 @@ async function assignDialog(pre){let people;try{people=await api('GET','/api/peo
     if(!warned&&!p.depts.some(x=>x.id===d.dept_id)){warned=true;$('#eAsg').textContent='';
       $('#asgOut').innerHTML=`<div class="warnbox"><b>${esc(p.name)} isn’t in ${esc(d.dept_code)}.</b> While this review is open, they’ll be able to read this draft and its marked changes, including any department-only subsections you picked for them. That access ends when the draft is published or you withdraw the review. Anything they can already read stays as it is. They can’t change the draft.</div>`;
       $('#asgOut').hidden=false;$('#asgGo').textContent='Ask for review anyway';return}
-    try{await api('POST',`/api/docs/${d.id}/assignments${CQ()}`,{reviewer_id:p.id,subs,due_on:f.due.value,note:f.note.value});closeGen();await loadAsg();renderRevDash()}catch(x){$('#eAsg').textContent=x.message}}}
+    try{await api('POST',`/api/docs/${d.id}/assignments${CQ()}`,{reviewer_id:p.id,subs,due_on:f.due.value,note:f.note.value,include_sugg:!!(f.incsg&&f.incsg.checked)});closeGen();await loadAsg();renderRevDash()}catch(x){$('#eAsg').textContent=x.message}}}
 // The reviewer's report: overall comments, plus a rating, note and suggested wording per subsection.
 function reportDialog(){const A=SRV.assignment,r=A.report||{overall:'',notes:{}};
   gen(`<h2>Your review</h2><p class="sub2">For ${esc(A.assigned_by)}${A.due_on?`, due ${esc(fmtDate(A.due_on))}`:''}. Only approvers see your report. You can save it and come back, and amend it after you send it, until the draft is published.</p>
@@ -2143,11 +2272,20 @@ function reportDialog(){const A=SRV.assignment,r=A.report||{overall:'',notes:{}}
       <div class="sgadd"><select data-sgpick="${id}" aria-label="Suggest a change to a paragraph"><option value="">+ Suggest a change to a paragraph…</option>${blockOpts(id).map(o=>`<option value="${o.id}">${esc(o.lab)}: ${esc(o.text.replace(/\[[#@][^\]]*\]|\*\*|__|\*/g,'').slice(0,70))}${o.text.length>70?'…':''}</option>`).join('')}</select>
       <button type="button" class="lnk addw" data-addw="${id}"${n.wording?' hidden':''}>+ Additional notes</button></div>
       <label${n.wording?'':' hidden'} data-wl="${id}">Additional notes<textarea name="w-${id}" rows="2" placeholder="General thoughts on this subsection, such as splitting, merging or moving it">${esc(n.wording||'')}</textarea></label></fieldset>`}).join('')}</details>`).join('')}
+    ${A.include_sugg?`<details class="repsec rsgs" open><summary><b>Readers’ suggestions to sort</b> <span class="sub2">${SRV.suggestions.length} waiting</span></summary>
+      <p class="sub2">${esc(A.assigned_by)} asked you to recommend what to do with each. Each recommendation is saved as soon as you click Save; an editor or approver makes the final call.</p>
+      ${SRV.suggestions.length?SRV.suggestions.map(x=>{const me=x.recs.find(z=>z.user_id===ME.user.id)||{};return`<fieldset class="repsub" data-rsg="${x.id}"><legend>${esc(x.label||'')} · from ${esc(x.by)} <button type="button" class="lnk" data-show="${x.sub}">Show it</button></legend>
+        <div class="sgcols"><div><span class="sglab">Now</span><div class="sgtx">${fmt((locate(x.block)||{n:{text:x.original||''}}).n.text)}</div></div><div><span class="sglab">Suggested</span><div class="sgtx">${x.text?fmt(x.text):'<i>No wording suggested</i>'}</div></div></div>
+        <p class="sgwhy"><b>Why:</b> ${esc(x.why)}</p>
+        <div class="radios">${Object.entries(REC).map(([k,l])=>`<label><input type="radio" name="rec-${x.id}" value="${k}"${me.rec===k?' checked':''}> ${l[0].toUpperCase()+l.slice(1)}</label>`).join('')}</div>
+        <label data-rsgamend${me.rec==='amend'?'':' hidden'}>Amended wording<textarea rows="3" data-rsgt>${esc(toLabel(me.text||x.text||''))}</textarea></label>
+        <label>Note for the approver (optional)<input data-rsgn maxlength="2000" value="${esc(me.note||'')}"></label>
+        <div class="row2"><button type="button" data-rsgsave="${x.id}">Save recommendation</button><span class="sub2" data-rsgok></span></div></fieldset>`}).join(''):'<p>No suggestions are waiting on these subsections.</p>'}</details>`:''}
     <label>Overall comments<textarea name="overall" rows="3" placeholder="For example: these changes are minor and I see no issues, but…">${esc(r.overall||'')}</textarea></label>
     <div class="err" id="eRep"></div><div class="dfoot"><button type="button" data-close>Close</button>${A.status==='submitted'?'<button class="pri" id="repSave">Save changes</button>':'<button type="button" id="repSave">Save for later</button><button class="pri" id="repSend">Send report</button>'}</div></form>`,'xl');
   const f=$('#fRep');
   // progress: a subsection counts once it has a rating
-  const prog=()=>{let all=0;f.querySelectorAll('.repsec').forEach(d=>{const fs=[...d.querySelectorAll('fieldset')],m=fs.filter(x=>x.querySelector('input[type=radio]:checked')).length;all+=m;
+  const prog=()=>{let all=0;f.querySelectorAll('.repsec:not(.rsgs)').forEach(d=>{const fs=[...d.querySelectorAll('fieldset')],m=fs.filter(x=>x.querySelector('input[type=radio]:checked')).length;all+=m;
       fs.forEach(x=>x.querySelector('.rvdone').textContent=x.querySelector('input[type=radio]:checked')?'✓ ':'○ ');d.querySelector('[data-sbar]').innerHTML=bar(m,fs.length)});
     $('#repAll').innerHTML=bar(all,A.subs.length,`${all} of ${A.subs.length} subsection${A.subs.length>1?'s':''} rated`)};
   prog();f.addEventListener('change',e=>{if(e.target.type==='radio')prog()});
@@ -2155,6 +2293,11 @@ function reportDialog(){const A=SRV.assignment,r=A.report||{overall:'',notes:{}}
     f.querySelector(`[data-sgs="${id}"]`).insertAdjacentHTML('beforeend',sugEdit(id,{block:o.id,text:o.text,why:''}));sel.value='';const c=f.querySelector(`[data-sgs="${id}"]`).lastElementChild;
     c.querySelectorAll('textarea').forEach(t=>{t.style.height=t.scrollHeight+4+'px'});c.querySelector('[data-sgt]').focus()});
   f.addEventListener('click',e=>{const r=e.target.closest('[data-sgrm]');if(r&&confirm('Remove this suggested change?'))r.closest('.sgcard').remove()});
+  f.addEventListener('change',e=>{const fs=e.target.closest('[data-rsg]');if(fs&&e.target.type==='radio')fs.querySelector('[data-rsgamend]').hidden=e.target.value!=='amend'});
+  f.querySelectorAll('[data-rsgsave]').forEach(b=>b.onclick=async()=>{const fs=b.closest('[data-rsg]'),rec=fs.querySelector('input[type=radio]:checked');
+    if(!rec){fs.querySelector('[data-rsgok]').textContent='Pick a recommendation first.';return}
+    try{await api('POST',`/api/suggestions/${fs.dataset.rsg}/recommend`,{rec:rec.value,note:fs.querySelector('[data-rsgn]').value,text:rec.value==='amend'?toStore(fs.querySelector('[data-rsgt]').value):''});fs.querySelector('[data-rsgok]').textContent='Saved.'}
+    catch(x){fs.querySelector('[data-rsgok]').textContent=x.message}});
   const openW=id=>{f.querySelector(`[data-addw="${id}"]`).hidden=true;const l=f.querySelector(`[data-wl="${id}"]`);l.hidden=false;return l.querySelector('textarea')};
   f.querySelectorAll('[data-addw]').forEach(b=>b.onclick=()=>openW(b.dataset.addw).focus());
   f.querySelectorAll('[data-copyw]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(plain(b.dataset.copyw));b.textContent='Copied'}catch(e){const r=document.createRange();r.selectNodeContents(b.closest('details').querySelector('pre'));getSelection().removeAllRanges();getSelection().addRange(r);b.textContent='Selected: press Ctrl+C'}});
@@ -2212,14 +2355,14 @@ function settingsDialog(){const d=SRV.doc;
     <p class="sub2" style="margin-top:-6px">Approvers are reminded 30 days before a full review is due, and when it’s overdue.</p>
     <label>Adopted (original approval date; blank uses the date of the first version in PACT)<input type="date" name="adopted_on" value="${esc(SRV.adopted_on||'')}"></label>
     <div class="err" id="eDs"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Save</button></div></form>
-    ${SRV.can.manage?`<div class="danger"><b>Delete this document</b><p>Removes the draft, every published version, its memos and their uploaded files. This can’t be undone.</p><button type="button" class="bad" id="dsDel">Delete document…</button></div>`:''}`);
+    ${SRV.can.manage?`<div class="danger"><b>Delete this document</b><p>Moves it to the recycle bin. It can be restored for 30 days, then it’s removed for good.</p><button type="button" class="bad" id="dsDel">Delete document…</button></div>`:''}`);
   if($('#dsDel'))$('#dsDel').onclick=deleteDialog;
   $('#fDs').onsubmit=async e=>{e.preventDefault();try{await api('PUT',`/api/docs/${d.id}/settings`,Object.fromEntries(new FormData(e.target)));closeGen();CV()?reopen():openDoc(d.id,{view:SRV.view})}catch(x){$('#eDs').textContent=x.message}};
 }
 function deleteDialog(){const d=SRV.doc;
-  gen(`<h2>Delete “${esc(d.title)}”?</h2><p class="sub2">This permanently removes the draft${d.published_version?`, all ${d.latest_version||d.published_version} published version${(d.latest_version||d.published_version)>1?'s':''}`:''}, its memos and their uploaded files. Nobody can open it afterwards, and it can’t be undone. The activity log keeps a note that it was deleted.</p>
+  gen(`<h2>Delete “${esc(d.title)}”?</h2><p class="sub2">It moves to the recycle bin on the Documents page: nobody can open it, and open reviews on it are hidden. A department admin can restore it, with everything in it, for 30 days. After that the draft${d.published_version?`, every published version`:''}, change drafts, memos, reviews and uploaded files are removed for good.</p>
     <form class="form" id="fDel"><label>Type the title to confirm<input name="confirm" autocomplete="off" placeholder="${esc(d.title)}"></label><label>Reason (optional, for the activity log)<input name="reason" maxlength="500" placeholder="Test document"></label>
-    <div class="err" id="eDel"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="bad" id="delGo" disabled>Delete for good</button></div></form>`);
+    <div class="err" id="eDel"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="bad" id="delGo" disabled>Move to the recycle bin</button></div></form>`);
   const f=$('#fDel');f.confirm.oninput=()=>$('#delGo').disabled=f.confirm.value.trim()!==d.title.trim();f.confirm.focus();
   f.onsubmit=async e=>{e.preventDefault();try{clearTimeout(saveT);dirty=false;blocked=true;await api('DELETE',`/api/docs/${d.id}`,{confirm:f.confirm.value,reason:f.reason.value});closeGen();SRV=null;blocked=false;location.hash='home'}catch(x){blocked=false;$('#eDel').textContent=x.message}};
 }
@@ -2251,6 +2394,8 @@ async function route(){
       if((ME.user.theme||'')!==curTheme())setTheme(ME.user.theme||'',false);bellPoll()}
     if(ME.user.must_change)return viewAccount(true);
     // Links from notifications: #doc-ID-report opens your review report, #doc-ID-reviews the approver's reviews.
+    const sgm=/^doc-(\d+)-(suggestions|mysuggestions)$/.exec(h);
+    if(sgm){await openDoc(+sgm[1],sgm[2]==='suggestions'?{}:{view:'published'});history.replaceState(null,'','#doc-'+sgm[1]);if(SRV&&SRV.doc.id===+sgm[1])(sgm[2]==='suggestions'&&SRV.can.edit?suggestionsDialog:mySuggestionsDialog)();return}
     const m=/^doc-(\d+)(?:-c(\d+))?(?:-(report|reviews))?$/.exec(h);
     if(m){const cid=m[2]?+m[2]:null;m.splice(2,1);
       if(!SRV||SRV.doc.id!==+m[1]||$('#shell').classList.contains('on')||(cid?!(CV()&&SRV.change.id===cid):(m[2]&&SRV.view!=='draft')))await openDoc(+m[1],cid?{change:cid}:m[2]?{view:'draft'}:{});
