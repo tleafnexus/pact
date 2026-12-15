@@ -183,6 +183,10 @@ const migrations = [
       t.index(['doc_id', 'status']); t.index(['reviewer_id', 'status']);
     });
   },
+  async function userTheme(k) {
+    // Light / dark choice, remembered per person: null = follow the computer.
+    await k.schema.alterTable('users', t => { t.string('theme', 10).nullable(); });
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.

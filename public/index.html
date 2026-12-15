@@ -120,6 +120,7 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
 @media(max-width:1440px){#bar h1 small{display:none}#bar button{padding:6px 10px}}
 </style>
 <div id="top">
+<script>try{const t=localStorage.getItem('pact-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <header id="bar">
   <h1>PACT <small>Policy Approval &amp; Creation Tracker</small></h1>
   <div class="seg" role="group" aria-label="View">
@@ -134,6 +135,7 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
   <button id="bRefs">Works cited</button>
   <button id="bHead">Header template</button>
   <button id="bData">Save / load</button>
+  <button id="bTheme" class="thm" title="Light or dark" aria-label="Light or dark"></button>
   <button id="bPrint" class="pri">Print / PDF</button>
 </header>
 <div id="docbar" role="region" aria-label="Document status"></div>
@@ -168,7 +170,7 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
     <h2 style="display:flex;gap:6px;align-items:center">Outline<span style="flex:1"></span><button class="mini" data-act="oall" data-v="0" title="Collapse every section">Collapse all</button><button class="mini" data-act="oall" data-v="1" title="Expand every section">Expand all</button></h2>
     <div id="outline"></div>
     <button class="add" data-act="addsec">+ Section</button>
-    <p class="hint">Drag the ⠿ handles to move anything. Numbers update on their own. In a list item: Enter adds the next item, Tab indents, Shift+Tab outdents. Text: **bold**, __underline__, *italic*. Cite a source with [@KEY], like [@IPRA]. Link to another part of the SOP with [#6.3.1 C] or the Link button; links follow the paragraph if it moves.</p>
+    <p class="hint">Drag the ⠿ handles to move anything. Numbers update on their own. In a list item: Enter adds the next item, Tab indents, Shift+Tab outdents. Text: **bold**, __underline__, *italic*. Cite a source with [@KEY], like [@IPRA]. Link to another part of the document with [#6.3.1 C] or the Link button; links follow the paragraph if it moves.</p>
   </nav>
 
 <style>
@@ -249,6 +251,8 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
 .lst li{display:grid;grid-template-columns:1.8em minmax(0,1fr);margin-bottom:2px}
 .lst li>.lst{grid-column:2}
 .page .mb{margin:0 0 10px}.pp .mb{margin:0 0 6px}
+.thm{min-width:5.2em}
+@media print{:root{color-scheme:light!important}}
 .xref{color:#0b4f8a;text-decoration:underline;font-weight:600}@media print{.xref{color:inherit;text-decoration:none}}
 .cite{font-size:.72em;vertical-align:super;line-height:0;margin-left:1px}a.cite{color:#0b4f8a;text-decoration:none;font-weight:600}a.cite:hover{text-decoration:underline}
 @media print{a.cite{color:inherit;font-weight:inherit}}.badcite{color:#b00020;font-weight:700}
@@ -447,63 +451,32 @@ const I=x=>typeof x==='string'?{id:uid(),text:x,items:[]}:{id:uid(),text:x[0],it
 const B=(type,text,items=[])=>({id:uid(),type,text,items:items.map(I)});
 const P=(t,i)=>B('p',t,i),T=(t,i)=>B('t',t,i),H=t=>B('h',t);
 const SUB=(title,blocks)=>({id:uid(),title,by:'',date:'2017-12-11',blocks});
-function sample(){return{meta:{org:'Bernalillo County Emergency Communications Department',doc:'SOP',start:5,layout:'classic',accent:'#0f3a44',logo:LOGO,logoSet:1,appr:true},secs:[
-{id:uid(),title:'Media Requests and Response',subs:[
-SUB('Media Policy',[
-P('Employees of the Emergency Communications Department will never discuss any incidents about which they are knowledgeable with the media (radio, television, newspaper, etc.) You may provide the following information only:',['Time the call was received.','Location of the incident.','Type of incident based on available information.','County units responding.']),
-P('If any further information is requested the requestor will be directed to contact one of the following:',['The BCSO or BCFD on-duty Public Information Officer/Designee','The on duty BCSO or BCFD Field Supervisor','The Emergency Communications Department Director']),
-T('These individuals are responsible for assisting the news media personnel in covering news stories.'),
-P("Formal news stories will be prepared and distributed through the County's PIO. The County's PIO will be responsible for arranging and assisting at news conferences. The County's PIO is also on-call for responses to the news media."),
-P("No ECO's are authorized release information about victims, witnesses or suspects unless specifically authorized to do so by the appropriate responding agency."),
-P("The release of information regarding confidential agency investigations/operations will be done only at the direction of BCSO/BCFD or by the individual departments' PIO's."),
-P("For incidents involving multiple public safety agencies, ECO's will refer all requests for information to the agency having primary jurisdiction as that agency will be responsible for coordinating the release of information to the news media."),
-P("During a crisis situation in the Communications Center the County's PIO may be called upon to assist with dissemination of information to the news media."),
-P('Media callers who mistakenly call on the emergency lines should be courteously advised of the administrative phone number and asked to call back on that number. Advise them the emergency lines are strictly for emergency calls.'),
-P('Any media person becoming pushy or overly aggressive should not be treated abusively. Most media people are dedicated to their job and know how to ask questions. In the case of one who is rude, arrogant, or intimidating, simply state our policies and leave it at that.'),
-P('If the center is busy, ask the caller to hold or to call back when things settle down. Most newsrooms have scanners and can tell when things have calmed down. This policy holds true in the event of severe weather, disasters or working fires.'),
-P('No employee shall attempt to withhold the approved information from the media.'),
-P('No Supervisor or ECO shall take it upon themselves to notify the media of an emergency situation by calling a reporter or newsroom, unless specifically requested by the Director, his/her designee, BCSO or BCFD.'),
-P('Any problems with media callers should be reported to the Director. The Director will take action if necessary to solve the problem.'),
-P('The release of any type of media is part of the Inspection of Public Records Act (IPRA). No ECO is authorized to release printed or audio media without permission and/or knowing and/or following the New Mexico Inspection of Public Records Act [@IPRA].')]),
-SUB('Authorized Release of Media Info',[
-T("ECO's are authorized to relay the following information upon request:"),
-H('Accident Information:'),
-P('The number of accidents, their locations, the time of the accident, whether the accident was reported with or without injuries, and whether the accident is confirmed or possible fatal. **NO NAMES**'),
-H('Complaint Information:'),
-P('The only information to be given out by an ECO in regards to complaints other than accidents is the total number of complaints handled within a given period of time.'),
-H('Weather Information:'),
-P('ECOs may give the news media general weather and weather related damage information if it is available. It should be given as an "unofficial report" (citizen\'s report) or as an "official report" (deputy confirmed) and include general information such as trees, wires, barns blown down, residential damage, injuries, etc. Never say "tornado" unless it has been confirmed as such rather than high winds.'),
-P('An ECO must not give out any information not included above. Advise the news service to contact the on call PIO or they may contact the Communications Director at 8:00 A.M. the next business day for any additional information they may request.')]),
-SUB('News Media Information Guidelines, TV, etc.',[
-T('The News Media has a duty and obligation to inform the public. Due to the size of the Bernalillo County Emergency Communications Center and due to the nature of our emergency duties and the importance of quick response, these simple guidelines will ensure that the media can get the data they need or that they are directed to those more capable of providing the data.'),
-P("ECO's are authorized to provide limited and specific information to requests for information. That information includes:",['TIME call was received in the center.','LOCATION of call AS REPORTED','NATURE of call AS REPORTED (fire, wreck, fight, etc.)','DEPARTMENT dispatched (BCFD, BCSO, APD, AAS, etc.)','Have them contact the PIO for more detailed information']),
-P("ECO's are not eyewitnesses to the emergency calls they process. Direct your caller to those individuals who are better acquainted with the specifics of a given emergency."),
-H('PIO Coordination'),
-P("ECO's will cooperate with Bernalillo County, BCFD and BCSO PIO's whenever possible as they collect the information they need to pass that information on to the press.")])]},
-{id:uid(),title:'Radio ECO Functions',subs:[
-SUB('Responsibilities of the Radio Dispatcher',[
-T('The terms ECO, ECO radio dispatcher or ECO radio operator are synonymous and are used interchangeably in this document. They refer to personnel assigned to the Bernalillo County Emergency Communications Department with responsibility for dispatching calls for service and accounting for units in the field.'),
-P('An ECO must accept responsibility for his/her actions if they are to fulfill the requirements of their position. The ECO must be prompt, accurate, courteous, and professional when performing his/her duties, both to his/her fellow co-workers as well as the public, whom we all serve.'),
-P('The ECO must make sure his/her own actions do not endanger the life of, or impair the safety of the officers and firefighters in the field or the public.'),
-P('The ECO must be familiar with the geography of the county and immediate surrounding area (i.e. location of streets, areas and beat boundaries, city limits, mile markers, and other factors which affect the dispatching of public safety units to any given location). The ECO must be proficient in the use and manipulation of electronic maps that are available in the Communications Center.'),
-P('The ECO must remain calm and analytical when confronted with emergencies. He/she cannot afford to become emotionally involved in such emergencies if he/she is to perform his/her job successfully. He/she must analyze situations quickly and accurately in order to dispatch the proper units.'),
-P('The ECO will not allow any other person to handle the radio, unless they are authorized to do so by the ECO Supervisor. Unauthorized persons will be kept out of the Communications Center.')]),
-SUB('Terms of Use',[
-P("The Bernalillo County Emergency Communications Department's communications equipment is to be used for official business only. The following is mandated as terms of use:"),
-P('Only the approved "Ten Code" will be used when transmitting:',['10-3 - Request for Air clearance','10-4 - Message received','10-6 - Busy','10-8 - Clear/Available','10-16 - Prisoner in custody','10-29 - Wanted/Warrant check','10-32 - Fight in progress','10-39 - Disorderly subject','10-40 - Mental patient/person','10-48 - Use caution','10-54 - Traffic stop','10-56 - On scene','10-82 - Officer needs assistance','10-83 - Officer down']),
-P('All references to time will be made in military (24 hour) time.'),
-P('All responders will be acknowledged by their call sign, instead of the standard acknowledgement of "10-4". However, "10-4, 245 or R43 that\'s affirmative" is acceptable.'),
-P('ECO\'s shall keep necessary language short and relevant. When broadcasting lengthy transmissions such as BOLO\'s, the radio dispatcher shall use the word "BREAK" to indicate pause before continuing their transmission.'),
-P("When feasible, lengthy messages will be relayed via telephone, or on a non-dispatch channel. However, the ECO dispatcher's first priority is their primary radio talkgroup."),
-P('As part of their daily shift duties the radio dispatcher will verify that the CAD PC speaker is at an acceptable volume so they may hear when a new call for service has been added to the pending queue in their assigned dispatch area.'),
-P('When a new call for service displays in their assigned area, the radio dispatcher will read the call for service, then change the status of the call from "new" to "pending". This does two things: one (1) turns off the audible notification and two (2) changes the color of the call so anyone else monitoring calls in that area knows that the dispatcher acknowledges they have read/reviewed the pending call for service.'),
-P('ECO dispatchers will remain professional on the air at all times. Jokes, wisecracks, or voice inflections that reflect or indicate irritation, disgust or sarcasm will never be used.'),
-P("ECO dispatchers will __**never**__ acknowledge transmissions unless they are understood. For the responder's safety the dispatcher will always have the responder repeat their transmission.")]),
-SUB('Use of Radio Equipment',[
-H('THE RADIO SYSTEM:'),
-T('The Bernalillo County Emergency Communications Department uses an 800 MHz EDACS trunked typed radio system that is shared with other public safety entities.'),
-P('The ECO dispatcher must be familiar with the available radio dispatch equipment as provided by the Bernalillo County Communications Department. To that end the ECO dispatcher should be able to successfully:',['Activate or Select the appropriate radio talkgroup/channel','Activate or Select the/a corresponding TAC talkgroup/channel',['"Pick" (using the brown keys to highlight the module yellow) a module to activate other functions within the module...',['Volume control','Mute','Digital encode aka "PVT" button','History scrolling','Module modify (reprogram a module)','Alarm reset → Emergency Clear']],'Activate the appropriate Instant Transmit key when monitoring multiple talkgroups/channels','Activate the Simul-View button to view pre-programmed simul-selects','Activate the Patch-View button to view pre-programmed patches','Activate the Escape key to clear or exit from a screen unintentionally displayed']),
-P('The ECO dispatcher must be knowledgeable of the various ways to transmit on the current radio system.',['__Select TX via keyboard__ (Large) red button – transmits over the selected module','__Select TX via the display panel__ (Large) red button on the radio monitor – transmits over the selected module','__Instant TX via the keyboard__ – transmits on the corresponding module on the display panel of the monitor','__Instant TX via mouse on the display panel__ – left click and hold to transmit using the mouse as it hovers over the talkgroup module','__Foot pedal__ – allows the user to transmit over the selected talkgroup'])])]}]}}
+function sample(){const D={meta:{org:'Bernalillo County',doc:'Policy',start:1,layout:'classic',accent:'#285952',logo:'',logoSet:1,appr:true},secs:[
+{id:uid(),title:'Purpose and Scope',subs:[
+SUB('Purpose',[
+T('This is a sample document. It shows how PACT numbers, links and tracks a policy; replace it with your own, or delete it.'),
+P('This policy sets out how the department receives and responds to requests to inspect public records, so requests are handled promptly, consistently and as the law requires.'),
+P('It applies to every employee who receives a records request, whether in person, by phone, by mail or by email.')]),
+SUB('Definitions',[
+P('**Records custodian:** the person the department designates to receive and respond to records requests.'),
+P('**Public record:** any document, recording or data the department keeps that relates to public business, in any format.'),
+P('**Requester:** the person or organization asking to inspect or receive copies of a record.')])]},
+{id:uid(),title:'Procedures',subs:[
+SUB('Receiving a Request',[
+P('Any employee who receives a records request will forward it to the records custodian the same business day.'),
+P('The custodian will log each request with:',['The date and time it was received','The requester’s name and contact information','A description of the records requested',['How the requester wants to receive them',['Inspection in person','Paper copies','Electronic copies']]]),
+P('Requests do not need to be in writing, but the custodian may ask the requester to put a large or unclear request in writing so it can be handled accurately.')]),
+SUB('Responding to a Request',[
+P('The custodian will respond within the time limits set by the Inspection of Public Records Act [@IPRA].'),
+P('If records are withheld or redacted, the custodian will explain the reason in writing and cite the exemption that applies.'),
+H('Large requests'),
+P('When a request is large, the custodian will tell the requester when the records will be ready, and may provide them in installments. See also [#2.1.3].')]),
+SUB('Internal Contacts',[
+T('Sample of a department-only part: people outside the department see a placeholder here instead.'),
+P('Questions about whether a record is exempt go to the department’s legal liaison before any response is sent.')])]}]};
+D.secs[1].subs[2].restricted=true;
+const lnk=D.secs[1].subs[0].blocks[2];D.secs[1].subs[1].blocks[3].text=D.secs[1].subs[1].blocks[3].text.replace('[#2.1.3]',`[#=${lnk.id}]`);
+return D}
 
 /* ---------- state ---------- */
 let S={meta:{},secs:[],refs:[],memos:[]},sel=null,mode='edit',hist=[],fut=[],armed=false,pendingFocus=null,saveT;
@@ -517,15 +490,11 @@ const day=x=>!x?'':x.length>10?iso(new Date(x)):x;
 const addDays=(d,n)=>{const [y,m,dd]=d.split('-').map(Number);return iso(new Date(y,m-1,dd+n))};
 const allSubs=()=>S.secs.flatMap(s=>s.subs);
 function extras(D){
-  D.refs=[{id:uid(),key:'IPRA',title:'Inspection of Public Records Act, NMSA 1978, §§ 14-2-1 to 14-2-12',by:'State of New Mexico',ver:'',url:''},
-    {id:uid(),key:'IAED',title:'Medical Priority Dispatch System (MPDS) protocols',by:'International Academies of Emergency Dispatch',ver:'Current licensed version',url:''}];
-  const subs=D.secs.flatMap(s=>s.subs),tc=subs.flatMap(u=>u.blocks).find(b=>b.text.startsWith('Only the approved "Ten Code"')),radio=subs.find(u=>u.title==='Use of Radio Equipment');
-  const ipra=subs.flatMap(u=>u.blocks).find(b=>b.text.endsWith('New Mexico Inspection of Public Records Act.'));if(ipra)ipra.text=ipra.text.slice(0,-1)+' [@IPRA].';
+  D.refs=[{id:uid(),key:'IPRA',title:'Inspection of Public Records Act, NMSA 1978, §§ 14-2-1 to 14-2-12',by:'State of New Mexico',ver:'',url:''}];
+  const recv=D.secs.flatMap(s=>s.subs).find(u=>u.title==='Receiving a Request');
   D.memos=[];
-  if(tc)D.memos.push({id:uid(),no:'Memo 2026-14',title:'Sample: plain language on fire talkgroups',date:'2026-12-01',days:0,expires:'',review:'2027-12-01',link:'',targets:[tc.id],log:[],
-    body:'Sample memo for this demo. On fire talkgroups, dispatchers use plain language in place of ten codes. Ten codes in 6.2.2 still apply on law talkgroups until the SOP is updated.'});
-  if(radio)D.memos.push({id:uid(),no:'Memo 2026-09',title:'Sample: temporary console layout during radio upgrade',date:'2026-10-20',days:30,expires:'2026-11-19',review:'2027-10-20',link:'',targets:[radio.id],log:[],
-    body:'Sample memo for this demo. While the consoles are being upgraded, the simulselect and patch buttons are on the second screen.'});
+  if(recv)D.memos.push({id:uid(),no:'Memo 2026-01',title:'Sample: records request inbox',date:'2026-12-01',days:0,expires:'',review:'2027-12-01',link:'',targets:[recv.blocks[0].id],log:[],
+    body:'Sample memo for this demo. Until the policy is updated, forward records requests to the department’s shared records inbox instead of directly to the custodian.'});
 }
 const norm=D=>{D.memos=D.memos||[];D.refs=D.refs||[];D.meta=D.meta||{};D.secs=D.secs||[];return D};
 function loadLocal(){
@@ -652,7 +621,7 @@ function renderMain(){refMap();
       <div class="blocks">${u.blocks.map(b=>{const n=b.type==='p'?(isPre(si)?'¶':`${subNum(si,ui)}.${++pn}`):b.type==='h'?'Head':'Text',cm=CS.has(u.id)&&!!baseIdx();
         return`<div class="blk ${b.type}" data-k="blk" data-id="${b.id}"><div class="row${cm?' cmp':''}"><span class="grip" draggable="true" data-k="blk" data-id="${b.id}">⠿</span><span class="num${b.type==='p'?'':' u'}">${n}</span>
           ${og(b.id,b.text,cm)}${ta(b.id,b.text,b.type==='h'?'Heading':'Paragraph text')}
-          ${tools(b.id,`<select data-act="type" data-id="${b.id}" aria-label="Block type"><option value="p"${b.type==='p'?' selected':''}>Numbered</option><option value="t"${b.type==='t'?' selected':''}>Plain text</option><option value="h"${b.type==='h'?' selected':''}>Heading</option></select>${b.type==='h'?'':`<button data-act="additem" data-id="${b.id}" title="Add list item">+ List</button>`}<button data-act="link" data-id="${b.id}" title="Link to another part of the SOP">Link</button><button data-act="cite" data-id="${b.id}" title="Insert a citation">Cite</button>`)}</div>
+          ${tools(b.id,`<select data-act="type" data-id="${b.id}" aria-label="Block type"><option value="p"${b.type==='p'?' selected':''}>Numbered</option><option value="t"${b.type==='t'?' selected':''}>Plain text</option><option value="h"${b.type==='h'?' selected':''}>Heading</option></select>${b.type==='h'?'':`<button data-act="additem" data-id="${b.id}" title="Add list item">+ List</button>`}<button data-act="link" data-id="${b.id}" title="Link to another part of the document">Link</button><button data-act="cite" data-id="${b.id}" title="Insert a citation">Cite</button>`)}</div>
           ${(l=>l.length?`<div class="xrefs">Links to:${l.map(i=>`<button data-act="goto" data-id="${i}">${XM[i]?esc(XM[i]):'deleted part'}</button>`).join('')}</div>`:'')(linksIn(b))}
           ${b.type==='p'?banner(b.id,'paragraph'):''}${itemsHTML(b.items,0,cm)}</div>`}).join('')}${CS.has(u.id)?removedHTML(u):''}
         <div class="zone" data-k="blkzone" data-id="${u.id}">Add: <button data-act="addblk" data-t="p" data-id="${u.id}">Numbered paragraph</button><button data-act="addblk" data-t="t" data-id="${u.id}">Plain text</button><button data-act="addblk" data-t="h" data-id="${u.id}">Heading</button></div>
@@ -1011,16 +980,16 @@ $('#refBody').addEventListener('click',e=>{const d=e.target.dataset.rdel;if(!d)r
 
 /* ---------- memos ---------- */
 let editing=null;
-const ST={active:'Active',review:'Annual review due',lapsed:'Expired, needs decision',adopted:'Adopted into SOP',rescinded:'Rescinded',expired:'Expired'};
+const ST={active:'Active',review:'Annual review due',lapsed:'Expired, needs decision',adopted:'Adopted into the document',rescinded:'Rescinded',expired:'Expired'};
 const tlist=m=>{const N=numMap();return m.targets.map(t=>N[t]?`<span class="chip">${N[t].lab} ${esc(N[t].t.slice(0,40))}${N[t].t.length>40?'…':''}</span>`:'<span class="chip">Removed section</span>').join('')};
 function card(m){const st=mstat(m),nd=st==='review'||st==='lapsed',arch=!live(m);
   return`<div class="mc${nd?' need':''}"><div class="top"><b>${esc(m.no)}</b><span>${esc(m.title)}</span><span class="st">${ST[st]}</span></div>
   <div class="dt">Issued ${esc(fmtDate(m.date))||'(no date)'}${m.expires?` · Applies until ${esc(fmtDate(m.expires))}`:''}${m.review&&!arch?` · Next review ${esc(fmtDate(m.review))}`:''}${m.closed?` · Closed ${esc(fmtDate(m.closed))}`:''}</div>
   <div class="chips">${tlist(m)||'<span class="chip">Not tagged to any section</span>'}</div>
-  ${st==='adopted'?'<div class="dt">Make sure the memo\u2019s wording is now in the SOP text.</div>':''}
+  ${st==='adopted'?'<div class="dt">Make sure the memo\u2019s wording is now in the document text.</div>':''}
   <div class="acts"><button data-mact="open" data-id="${m.id}">Open</button>${arch
     ?(CAND()?`<button data-mact="restore" data-id="${m.id}">Restore</button><button class="warn" data-mact="purge" data-id="${m.id}">Delete permanently</button>`:'')
-    :`${CANM()?`<button data-mact="edit" data-id="${m.id}">Edit</button>`:''}${CAND()?`<button data-mact="adopt" data-id="${m.id}">Adopt into SOP</button><button data-mact="extend" data-id="${m.id}">Extend${m.days?` ${m.days} days`:' 1 year'}</button><button data-mact="rescind" data-id="${m.id}">Rescind</button>${st==='lapsed'?`<button data-mact="expire" data-id="${m.id}">Confirm expired</button>`:''}`:''}`}</div></div>`}
+    :`${CANM()?`<button data-mact="edit" data-id="${m.id}">Edit</button>`:''}${CAND()?`<button data-mact="adopt" data-id="${m.id}">Adopt into the document</button><button data-mact="extend" data-id="${m.id}">Extend${m.days?` ${m.days} days`:' 1 year'}</button><button data-mact="rescind" data-id="${m.id}">Rescind</button>${st==='lapsed'?`<button data-mact="expire" data-id="${m.id}">Confirm expired</button>`:''}`:''}`}</div></div>`}
 function renderMemos(){
   $('#ovMemos [data-mact=new]').hidden=!CANM();
   if(editing){memoForm();return}
@@ -1039,7 +1008,7 @@ function memoForm(){const m=editing,N=numMap();
     ${SRV?`<label>Signed memo (PDF or image, up to 25 MB)<input type="file" id="mFile" accept="application/pdf,image/png,image/jpeg,image/webp"><span id="mFileNote" style="color:var(--ink)">${m.file?'Attached: '+esc(m.file.name):''}</span></label>`:''}
     <label>Link or file location of the signed memo<input type="text" id="mLink" value="${esc(m.link)}" placeholder="Optional"></label>
     <label class="wide">What the memo says<textarea id="mBody">${esc(m.body)}</textarea></label>
-    <div class="wide"><div style="font-size:14px;color:var(--mut);margin-bottom:4px">Which parts of the SOP does it change?</div><div class="tpick">${picks}</div></div></div>
+    <div class="wide"><div style="font-size:14px;color:var(--mut);margin-bottom:4px">Which parts of the document does it change?</div><div class="tpick">${picks}</div></div></div>
     <div class="dfoot"><span id="mErr" style="margin-right:auto;color:#b00020;align-self:center"></span><button data-mact="cancel">Cancel</button><button class="pri" data-mact="save">Save memo</button></div>`;
   $('#mDate').onchange=()=>{if(!m._rv)$('#mReview').value=$('#mDate').value?addDays($('#mDate').value,365):''};
   $('#mReview').onchange=()=>m._rv=1;
@@ -1077,7 +1046,7 @@ $('#memBody').closest('.dlg').addEventListener('click',e=>{
     editing=null;renderAll();renderMemos();save();return}
   if(a==='purge'){if(b.dataset.armed){snap();S.memos=S.memos.filter(x=>x!==m)}else{b.dataset.armed=1;b.textContent='Click again to delete for good';return}}
   else{snap();
-    if(a==='adopt'){m.state='adopted';m.closed=t;log('Adopted into SOP')}
+    if(a==='adopt'){m.state='adopted';m.closed=t;log('Adopted into the document')}
     if(a==='rescind'){m.state='rescinded';m.closed=t;log('Rescinded')}
     if(a==='expire'){m.state='expired';m.closed=t;log('Expiry confirmed')}
     if(a==='restore'){delete m.state;delete m.closed;log('Restored')}
@@ -1108,6 +1077,16 @@ let ME=null;
 const roleName={viewer:'Viewer',editor:'Editor',approver:'Approver',admin:'Admin'};
 const typeName={sop:'SOP',training:'Training',reference:'Reference',other:'Other'};
 try{new ResizeObserver(()=>document.documentElement.style.setProperty('--toph',$('#top').offsetHeight+'px')).observe($('#top'))}catch(e){}
+/* Light / dark: follows the computer unless the person picks one; remembered on their account. */
+const THEMES=['','light','dark'],TNAME={'':'Auto',light:'Light',dark:'Dark'};
+const curTheme=()=>document.documentElement.dataset.theme||'';
+const themeLabel=()=>`${{'':'◐',light:'☀',dark:'☾'}[curTheme()]} ${TNAME[curTheme()]}`;
+function setTheme(t,save=true){const r=document.documentElement;if(t)r.dataset.theme=t;else delete r.dataset.theme;
+  try{t?localStorage.setItem('pact-theme',t):localStorage.removeItem('pact-theme')}catch(e){}
+  document.querySelectorAll('#bTheme,[data-theme-btn]').forEach(b=>{b.textContent=themeLabel();b.title=`Colors: ${TNAME[t]}. Click to switch (Auto follows your computer).`});
+  if(save&&typeof ME!=='undefined'&&ME)api('PUT','/api/me/prefs',{theme:t||null}).then(()=>{ME.user.theme=t||null}).catch(()=>{})}
+document.addEventListener('click',e=>{if(e.target.closest('#bTheme,[data-theme-btn]')){const i=THEMES.indexOf(curTheme());setTheme(THEMES[(i+1)%3])}});
+setTimeout(()=>setTheme(curTheme(),false));
 const isAdminAny=()=>ME&&(ME.user.is_admin||ME.depts.some(d=>d.role==='admin'));
 const canGrantAny=()=>ME&&ME.depts.some(d=>d.can_grant);
 const canLogoAny=()=>ME&&(ME.user.is_admin||ME.depts.some(d=>d.rank>=3));
@@ -1124,7 +1103,7 @@ function showEditor(){
 function alertBar(t){const n=$('#docbar .snote')||null;if(n){n.textContent=t;n.classList.add('bad')}else console.warn(t)}
 function gen(html,cls){$('#genBody').className='dlg'+(cls?' '+cls:'');$('#genBody').innerHTML=html;$('#ovGen').classList.add('open');$('#genBody').querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$('#ovGen').classList.remove('open'));const f=$('#genBody input,#genBody textarea,#genBody select');if(f)setTimeout(()=>f.focus())}
 const closeGen=()=>$('#ovGen').classList.remove('open');
-const topBar=()=>`<div class="sh-top"><h1>PACT <small>Policy Approval &amp; Creation Tracker</small></h1><span class="sp"></span>
+const topBar=()=>`<div class="sh-top"><h1>PACT <small>Policy Approval &amp; Creation Tracker</small></h1><span class="sp"></span><button class="thm" data-theme-btn title="Light or dark" aria-label="Light or dark">${themeLabel()}</button>
   ${ME?`<span class="who">${esc(ME.user.name)}</span><button data-go="home">Documents</button>${isAdminAny()?'<button data-go="admin">Admin</button>':canGrantAny()||canLogoAny()?'<button data-go="admin">Department</button>':''}<button data-go="account">Account</button><button data-go="logout">Sign out</button>`:''}</div>`;
 document.addEventListener('click',e=>{const b=e.target.closest('#shell [data-go]');if(!b)return;const g=b.dataset.go;
   if(g==='logout')api('POST','/api/logout').finally(()=>{ME=null;location.hash='';route()});else location.hash=g==='home'?'home':g});
@@ -1132,14 +1111,14 @@ document.addEventListener('click',e=>{const b=e.target.closest('#shell [data-go]
 /* ----- first-run setup and sign in ----- */
 function viewSetup(){
   showShell(`${topBar()}<div class="auth"><h2>Set up PACT</h2><p class="lede">Create the first department and your administrator account. You can add people and departments afterwards.</p>
-  <form class="form" id="fSetup"><label>Department short code<input name="deptCode" placeholder="BCECC" required maxlength="20"></label>
-  <label>Department name<input name="deptName" placeholder="Emergency Communications Center" required></label>
+  <form class="form" id="fSetup"><label>Department short code<input name="deptCode" placeholder="For example: HR" required maxlength="20"></label>
+  <label>Department name<input name="deptName" placeholder="For example: Human Resources" required></label>
   <label>Your name<input name="name" required autocomplete="name"></label><label>Username<input name="username" required autocomplete="username"></label>
   <label>Password (10 characters or more)<input name="password" type="password" required minlength="10" autocomplete="new-password"></label>
-  <label class="chk"><input type="checkbox" name="sample" checked> Start with the sample SOP (Sections V and VI)</label>
+  <label class="chk"><input type="checkbox" name="sample" checked> Start with a sample document</label>
   <div class="err" id="eSetup"></div><button class="pri">Create and sign in</button></form></div>`);
   $('#fSetup').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));
-    try{await api('POST','/api/setup',{...f,sample:f.sample?{title:'Standard Operating Procedures',content:sampleContent()}:null});location.hash='home';route()}catch(x){$('#eSetup').textContent=x.message}};
+    try{await api('POST','/api/setup',{...f,sample:f.sample?{title:'Sample Policy: Public Records Requests',type:'other',content:sampleContent()}:null});location.hash='home';route()}catch(x){$('#eSetup').textContent=x.message}};
 }
 function viewLogin(){
   showShell(`${topBar()}<div class="auth"><h2>Sign in</h2><p class="lede">Use the account your administrator gave you.</p>
@@ -1175,14 +1154,14 @@ async function viewHome(){
     <span class="tag">${typeName[d.type]||d.type}</span>${d.visibility==='department'?'<span class="tag dept">Department only</span>':''}
     ${d.published_version?`<span class="tag good">Published v${d.published_version}</span>`:'<span class="tag">Not published</span>'}
     ${d.can.readDraft&&d.draft_state==='submitted'?'<span class="tag warn">Waiting for approval</span>':''}${d.open_memos?`<span class="tag">${d.open_memos} memo${d.open_memos>1?'s':''}</span>`:''}</div>`;
-  showShell(`${topBar()}<div class="sh-main"><h2>Documents</h2><p class="lede">Published SOPs are open to everyone. Drafts, department-only documents and department-only sections stay inside their department.</p>
+  showShell(`${topBar()}<div class="sh-main"><h2>Documents</h2><p class="lede">Published documents that are open to everyone can be read by anyone with a PACT account. Drafts, department-only documents and department-only sections stay inside their department.</p>
   ${myRev.length?`<h3>Reviews for you</h3><div class="dl">${myRev.map(a=>`<div class="drow" data-doc="${a.doc_id}"><span class="t">${esc(a.title)}</span><span class="tag">${esc(a.code)}</span><span class="row2">${a.subs} subsection${a.subs>1?'s':''}${a.due_on?` · due ${esc(fmtDate(a.due_on))}`:''} ${a.status==='submitted'?'<span class="tag good">Report sent</span>':a.due_on&&a.due_on<todayISO()?'<span class="tag warn">Overdue</span>':'<span class="tag warn">Waiting for you</span>'}</span></div>`).join('')}</div>`:''}
   ${nReq?`<div class="reqnote" role="status"><span><b>${nReq} read-access request${nReq>1?'s are':' is'} waiting</b> for ${ME.depts.filter(d=>d.requests_waiting).map(d=>esc(d.code)).join(', ')}.</span><button class="pri" id="goReq">Review</button></div>`:''}
   ${waiting.length?`<h3>Waiting for your approval</h3><div class="dl">${waiting.map(row).join('')}</div>`:''}
   ${mine.length?`<h3>${mine.length>1?'Your departments':'Your department'}</h3>`:''}
   ${mine.map(dp=>deptBox(dp,`<span class="tag">${roleName[dp.role]||'Member'}</span>`,dp.rank>=2?`<button data-new="${dp.id}">+ New document</button>`:'','No documents yet.')).join('')}
   ${granted.length?`<h3>Read access</h3>${granted.map(dp=>deptBox(dp,`<span class="tag">${dp.grant==='restricted'?'Read access, including department-only parts':'Read access'}</span>`,'','Nothing published yet.')).join('')}`:''}
-  ${outside.length?`<h3>Other departments</h3><p class="lede">Their published SOPs are listed here. Need to read the rest, for example as a union representative? Ask for read-only access, and that department decides.</p>
+  ${outside.length?`<h3>Other departments</h3><p class="lede">Documents they publish for everyone are listed here. Need to read the rest, for example as a union representative? Ask for read-only access, and that department decides.</p>
     ${outside.map(dp=>deptBox(dp,'',dp.pending?'<span class="tag warn">Request sent</span>':`<button data-req="${dp.id}">Request read access</button>`,'Nothing published for everyone.')).join('')}`:''}
   </div>`);
   $('#shell').querySelectorAll('[data-doc]').forEach(r=>{r.onclick=()=>location.hash='doc-'+r.dataset.doc;r.onkeydown=e=>{if(e.key==='Enter')r.click()}});
@@ -1330,12 +1309,12 @@ function docxSummary(r){const c=r.counts,s=r.skip,n=(k,one,many)=>`${k} ${k===1?
     s.tables&&`${n(s.tables,'table was','tables were')} brought in as plain text, one row per line with “|” between cells.`,
     c.caps&&`${n(c.caps,'title in ALL CAPS was','titles in ALL CAPS were')} changed to Title Case.`,c.bold&&(c.bold===1?'1 bold line was made a heading inside its subsection.':`${c.bold} bold lines were made headings inside their subsections.`),
     s.tracked&&'This file had tracked changes; PACT used the text as if every change were accepted.'].filter(Boolean);
-  return`<div class="box"><b>Found:</b> ${found}${left.length?`<p style="margin:6px 0 0"><b>Left out:</b> ${left.join('; ')}.</p>`:''}${check.length?`<p style="margin:6px 0 0"><b>Worth checking:</b></p><ul style="margin:2px 0 0">${check.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}<p style="margin:6px 0 0">Approval names and dates are filled in when you first publish, as with a scanned SOP. Proofread before publishing.</p></div>`}
+  return`<div class="box"><b>Found:</b> ${found}${left.length?`<p style="margin:6px 0 0"><b>Left out:</b> ${left.join('; ')}.</p>`:''}${check.length?`<p style="margin:6px 0 0"><b>Worth checking:</b></p><ul style="margin:2px 0 0">${check.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}<p style="margin:6px 0 0">Approval names and dates are filled in when you first publish, as with any document brought into PACT. Proofread before publishing.</p></div>`}
 function newDocDialog(deptId){
-  gen(`<h2>New document</h2><form class="form" id="fNew"><label>Title<input name="title" required placeholder="Standard Operating Procedures"></label>
+  gen(`<h2>New document</h2><form class="form" id="fNew"><label>Title<input name="title" required placeholder="For example: Standard Operating Procedures"></label>
   <label>Type<select name="type"><option value="sop">SOP</option><option value="training">Training</option><option value="reference">Reference</option><option value="other">Other</option></select></label>
   <label>Who can read it once it’s published<select name="visibility"><option value="all">Everyone with a PACT account</option><option value="department">This department only</option></select></label>
-  <label>Start from<select name="from"><option value="blank">A blank document</option><option value="sample">The sample SOP (Sections V and VI)</option><option value="docx">A Word document (.docx)</option><option value="json">A PACT data file (.json)</option></select></label>
+  <label>Start from<select name="from"><option value="blank">A blank document</option><option value="sample">A sample policy</option><option value="docx">A Word document (.docx)</option><option value="json">A PACT data file (.json)</option></select></label>
   <div id="docxWrap" hidden><label>Word document<input type="file" id="docxFile" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label><p class="sub2" style="margin:4px 0 0">Older .doc files: open them in Word and use File → Save As → Word Document (.docx) first.</p><div id="docxOut"></div></div>
   <label id="jsonWrap" hidden>Open the .json file, or paste its contents<textarea name="json" rows="5" style="font:13px ui-monospace,monospace"></textarea><input type="file" id="jsonFile" accept=".json,application/json"></label>
   <div class="err" id="eNew"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Create</button></div></form>`);
@@ -1352,14 +1331,15 @@ function newDocDialog(deptId){
     try{if(f.from.value==='sample')content=sampleContent();else if(f.from.value==='docx'){content={...DX.content,meta:{...sampleContent().meta,org:ME.depts.find(d=>d.id===deptId).name}}}else if(f.from.value==='json'){content=JSON.parse(f.json.value);if(!Array.isArray(content.secs))throw 0}
       else{content={meta:{...sampleContent().meta,org:ME.depts.find(d=>d.id===deptId).name},secs:[],refs:[],memos:[]}}
       if(f.from.value!=='json'){content.meta.logo='';content.meta.logoMode='dept'}
+      if(f.from.value!=='json'){content.meta.doc={sop:'SOP',training:'Training',reference:'Reference',other:''}[f.type.value]}
       if(f.from.value==='docx'){content.meta.start=DX.start;content.meta.coverTitle=''}}
     catch(x){$('#eNew').textContent='That isn’t valid PACT data.';return}
     try{const r=await api('POST','/api/docs',{dept_id:deptId,title:f.title.value,type:f.type.value,visibility:f.visibility.value,content});closeGen();location.hash='doc-'+r.id}
     catch(x){$('#eNew').textContent=x.message}};
 }
 function requestDialog(d){
-  gen(`<h2>Request read access</h2><p class="sub2">${esc(d.code)} · ${esc(d.name)}. If approved, you can read its published SOPs. Someone there who handles access decides, and access lasts up to a year before it’s renewed.</p>
-  <form class="form" id="fReq"><label>Who you are and why you need access<textarea name="reason" rows="3" required placeholder="Union steward representing dispatchers"></textarea></label>
+  gen(`<h2>Request read access</h2><p class="sub2">${esc(d.code)} · ${esc(d.name)}. If approved, you can read its published documents. Someone there who handles access decides, and access lasts up to a year before it’s renewed.</p>
+  <form class="form" id="fReq"><label>Who you are and why you need access<textarea name="reason" rows="3" required placeholder="For example: union representative for members in this department"></textarea></label>
   <div class="err" id="eReq"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Send request</button></div></form>`);
   $('#fReq').onsubmit=async e=>{e.preventDefault();try{await api('POST','/api/requests',{dept_id:d.id,reason:e.target.reason.value});closeGen();ME=await api('GET','/api/me');viewHome()}catch(x){$('#eReq').textContent=x.message}};
 }
@@ -1382,7 +1362,7 @@ async function viewAdmin(){
     const setting=mine.length?`<div class="box"><b>Who can decide these requests</b><p style="margin:4px 0 8px;font-size:14px;color:var(--mut)">They can approve or deny read access and change or remove it later. Everything they decide is in the activity log.</p>
       ${mine.map(d=>`<label class="dep" style="margin-right:16px">${esc(d.code)} <select data-gr-role="${d.id}">${Object.entries(who).map(([k,l])=>`<option value="${k}"${d.grant_role===k?' selected':''}>${l}</option>`).join('')}</select></label>`).join('')}<span class="err" id="eGR"></span></div>`:'';
     el.innerHTML=setting+(rq.length?rq.map(r=>`<div class="box"><div class="row2"><b>${esc(r.user_name)}</b><span class="tag">${esc(r.username)}</span><span class="tag">${esc(r.dept_code)}</span><span style="color:var(--mut);font-size:14px">${esc(fmtDate(day(r.created_at)))}</span></div>
-      <p style="margin:8px 0">${esc(r.reason)}</p><div class="row2"><label class="dep">Can see <select data-scope="${r.id}"><option value="published">Published SOPs</option><option value="restricted">Published SOPs and department-only parts</option></select></label>
+      <p style="margin:8px 0">${esc(r.reason)}</p><div class="row2"><label class="dep">Can see <select data-scope="${r.id}"><option value="published">Published documents</option><option value="restricted">Published documents and department-only parts</option></select></label>
       <label class="dep">Until <input type="date" data-exp="${r.id}" value="${plus1y()}"></label><button class="pri" data-ok="${r.id}">Approve</button><button data-no="${r.id}">Deny</button></div></div>`).join(''):'<p class="lede">No requests waiting.</p>');
     el.querySelectorAll('[data-gr-role]').forEach(x=>x.onchange=async()=>{try{await api('PUT',`/api/admin/depts/${x.dataset.grRole}`,{grant_role:x.value});ME=await api('GET','/api/me')}catch(er){$('#eGR').textContent=er.message}});
     el.querySelectorAll('[data-ok],[data-no]').forEach(b=>b.onclick=async()=>{const id=b.dataset.ok||b.dataset.no;
@@ -1401,7 +1381,7 @@ async function viewAdmin(){
     el.querySelectorAll('[data-lg-rm]').forEach(x=>x.onclick=async()=>{try{await put(x.dataset.lgRm,null);ME=await api('GET','/api/me');viewAdmin()}catch(er){$('#eLg').textContent=er.message}})}
   if(adminTab==='grants'){const gs=await api('GET','/api/grants');
     el.innerHTML=gs.length?`<table class="tbl"><thead><tr><th>Person</th><th>Dept</th><th>Can see</th><th>Until</th><th>Reason</th><th></th></tr></thead><tbody>${gs.map(g=>`<tr><td>${esc(g.user_name)}</td><td>${esc(g.dept_code)}</td>
-      <td><select data-gs="${g.id}"><option value="published"${g.scope==='published'?' selected':''}>Published SOPs</option><option value="restricted"${g.scope==='restricted'?' selected':''}>Plus department-only parts</option></select></td>
+      <td><select data-gs="${g.id}"><option value="published"${g.scope==='published'?' selected':''}>Published documents</option><option value="restricted"${g.scope==='restricted'?' selected':''}>Plus department-only parts</option></select></td>
       <td><input type="date" data-ge="${g.id}" value="${esc(g.expires_on)}">${g.expired?' <span class="tag warn">Expired</span>':''}</td><td>${esc(g.reason||'')}</td><td><button data-gr="${g.id}">Remove</button></td></tr>`).join('')}</tbody></table>`:'<p class="lede">Nobody outside the department has read access.</p>';
     el.querySelectorAll('[data-gs]').forEach(x=>x.onchange=()=>api('PUT',`/api/grants/${x.dataset.gs}`,{scope:x.value}));
     el.querySelectorAll('[data-ge]').forEach(x=>x.onchange=()=>api('PUT',`/api/grants/${x.dataset.ge}`,{expires_on:x.value}).then(viewAdmin));
@@ -1422,7 +1402,7 @@ async function viewAdmin(){
     el.querySelectorAll('[data-act2]').forEach(x=>x.onclick=()=>api('PUT',`/api/admin/users/${x.dataset.act2}`,{active:x.dataset.on==='1'}).then(viewAdmin,er=>alert2(er)));
     el.querySelectorAll('[data-sa]').forEach(x=>x.onclick=()=>api('PUT',`/api/admin/users/${x.dataset.sa}`,{is_admin:x.dataset.on==='1'}).then(viewAdmin,er=>alert2(er)))}
   if(adminTab==='depts'){
-    el.innerHTML=`<div class="box"><b>Add a department</b><form class="form" id="fDept" style="grid-template-columns:140px minmax(0,1fr) auto;align-items:end;margin-top:10px"><label>Code<input name="code" required maxlength="20" placeholder="FIRE"></label><label>Name<input name="name" required placeholder="Fire and Rescue"></label><button class="pri">Add</button><div class="err" id="eDept" style="grid-column:1/-1"></div></form></div>
+    el.innerHTML=`<div class="box"><b>Add a department</b><form class="form" id="fDept" style="grid-template-columns:140px minmax(0,1fr) auto;align-items:end;margin-top:10px"><label>Code<input name="code" required maxlength="20" placeholder="For example: PW"></label><label>Name<input name="name" required placeholder="For example: Public Works"></label><button class="pri">Add</button><div class="err" id="eDept" style="grid-column:1/-1"></div></form></div>
       <table class="tbl"><thead><tr><th>Code</th><th>Name</th></tr></thead><tbody>${ME.depts.map(d=>`<tr><td>${esc(d.code)}</td><td>${esc(d.name)}</td></tr>`).join('')}</tbody></table>`;
     $('#fDept').onsubmit=async e=>{e.preventDefault();try{await api('POST','/api/admin/depts',Object.fromEntries(new FormData(e.target)));ME=await api('GET','/api/me');viewAdmin()}catch(x){$('#eDept').textContent=x.message}}}
   if(adminTab==='log'){const lg=await api('GET','/api/audit');
@@ -1539,11 +1519,11 @@ async function publishDialog(){if(SRV.can.assign){await loadAsg();if(!await open
   const rv=SRV.review,open=rv.filter(r=>!r.approved).length;
   if(!SRV.doc.latest_version){
     const dated=allSubs().filter(u=>u.date).length,noName=allSubs().filter(u=>!(u.by||'').trim()).length,noDate=allSubs().length-dated;
-    gen(`<h2>Publish the first version</h2><p class="sub2">Is this a new document, or an SOP that was already approved before PACT (for example, imported from the binder)?</p>
-      <form class="form" id="fPub"><label class="chk"><input type="radio" name="kind" value="baseline"${dated?' checked':''}> <span><b>The existing approved SOP.</b> It becomes version 1 exactly as it stands, and each subsection keeps its original approval name and date (${dated} of ${allSubs().length} subsections have a date). Proofread it against the original first: future changes are marked against this version.</span></label>
+    gen(`<h2>Publish the first version</h2><p class="sub2">Is this a new document, or a document that was already approved before PACT (for example, imported from the binder)?</p>
+      <form class="form" id="fPub"><label class="chk"><input type="radio" name="kind" value="baseline"${dated?' checked':''}> <span><b>The existing approved document.</b> It becomes version 1 exactly as it stands, and each subsection keeps its original approval name and date (${dated} of ${allSubs().length} subsections have a date). Proofread it against the original first: future changes are marked against this version.</span></label>
       <label class="chk"><input type="radio" name="kind" value="new"${dated?'':' checked'}> <span><b>A new document.</b> Every subsection is approved in your name, dated when it takes effect.</span></label>
       <div id="fillWrap"${dated?'':' hidden'}>${noName||noDate?`<p class="sub2" style="margin:4px 0">${noName?`${noName} subsection${noName>1?'s have':' has'} no approver name`:''}${noName&&noDate?' and ':''}${noDate?`${noDate} ${noName?'':`subsection${noDate>1?'s':''} `}have no date`:''}. Fill them all in at once (optional; subsections that already have one keep it):</p>
-        <div class="row2">${noName?`<label>Approved by<input name="fby" maxlength="120" placeholder="For example, the Director in 2017"></label>`:''}${noDate?`<label>Approval date<input type="date" name="fon"></label>`:''}</div>`:''}</div>
+        <div class="row2">${noName?`<label>Approved by<input name="fby" maxlength="120" placeholder="For example, the department director who approved it"></label>`:''}${noDate?`<label>Approval date<input type="date" name="fon"></label>`:''}</div>`:''}</div>
       <label id="effWrap"${dated?' hidden':''}>Takes effect on<input type="date" name="eff" value="${today()}" min="${today()}"></label>
       <label>Note for the version history (optional)<textarea name="note" rows="2"></textarea></label><div class="err" id="ePub"></div>
       <div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Publish version 1</button></div></form>`);
@@ -1565,7 +1545,7 @@ async function publishDialog(){if(SRV.can.assign){await loadAsg();if(!await open
 // Version 1 was imported and nothing newer is out yet: fix import mistakes in place, or issue version 2.
 function correctChoice(){return new Promise(done=>{
   const subs=allSubs(),noName=subs.filter(u=>!(u.by||'').trim()).length,noDate=subs.filter(u=>!u.date).length;
-  gen(`<h2>Correct version 1, or publish version 2?</h2><p class="sub2">Version 1 was imported from the existing SOP, and nothing newer has been published.</p>
+  gen(`<h2>Correct version 1, or publish version 2?</h2><p class="sub2">Version 1 was imported from the existing document, and nothing newer has been published.</p>
     <form class="form" id="fCor"><label class="chk"><input type="radio" name="kind" value="fix" checked> <span><b>Correct version 1.</b> For import mistakes, like a missing page or a stray OCR fragment. Version 1 is replaced with this draft and keeps its original approval names and dates. No new version, nothing marked as changed. The correction is noted in the version history.</span></label>
     <label class="chk"><input type="radio" name="kind" value="new"> <span><b>Publish version 2.</b> For real policy changes: they get new approvals and are marked as changes.</span></label>
     <div id="corWrap"><label>What was corrected (required; goes in the version history)<textarea name="note" rows="2" placeholder="For example: restored the Code of Ethics page; removed an OCR fragment in 4.2"></textarea></label>
@@ -1615,7 +1595,7 @@ function sugEdit(subId,x){refMap();const d=x.decision;
     <div class="sgtx">${fmt(d.text||x.text)}</div><p class="sgwhy"><b>Why:</b> ${esc(x.why)}</p>${d.reason?`<p class="sgwhy"><b>Reason for rejecting:</b> ${esc(d.reason)}</p>`:''}${d.text?'<p class="sgwhy">The approver adjusted your wording before applying it (shown above).</p>':''}</div>`;
   return`<div class="sgcard" data-sgid="${x.id||''}" data-block="${x.block}"><div class="rh"><b>Suggested change: ${esc(blockLab(subId,x.block))}</b><button type="button" class="lnk" data-sgrm>Remove</button></div>
     <label>New wording<textarea data-sgt rows="3">${esc(toLabel(x.text))}</textarea></label>
-    <label>Why it’s needed (required)<textarea data-sgw rows="1" placeholder="For example: matches CBA article 12.3, effective July 2026">${esc(x.why||'')}</textarea></label></div>`}
+    <label>Why it’s needed (required)<textarea data-sgw rows="1" placeholder="For example: matches the current labor agreement">${esc(x.why||'')}</textarea></label></div>`}
 function reportHTML(a){const r=a.report||{overall:'',notes:{}},can=!!(SRV&&SRV.can.approve&&SRV.view==='draft'&&['open','submitted'].includes(a.status));
   return`${a.note?`<p class="sub2"><b>Asked:</b> ${esc(a.note)}</p>`:''}<div class="rep"><h3>Overall</h3><p>${esc(r.overall)||'<i>No overall comments.</i>'}</p>
     ${a.subs.map(id=>{const n=r.notes[id]||{};return`<div class="repsub ${n.rating||''}"><div class="rh"><b>${subLbl(id)}</b><span class="tag">${esc(RATE[n.rating]||'Not rated')}</span></div>${n.text?`<p>${esc(n.text)}</p>`:''}${n.wording?`<div class="wording"><span>Additional notes</span>${esc(n.wording)}</div>`:''}${(n.sugg||[]).map(x=>sugHTML(a,x,can,id)).join('')}</div>`}).join('')}</div>`}
@@ -1696,7 +1676,7 @@ async function assignDialog(pre){let people;try{people=await api('GET','/api/peo
     <div><div class="rowlab">Subsections to review <button type="button" class="lnk" id="asgChg">Pick the changed ones</button> · <button type="button" class="lnk" id="asgNone">Clear</button></div>
       <div class="asgsubs">${S.secs.map((sec,si)=>`<div class="asgsec"><label class="chk"><input type="checkbox" data-secall="${sec.id}"> <b>${esc(secLab(si))}${sec.title?' · '+esc(sec.title):''}</b></label>${sec.subs.map(u=>`<label class="chk"><input type="checkbox" name="sub" value="${u.id}"${preset.has(u.id)?' checked':''}> <span>${subLbl(u.id)}${changed.has(u.id)?' <span class="cchip">Changed</span>':''}${u.restricted||sec.restricted?' <span class="dchip">Dept</span>':''}</span></label>`).join('')}</div>`).join('')}</div></div>
     <label>Due date (optional)<input type="date" name="due" min="${todayISO()}"></label>
-    <label>What you’d like them to look at (optional)<textarea name="note" rows="2" placeholder="For example: check the Fire wording in 7.3 and how it affects move-ups"></textarea></label>
+    <label>What you’d like them to look at (optional)<textarea name="note" rows="2" placeholder="For example: check that 2.2 still matches how we handle this today"></textarea></label>
     <div id="asgOut" hidden></div>
     <div class="err" id="eAsg"></div><div class="dfoot"><button type="button" id="asgBack">Back</button><button class="pri" id="asgGo">Ask for review</button></div></form>`,'xl');
   const f=$('#fAsg'),boxes=()=>[...f.querySelectorAll('[name=sub]')];
@@ -1715,7 +1695,7 @@ async function assignDialog(pre){let people;try{people=await api('GET','/api/peo
 function reportDialog(){const A=SRV.assignment,r=A.report||{overall:'',notes:{}};
   gen(`<h2>Your review</h2><p class="sub2">For ${esc(A.assigned_by)}${A.due_on?`, due ${esc(fmtDate(A.due_on))}`:''}. Only approvers see your report. You can save it and come back, and amend it after you send it, until the draft is published.</p>
     ${A.note?`<div class="warnbox"><b>${esc(A.assigned_by)} asked:</b> ${esc(A.note)}</div>`:''}
-    <p class="sub2">To propose new wording for a paragraph or list item, use <b>Suggest a change</b> under its subsection, and say why. An approver can accept it, adjust it or reject it, and you’ll see what they decided here. Keep links like [#2.3.1] and citations like [@IAED] where they belong; to cite a new source, name it in “Why.”</p>
+    <p class="sub2">To propose new wording for a paragraph or list item, use <b>Suggest a change</b> under its subsection, and say why. An approver can accept it, adjust it or reject it, and you’ll see what they decided here. Keep links like [#2.3.1] and citations like [@IPRA] where they belong; to cite a new source, name it in “Why.”</p>
     <div class="rvtop sticky"><span class="rvbar big" id="repAll"></span><span class="sp"></span><button type="button" data-rall="0">Collapse all</button><button type="button" data-rall="1">Expand all</button></div>
     <form class="form" id="fRep">${S.secs.map((sec,si)=>({sec,si,ids:sec.subs.map(u=>u.id).filter(id=>A.subs.includes(id))})).filter(x=>x.ids.length).map(({sec,si,ids})=>`<details class="repsec" open data-sec="${sec.id}"><summary><b>${esc(secLab(si))}${sec.title?' · '+esc(sec.title):''}</b><span class="rvbar" data-sbar></span></summary>
       ${ids.map(id=>{const n=r.notes[id]||{};return`<fieldset class="repsub" data-sid="${id}"><legend><span class="rvdone" aria-hidden="true"></span>${subLbl(id)} <button type="button" class="lnk" data-show="${id}">Show it</button></legend>
@@ -1812,7 +1792,8 @@ window.addEventListener('beforeunload',e=>{if(SRV&&(dirty||saving)){e.preventDef
 async function route(){
   const h=location.hash.slice(1);
   try{
-    if(!ME){try{ME=await api('GET','/api/me')}catch(x){if(x.status===401){SRV=null;const s=await api('GET','/api/setup');return s.needed?viewSetup():viewLogin()}throw x}}
+    if(!ME){try{ME=await api('GET','/api/me')}catch(x){if(x.status===401){SRV=null;const s=await api('GET','/api/setup');return s.needed?viewSetup():viewLogin()}throw x}
+      if((ME.user.theme||'')!==curTheme())setTheme(ME.user.theme||'',false)}
     if(ME.user.must_change)return viewAccount(true);
     const m=/^doc-(\d+)$/.exec(h);
     if(m){if(!SRV||SRV.doc.id!==+m[1]||$('#shell').classList.contains('on'))await openDoc(+m[1]);return}

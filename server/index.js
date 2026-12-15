@@ -44,7 +44,7 @@ const addDays = (d, n) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t
 async function audit(req, deptId, action, target, detail) {
   await db('audit').insert({ at: now(), user_id: req.user ? req.user.id : null, dept_id: deptId || null, action, target: target || null, detail: detail ? JSON.stringify(detail).slice(0, 4000) : null });
 }
-const publicUser = u => ({ id: u.id, username: u.username, name: u.name, is_admin: !!u.is_admin, must_change: !!u.must_change });
+const publicUser = u => ({ id: u.id, username: u.username, name: u.name, is_admin: !!u.is_admin, must_change: !!u.must_change, theme: u.theme || null });
 
 function checkContent(c) {
   if (!c || typeof c !== 'object' || !Array.isArray(c.secs) || typeof c.meta !== 'object') fail(400, 'That isn’t valid manual content.');
@@ -124,7 +124,7 @@ app.post('/api/setup', wrap(async (req, res) => {
     [userId] = (await trx('users').insert({ username, name, pass_hash: auth.hashPassword(b.password), is_admin: true, created_at: now() }).returning('id')).map(r => r.id ?? r);
     const [deptId] = (await trx('departments').insert({ code, name: dname, created_at: now() }).returning('id')).map(r => r.id ?? r);
     await trx('memberships').insert({ user_id: userId, dept_id: deptId, role: 'admin' });
-    if (b.sample && b.sample.content) await createDoc(trx, { userId, deptId, title: str(b.sample.title) || 'Standard Operating Procedures', type: 'sop', visibility: 'all', content: b.sample.content });
+    if (b.sample && b.sample.content) await createDoc(trx, { userId, deptId, title: str(b.sample.title) || 'Sample document', type: ['sop', 'training', 'reference', 'other'].includes(b.sample.type) ? b.sample.type : 'other', visibility: 'all', content: b.sample.content });
   });
   req.user = { id: userId };
   await audit(req, null, 'setup', username);
@@ -166,6 +166,13 @@ app.get('/api/me', wrap(async (req, res) => {
     requests_waiting: waiting.length,
     county_logo_v: county && county.value ? county.updated_at : null,
   });
+}));
+
+app.put('/api/me/prefs', wrap(async (req, res) => {
+  const u = need(req), theme = req.body.theme;
+  if (!['light', 'dark', null, ''].includes(theme)) fail(400, 'Choose light, dark or automatic.');
+  await db('users').where({ id: u.id }).update({ theme: theme || null });
+  res.json({ ok: true, theme: theme || null });
 }));
 
 app.post('/api/me/password', wrap(async (req, res) => {
@@ -582,7 +589,7 @@ app.post('/api/docs/:id/publish', wrap(async (req, res) => {
   const baseline = !!req.body.baseline;
   if (baseline && doc.latest_version) fail(409, 'Only a document that has never been published can be issued as the approved baseline.');
   if (baseline) {
-    const version = 1, note = str(req.body.note, 2000) || 'Existing approved SOP brought into PACT as the baseline.';
+    const version = 1, note = str(req.body.note, 2000) || 'Existing approved document brought into PACT as the baseline.';
     // Optional: one approver name and date for every subsection that has none (scanned
     // signatures don't come through the import), so nobody has to type it 100+ times.
     const { filled, fillBy, fillOn } = fillBlanks(draft, req.body);
@@ -690,7 +697,7 @@ app.put('/api/docs/:id/memos/:mid', wrap(async (req, res) => {
     if (!cur) fail(404, 'Memo not found.');
     m = { ...cur, log: cur.log || [] };
     const say = a => m.log.push({ d: t, a, by: req.user.name });
-    if (action === 'adopt') { m.state = 'adopted'; m.closed = t; say('Adopted into SOP'); }
+    if (action === 'adopt') { m.state = 'adopted'; m.closed = t; say('Adopted into the document'); }
     else if (action === 'rescind') { m.state = 'rescinded'; m.closed = t; say('Rescinded'); }
     else if (action === 'expire') { m.state = 'expired'; m.closed = t; say('Expiry confirmed'); }
     else if (action === 'restore') { delete m.state; delete m.closed; say('Restored'); }
