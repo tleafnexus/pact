@@ -130,3 +130,24 @@ test('recycle bin: delete, hidden, restore; purge by hand or after 30 days', asy
   assert.equal(await db('docs').where({ id: id2 }).first(), undefined);
   assert.ok(await db('audit').where({ action: 'doc.purge', target: `doc:${id2}` }).first());
 });
+
+test('site admins can change a name and username; published approval stamps keep the old name', async () => {
+  const id = (await A('POST', '/api/docs', { dept_id: deptId, title: 'Name test', type: 'other', content: { meta: {}, refs: [], secs: [{ id: 'sx', title: 'S', subs: [{ id: 'ux', title: 'U', by: '', date: '', blocks: [{ id: 'bx', type: 'p', text: 'x', items: [] }] }] }] } })).body.id;
+  await A('POST', `/api/docs/${id}/publish`, { approve_rest: true });
+  assert.equal((await E('PUT', `/api/admin/users/${ids.vi}`, { name: 'Vi Married' })).status, 403);
+  assert.equal((await A('PUT', `/api/admin/users/${ids.vi}`, { name: '' })).status, 400);
+  assert.equal((await A('PUT', `/api/admin/users/${ids.vi}`, { username: 'ed' })).status, 409);
+  assert.equal((await A('PUT', `/api/admin/users/${ids.vi}`, { username: 'has space' })).status, 400);
+  assert.equal((await A('PUT', `/api/admin/users/${ids.vi}`, { name: 'Vi Newname', username: 'vi.newname' })).status, 200);
+  const me = (await V('GET', '/api/me')).body.user;
+  assert.equal(me.name, 'Vi Newname'); assert.equal(me.username, 'vi.newname');
+  assert.ok((await bell(V)).some(n => n.kind === 'account.name' && /username is now vi\.newname/.test(n.title)));
+  assert.equal((await client()('POST', '/api/login', { username: 'vi.newname', password: 'password1234' })).status, 200, 'same password, new username');
+  // rename the admin who stamped the published version: the stamp keeps the old name
+  const aid = (await A('GET', '/api/me')).body.user.id;
+  await A('PUT', `/api/admin/users/${aid}`, { name: 'Ada Admin-Lovelace' });
+  const pub = (await A('GET', `/api/docs/${id}?view=published`)).body;
+  assert.equal(pub.content.secs[0].subs[0].by, 'Ada Admin');
+  assert.equal(pub.versionInfo.published_by, 'Ada Admin-Lovelace');
+  assert.ok(await db('audit').where({ action: 'user.change', target: 'vi' }).first());
+});

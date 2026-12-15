@@ -1438,16 +1438,27 @@ app.put('/api/admin/users/:uid', wrap(async (req, res) => {
   const u = await db('users').where({ id: Number(req.params.uid) }).first();
   if (!u) fail(404, 'User not found.');
   const up = {};
-  if (req.body.name !== undefined) up.name = str(req.body.name, 120) || u.name;
+  // Names change (a typo, a marriage). Approval stamps already published keep the name as it was
+  // signed; everything else (reviews, suggestions, the activity log) shows the new one.
+  if (req.body.name !== undefined) { const nm = str(req.body.name, 120); if (!nm) fail(400, 'Enter the person’s name.'); if (nm !== u.name) up.name = nm; }
+  if (req.body.username !== undefined) {
+    const un = str(req.body.username, 80).toLowerCase();
+    if (!/^[a-z0-9._@-]{2,80}$/.test(un)) fail(400, 'Usernames use letters, numbers and . _ - @ only, with no spaces.');
+    if (un !== u.username) { if (await db('users').where({ username: un }).first()) fail(409, 'That username is taken.'); up.username = un; }
+  }
   if (req.body.is_admin !== undefined) { if (u.id === req.user.id && !req.body.is_admin) fail(400, 'You can’t remove your own site admin role.'); up.is_admin = !!req.body.is_admin; }
   if (req.body.active !== undefined) { if (u.id === req.user.id && !req.body.active) fail(400, 'You can’t deactivate your own account.'); up.active = !!req.body.active; }
   if (req.body.password) { const p = auth.passwordProblem(req.body.password); if (p) fail(400, p); up.pass_hash = auth.hashPassword(req.body.password); up.must_change = true; }
   if (req.body.email !== undefined) { const e = str(req.body.email, 200); if (e && !N.validEmail(e)) fail(400, 'That email address doesn’t look right.'); up.email = e || null; }
+  if (!Object.keys(up).length) return res.json({ ok: true });
   await db('users').where({ id: u.id }).update(up);
+  if (up.name || up.username) await N.notify(u.id, { cat: 'account', kind: 'account.name', security: true, link: '#account',
+    title: up.username ? `Your PACT username is now ${up.username}` : `Your name in PACT is now ${up.name}`,
+    body: [up.name && up.username ? `Your name is now ${up.name}.` : '', up.username ? `Sign in with ${up.username} from now on; your password hasn’t changed.` : ''].filter(Boolean).join(' ') || null });
   if (up.pass_hash) await N.notify(u.id, { cat: 'account', kind: 'account.password', security: true, title: `${req.user.name} reset your PACT password`, body: 'Sign in with the temporary password they gave you, then choose your own.', link: '#account' });
   if (up.active === false && u.active) await N.notify(u.id, { cat: 'account', kind: 'account.deactivated', security: true, title: `Your PACT account was turned off by ${req.user.name}`, body: 'Ask an administrator if you think this is a mistake.' });
   if (up.active === false || up.pass_hash) await db('sessions').where({ user_id: u.id }).del();
-  await audit(req, null, 'user.change', u.username, { ...up, pass_hash: up.pass_hash ? 'reset' : undefined });
+  await audit(req, null, 'user.change', u.username, { ...up, pass_hash: up.pass_hash ? 'reset' : undefined, was: up.name || up.username ? { name: up.name ? u.name : undefined, username: up.username ? u.username : undefined } : undefined });
   res.json({ ok: true });
 }));
 
