@@ -254,6 +254,25 @@ const migrations = [
     const vs = await k('doc_versions').select('id', 'version');
     for (const v of vs) await k('doc_versions').where({ id: v.id }).update({ edition: 1, change_no: v.version - 1 });
   },
+  async function recycleAndSuggestions(k) {
+    // RM-07: a deleted document waits 30 days in the recycle bin before it's removed for good.
+    await k.schema.alterTable('docs', t => { t.string('deleted_at', 30).nullable(); t.integer('deleted_by').nullable(); t.text('delete_reason').nullable(); });
+    // RM-09: suggested changes from readers, on the published text.
+    await k.schema.createTable('suggestions', t => {
+      t.increments('id');
+      t.integer('doc_id').notNullable().references('docs.id');
+      t.integer('user_id').notNullable().references('users.id');
+      t.string('sub', 40).notNullable(); t.string('block', 40).notNullable();
+      t.integer('version').nullable(); t.text('original').nullable();
+      t.text('text').nullable(); t.text('why').notNullable();
+      t.string('status', 12).notNullable().defaultTo('open'); // open | accepted | modified | done | declined | withdrawn
+      t.integer('decided_by').nullable(); t.string('decided_at', 30).nullable(); t.text('decision_reason').nullable(); t.text('decision_text').nullable();
+      t.text('recs').nullable(); // reviewers' recommendations (RM-09.1)
+      t.string('created_at', 30).notNullable();
+      t.index(['doc_id', 'status']);
+    });
+    await k.schema.alterTable('assignments', t => { t.boolean('include_sugg').notNullable().defaultTo(false); });
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.

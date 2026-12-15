@@ -69,9 +69,9 @@ function versionState(d, rows) {
   d.upcoming = up ? { version: up.version, effective_on: up.effective_on } : null;
   return d;
 }
-async function getDoc(id) {
+async function getDoc(id, opts = {}) {
   const d = await db('docs').where({ id: Number(id) }).first();
-  if (!d) fail(404, 'Document not found.');
+  if (!d || (d.deleted_at && !opts.deleted)) fail(404, 'Document not found.');
   return versionState(d, await db('doc_versions').where({ doc_id: d.id }).select('doc_id', 'version', 'effective_on'));
 }
 const reviewsOf = d => { try { return JSON.parse(d.reviews || '{}') || {}; } catch (e) { return {}; } };
@@ -285,7 +285,7 @@ async function createDoc(trx, { userId, deptId, title, type, visibility, content
 app.get('/api/docs', wrap(async (req, res) => {
   need(req);
   const ctx = await makeCtx(req.user);
-  const rows = await db('docs').join('departments', 'docs.dept_id', 'departments.id')
+  const rows = await db('docs').join('departments', 'docs.dept_id', 'departments.id').whereNull('docs.deleted_at')
     .select('docs.id', 'docs.dept_id', 'docs.title', 'docs.type', 'docs.visibility', 'docs.draft_state', 'docs.published_version', 'docs.updated_at', 'departments.code as dept_code', 'departments.name as dept_name')
     .orderBy(['departments.code', 'docs.title']);
   const vrows = rows.length ? await db('doc_versions').whereIn('doc_id', rows.map(r => r.id)).select('doc_id', 'version', 'effective_on') : [];
@@ -381,6 +381,8 @@ app.get('/api/docs/:id', wrap(async (req, res) => {
     review_months: doc.review_months, adopted_on: acc.approve ? doc.adopted_on : undefined,
     filtered, content, memos,
     following: !!(await db('follows').where({ doc_id: doc.id, user_id: req.user.id }).first()),
+    suggestions: await suggestionsFor(req, doc, acc, view),
+    can_suggest: !!doc.published_version && (acc.readPublished || acc.member),
   });
 }));
 
@@ -418,18 +420,65 @@ app.put('/api/docs/:id/settings', wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
-// Deleting a document removes its draft, every version, memos and uploaded files for good.
-// Department admins only, and they must type the title to confirm. The activity log keeps a record.
+// Deleting a document moves it to the recycle bin (RM-07): nobody can open it, and a department
+// admin can restore it for 30 days. After that it's removed for good: its draft, every version,
+// change drafts, memos, reviews, suggestions and uploaded files. The activity log keeps a record.
+// Department admins only, and they must type the title to confirm.
+const BIN_DAYS = 30;
 app.delete('/api/docs/:id', wrap(async (req, res) => {
   const { doc, acc } = await ctxDoc(req, req.params.id);
   if (!acc.manage) fail(403, 'Only department admins can delete a document.');
   if (String(req.body.confirm || '').trim() !== doc.title.trim()) fail(400, 'Type the document’s title exactly to confirm.');
+  const reason = str(req.body.reason, 500);
+  await db('docs').where({ id: doc.id }).update({ deleted_at: now(), deleted_by: req.user.id, delete_reason: reason || null });
+  await audit(req, doc.dept_id, 'doc.delete', `doc:${doc.id}`, { title: doc.title, reason: reason || undefined, bin: true });
+  res.json({ ok: true, purge_on: addDays(today(), BIN_DAYS) });
+}));
+// The recycle bin: deleted documents in departments where you're an admin (all of them for site admins).
+app.get('/api/recycle', wrap(async (req, res) => {
+  need(req);
+  const ctx = await makeCtx(req.user);
+  const rows = await db('docs').join('departments', 'docs.dept_id', 'departments.id').whereNotNull('docs.deleted_at')
+    .select('docs.id', 'docs.title', 'docs.dept_id', 'docs.deleted_at', 'docs.deleted_by', 'docs.delete_reason', 'departments.code as dept_code').orderBy('docs.deleted_at', 'desc');
+  const mine = rows.filter(d => req.user.is_admin || rankIn(ctx, d.dept_id) >= RANK.admin);
+  const nm = await names(mine.map(d => d.deleted_by));
+  res.json(mine.map(d => ({ id: d.id, title: d.title, dept_code: d.dept_code, deleted_at: d.deleted_at, deleted_by: nm[d.deleted_by] || '', reason: d.delete_reason, purge_on: addDays(d.deleted_at.slice(0, 10), BIN_DAYS) })));
+}));
+async function binDoc(req, id) {
+  need(req);
+  const doc = await getDoc(id, { deleted: true });
+  if (!doc.deleted_at) fail(404, 'That document isn’t in the recycle bin.');
+  const ctx = await makeCtx(req.user);
+  if (!req.user.is_admin && rankIn(ctx, doc.dept_id) < RANK.admin) fail(403, 'Only department admins can restore or remove a deleted document.');
+  return doc;
+}
+app.post('/api/docs/:id/restore', wrap(async (req, res) => {
+  const doc = await binDoc(req, req.params.id);
+  await db('docs').where({ id: doc.id }).update({ deleted_at: null, deleted_by: null, delete_reason: null });
+  await audit(req, doc.dept_id, 'doc.restore', `doc:${doc.id}`, { title: doc.title });
+  res.json({ ok: true });
+}));
+app.post('/api/docs/:id/purge', wrap(async (req, res) => {
+  const doc = await binDoc(req, req.params.id);
+  if (String(req.body.confirm || '').trim() !== doc.title.trim()) fail(400, 'Type the document’s title exactly to confirm.');
+  await purgeDoc(doc, req);
+  res.json({ ok: true });
+}));
+// Remove documents that have been in the recycle bin longer than 30 days. Runs every few hours.
+async function purgeOld() {
+  const cut = new Date(Date.now() - BIN_DAYS * 864e5).toISOString();
+  const old = await db('docs').whereNotNull('deleted_at').andWhere('deleted_at', '<', cut);
+  for (const d of old) { try { await purgeDoc(d, null); } catch (e) { console.error('purge:', e.message); } }
+  return old.length;
+}
+async function purgeDoc(doc, req) {
   const files = await db('files').where({ doc_id: doc.id }).select('stored');
   const versions = (await db('doc_versions').where({ doc_id: doc.id }).count({ n: '*' }))[0].n;
   await db.transaction(async trx => {
     await trx('memos').where({ doc_id: doc.id }).del();
     await trx('assignments').where({ doc_id: doc.id }).del();
     await trx('change_drafts').where({ doc_id: doc.id }).del();
+    await trx('suggestions').where({ doc_id: doc.id }).del();
     await trx('follows').where({ doc_id: doc.id }).del();
     await trx('notifications').where({ doc_id: doc.id }).update({ doc_id: null, link: null });
     await trx('files').where({ doc_id: doc.id }).del();
@@ -437,9 +486,10 @@ app.delete('/api/docs/:id', wrap(async (req, res) => {
     await trx('docs').where({ id: doc.id }).del();
   });
   for (const f of files) fs.promises.unlink(path.join(UPLOAD_DIR, f.stored)).catch(() => {});
-  await audit(req, doc.dept_id, 'doc.delete', `doc:${doc.id}`, { title: doc.title, versions: Number(versions), files: files.length, reason: str(req.body.reason, 500) || undefined });
-  res.json({ ok: true });
-}));
+  const detail = { title: doc.title, versions: Number(versions), files: files.length, automatic: req ? undefined : true };
+  if (req) await audit(req, doc.dept_id, 'doc.purge', `doc:${doc.id}`, detail);
+  else await db('audit').insert({ at: now(), user_id: null, dept_id: doc.dept_id, action: 'doc.purge', target: `doc:${doc.id}`, detail: JSON.stringify(detail) });
+}
 
 /* ---------------- review assignments ----------------
    An approver asks someone (any role, even outside the department) to review chosen
@@ -492,7 +542,7 @@ async function assignmentOut(a, acc) {
   const ctx = await makeCtx(await db('users').where({ id: a.reviewer_id }).first());
   return { id: a.id, reviewer_id: a.reviewer_id, reviewer: nm[a.reviewer_id] || '', assigned_by: nm[a.assigned_by] || '', subs: JSON.parse(a.subs), due_on: a.due_on, note: a.note,
     status: a.status, report: a.report ? JSON.parse(a.report) : null, created_at: a.created_at, submitted_at: a.submitted_at, closed_at: a.closed_at, version: a.version,
-    outside: rankIn(ctx, a.dept_id) === 0 };
+    outside: rankIn(ctx, a.dept_id) === 0, include_sugg: !!a.include_sugg, change_id: a.change_id };
 }
 // People an approver can pick as a reviewer.
 app.get('/api/people', wrap(async (req, res) => {
@@ -525,7 +575,8 @@ app.post('/api/docs/:id/assignments', wrap(async (req, res) => {
   if (due && due < today()) fail(400, 'The due date has already passed.');
   if (await db('assignments').where({ doc_id: doc.id, reviewer_id: who.id, change_id: t.id }).whereIn('status', ['open', 'submitted']).first())
     fail(409, `${who.name} already has a review of this draft. Change that one instead.`);
-  const [id] = await db('assignments').insert({ doc_id: doc.id, dept_id: doc.dept_id, reviewer_id: who.id, assigned_by: req.user.id, subs: JSON.stringify(subs), due_on: due, note: str(req.body.note, 4000), status: 'open', created_at: now(), change_id: t.id }).returning('id');
+  const [id] = await db('assignments').insert({ doc_id: doc.id, dept_id: doc.dept_id, reviewer_id: who.id, assigned_by: req.user.id, subs: JSON.stringify(subs), due_on: due, note: str(req.body.note, 4000), status: 'open', created_at: now(), change_id: t.id,
+    include_sugg: !t.id && !!req.body.include_sugg }).returning('id');
   const rid = typeof id === 'object' ? id.id : id;
   const out = await assignmentOut(await db('assignments').where({ id: rid }).first(), acc);
   await audit(req, doc.dept_id, 'review.assign', `doc:${doc.id}`, { reviewer: who.username, subsections: subs.length, due_on: due, outside: out.outside || undefined });
@@ -537,7 +588,7 @@ app.post('/api/docs/:id/assignments', wrap(async (req, res) => {
 app.get('/api/assignments/mine', wrap(async (req, res) => {
   const u = need(req);
   const rows = await db('assignments').join('docs', 'docs.id', 'assignments.doc_id').join('departments', 'departments.id', 'assignments.dept_id')
-    .where({ 'assignments.reviewer_id': u.id }).whereIn('assignments.status', ['open', 'submitted'])
+    .where({ 'assignments.reviewer_id': u.id }).whereIn('assignments.status', ['open', 'submitted']).whereNull('docs.deleted_at')
     .select('assignments.id', 'assignments.doc_id', 'assignments.change_id', 'assignments.subs', 'assignments.due_on', 'assignments.status', 'docs.title', 'departments.code');
   res.json(rows.map(r => ({ ...r, subs: JSON.parse(r.subs).length })));
 }));
@@ -866,6 +917,107 @@ async function publishChange(req, res, doc, cid) {
     title: `The change “${t.title}” was published, and the full draft of “${doc.title}” had also changed ${conflicts.length === 1 ? 'one of its subsections' : 'some of its subsections'}: choose which text to keep` });
   res.json({ version, ...num, changed: list.length, effective_on: eff, conflicts: conflicts.length, memo_rescinded: !!memo });
 }
+
+/* ---------------- suggested changes from readers (RM-09) ----------------
+   Anyone who can read the published text can suggest new wording for a paragraph or list item,
+   with a reason. Editors and up see open suggestions beside the text in the full draft and accept,
+   modify, mark as done or decline each one; the person who suggested it is told. Approvers can
+   include them in a review, so a reviewer recommends what to do before the approver decides. */
+const SG_STATUS = { accepted: 'accepted', modified: 'accepted with changes', done: 'handled in the draft', declined: 'declined', withdrawn: 'withdrawn' };
+const SG_RECS = ['approve', 'amend', 'reject', 'discuss'];
+async function sgOut(rows, content) {
+  const L = changes.labels(content || { secs: [] });
+  const nm = await names(rows.flatMap(r => [r.user_id, r.decided_by]));
+  return rows.map(r => ({ id: r.id, sub: r.sub, block: r.block, label: (L.get(r.block) || {}).label || null, version: r.version, original: r.original, text: r.text, why: r.why,
+    status: r.status, by: nm[r.user_id] || '', user_id: r.user_id, created_at: r.created_at, decided_by: nm[r.decided_by] || null, decided_at: r.decided_at,
+    decision_reason: r.decision_reason, decision_text: r.decision_text, recs: D.J(r.recs, []) }));
+}
+// What the person opening the document should see: open suggestions for editors (on the full draft),
+// those in their review for a reviewer asked to sort them, and their own for everyone.
+async function suggestionsFor(req, doc, acc, view) {
+  const content = view === 'draft' ? JSON.parse(doc.draft) : null;
+  if (view === 'draft' && acc.edit) return sgOut(await db('suggestions').where({ doc_id: doc.id, status: 'open' }).orderBy('id'), content);
+  if (view === 'draft' && acc.assignment && acc.assignment.include_sugg) {
+    const rows = await db('suggestions').where({ doc_id: doc.id, status: 'open' }).whereIn('sub', acc.assignment.subs).orderBy('id');
+    return sgOut(rows, content);
+  }
+  const mine = await db('suggestions').where({ doc_id: doc.id, user_id: req.user.id }).orderBy('id', 'desc').limit(100);
+  return sgOut(mine, content || (doc.published_version ? await versionContent(doc.id, doc.published_version) : null));
+}
+async function sgRow(req, sid) {
+  need(req);
+  const r = await db('suggestions').where({ id: Number(sid) }).first();
+  if (!r) fail(404, 'Suggestion not found.');
+  return r;
+}
+app.post('/api/docs/:id/suggestions', wrap(async (req, res) => {
+  const { doc, acc } = await ctxDoc(req, req.params.id);
+  if (!doc.published_version || !(acc.readPublished || acc.member)) fail(403, 'You can suggest changes to a published document you can read.');
+  let content = await versionContent(doc.id, doc.published_version);
+  if (!acc.seeRestricted) content = filterRestricted(content).content;
+  const L = changes.labels(content), block = str(req.body.block, 40), hit = L.get(block);
+  if (!hit || hit.sub === block) fail(400, 'Pick the paragraph or list item to change.');
+  const why = str(req.body.why, 2000), text = typeof req.body.text === 'string' ? req.body.text.trim().slice(0, 8000) : '';
+  if (why.length < 3) fail(400, 'Say why it should change. The editors need the reason to decide.');
+  if (text && text === hit.text) fail(400, 'The suggested wording is the same as the current text.');
+  const open = Number((await db('suggestions').where({ doc_id: doc.id, user_id: req.user.id, status: 'open' }).count({ n: '*' }))[0].n);
+  if (open >= 50) fail(429, 'You have 50 suggestions waiting on this document. Wait for some to be decided first.');
+  const [id] = (await db('suggestions').insert({ doc_id: doc.id, user_id: req.user.id, sub: hit.sub, block, version: doc.published_version, original: hit.text, text: text || null, why, status: 'open', created_at: now() }).returning('id')).map(r => r.id ?? r);
+  await audit(req, doc.dept_id, 'suggestion.create', `doc:${doc.id}`, { suggestion: id, block: hit.label });
+  await N.notify(await N.deptMembers(doc.dept_id, 'editor'), { cat: 'suggestions', kind: 'suggestion.new', actor: req.user.id, doc_id: doc.id, link: docLink(doc.id, 'suggestions'),
+    title: `${req.user.name} suggested a change to ${hit.label} in “${doc.title}”`, body: `Reason: ${why}` });
+  res.json({ id });
+}));
+app.delete('/api/suggestions/:sid', wrap(async (req, res) => {
+  const r = await sgRow(req, req.params.sid);
+  if (r.user_id !== req.user.id) fail(403, 'Only the person who suggested it can withdraw it.');
+  if (r.status !== 'open') fail(409, 'This suggestion was already decided.');
+  await db('suggestions').where({ id: r.id }).update({ status: 'withdrawn', decided_at: now() });
+  res.json({ ok: true });
+}));
+// A reviewer asked to sort viewers' suggestions recommends what to do (RM-09.1).
+app.post('/api/suggestions/:sid/recommend', wrap(async (req, res) => {
+  const r = await sgRow(req, req.params.sid);
+  if (r.status !== 'open') fail(409, 'This suggestion was already decided.');
+  const a = await db('assignments').where({ doc_id: r.doc_id, reviewer_id: req.user.id, change_id: null, include_sugg: true }).whereIn('status', ['open', 'submitted']).first();
+  if (!a || !JSON.parse(a.subs).includes(r.sub)) fail(403, 'You weren’t asked to sort suggestions on this part.');
+  const rec = SG_RECS.includes(req.body.rec) ? req.body.rec : null;
+  const recs = D.J(r.recs, []).filter(x => x.user_id !== req.user.id);
+  if (rec) recs.push({ user_id: req.user.id, name: req.user.name, rec, note: str(req.body.note, 2000), text: rec === 'amend' ? str(req.body.text, 8000) : '', at: now() });
+  await db('suggestions').where({ id: r.id }).update({ recs: recs.length ? JSON.stringify(recs) : null });
+  res.json({ ok: true, recs });
+}));
+app.post('/api/suggestions/:sid/decide', wrap(async (req, res) => {
+  const r = await sgRow(req, req.params.sid);
+  const { doc, acc } = await ctxDoc(req, r.doc_id);
+  if (!acc.edit) fail(403, 'Only editors and approvers can decide suggestions.');
+  if (r.status !== 'open') fail(409, `This suggestion was already ${SG_STATUS[r.status] || r.status}.`);
+  const action = req.body.action;
+  if (!['accept', 'modify', 'done', 'decline'].includes(action)) fail(400, 'Choose accept, modify, done or decline.');
+  if (action === 'accept' && !r.text) fail(400, 'This suggestion has no wording to apply. Make the change by hand and mark it as done, or decline it.');
+  const up = { status: action === 'accept' ? 'accepted' : action === 'modify' ? 'modified' : action === 'decline' ? 'declined' : 'done', decided_by: req.user.id, decided_at: now(), decision_reason: str(req.body.reason, 2000) || null };
+  let label = null;
+  if (action === 'accept' || action === 'modify') {
+    if (doc.draft_state !== 'editing') fail(423, 'The draft is waiting for approval. Send it back for edits before applying a suggestion.');
+    const draft = JSON.parse(doc.draft), b = blockIndex(draft).get(r.block);
+    if (!b) fail(409, 'That paragraph is no longer in the draft, so the suggestion can’t be applied. Make the change by hand and mark it as done, or decline it.');
+    const text = action === 'modify' ? (typeof req.body.text === 'string' ? req.body.text.trim().slice(0, 8000) : '') : r.text;
+    if (!text) fail(400, 'The new wording is empty.');
+    b.node.text = text;
+    if (action === 'modify') up.decision_text = text;
+    const u = draft.secs.flatMap(x => x.subs).find(x => x.id === b.sub);
+    if (u && !(u.note || '').trim()) u.note = r.why.slice(0, 300);
+    await db('docs').where({ id: doc.id }).update({ draft: JSON.stringify(checkContent(draft)), draft_rev: doc.draft_rev + 1, updated_by: req.user.id, updated_at: now() });
+    label = (changes.labels(draft).get(r.block) || {}).label;
+  }
+  await db('suggestions').where({ id: r.id }).update(up);
+  label = label || (changes.labels(JSON.parse(doc.draft)).get(r.block) || {}).label || 'a paragraph';
+  await audit(req, doc.dept_id, `suggestion.${up.status}`, `doc:${doc.id}`, { suggestion: r.id, block: label });
+  await N.notify(r.user_id, { cat: 'suggestions', kind: `suggestion.${up.status}`, actor: req.user.id, doc_id: doc.id, link: docLink(doc.id, 'mysuggestions'),
+    title: `${req.user.name} ${action === 'done' ? 'marked as handled' : action === 'modify' ? 'accepted with changes' : up.status} your suggested change to ${label} in “${doc.title}”`,
+    body: up.decision_reason ? `${action === 'decline' ? 'Reason' : 'Note'}: ${up.decision_reason}` : action === 'accept' || action === 'modify' ? 'It’s in the draft now, and takes effect when the draft is approved and published.' : null });
+  res.json({ ok: true, rev: action === 'accept' || action === 'modify' ? doc.draft_rev + 1 : doc.draft_rev });
+}));
 
 /* ---------------- change drafts (RM-10) ---------------- */
 // Start one: the subsections it covers (existing ones, or new ones placed after a given one).
@@ -1525,7 +1677,7 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
 app.use(express.static(path.join(__dirname, '..', 'public'), { index: 'index.html', maxAge: 0 }));
 
 if (require.main === module) {
-  migrate().then(() => { app.listen(PORT, () => console.log(`PACT listening on port ${PORT}`)); N.startScheduler(); })
+  migrate().then(() => { app.listen(PORT, () => console.log(`PACT listening on port ${PORT}`)); N.startScheduler(); setTimeout(purgeOld, 60e3); setInterval(purgeOld, 6 * 3600e3); })
     .catch(e => { console.error(e); process.exit(1); });
 }
-module.exports = { app, migrate };
+module.exports = { app, migrate, purgeOld };
