@@ -111,7 +111,7 @@ Opening `public/index.html` straight from disk (without the server) runs the ori
 - **Tests:** `npm test` runs the API tests (roles, publishing, restricted filtering, memos, files, access requests).
 
 ## Roadmap
-Each item has a fixed ID (RM-01, RM-01.2 and so on) so it can be asked for by name. IDs are never reused or renumbered: a finished item is removed with its ID retired, and a new item takes the next unused number (next: RM-17). Retired: RM-01 (notifications and email), RM-03 (printable review reports), RM-07 (recycle bin), RM-09 (suggested changes from readers), RM-10 (change drafts), RM-11 (editions and review dates).
+Each item has a fixed ID (RM-01, RM-01.2 and so on) so it can be asked for by name. IDs are never reused or renumbered: a finished item is removed with its ID retired, and a new item takes the next unused number (next: RM-18). Retired: RM-01 (notifications and email), RM-03 (printable review reports), RM-07 (recycle bin), RM-09 (suggested changes from readers), RM-10 (change drafts), RM-11 (editions and review dates).
 - **RM-02** County single sign-on (Entra ID / AD) and AD-group role mapping
 - **RM-04** Per-document roles and approval chains: a document can have its own editors and approvers on top of the department's roles. For example, a training guide where all trainers are editors and the training manager is the approver, because it's her document. Approval can also require concurrence: more than one person must approve before it publishes (for example the training manager and the department director), in order or in any order, with each approval recorded in the version history
 - **RM-05** Optional union review step before publishing
@@ -143,3 +143,6 @@ Each item has a fixed ID (RM-01, RM-01.2 and so on) so it can be asked for by na
   - **RM-16.1** Numbering style, chosen in the header template (and the default header, RM-14.5): continuous through the document (1, 2, 3…), or by section (V-1, V-2…) so a single updated section can be reprinted and swapped into a binder without throwing off every page number after it. The cover, table of contents and blank pages aren't numbered, and preamble pages can use small Roman numerals (i, ii…)
   - **RM-16.2** "of N" is off by default (just "Page 3"), with a checkbox to show "Page 3 of 7". With numbering by section, N is that section's page count
   - **RM-16.3** Table of contents page numbers sit right-aligned after a dotted leader. In PDFs, each table of contents entry also links to its page
+- **RM-17** Back to the table of contents: a small "Back to contents" button floats in the bottom corner of the preview and the reader's view. It appears once you've scrolled past the table of contents and takes you straight back to it
+  - **RM-17.1** If the document has no table of contents, or only one section is shown, it goes to the top of the document instead and says "Back to top". It's hidden when printing, and also works from the keyboard and with screen readers
+  - **RM-17.2** In PDFs, which can't have a floating button, a small "Contents" link in each page's header or footer goes back to the table of contents (with the PDF links in RM-16.3)
