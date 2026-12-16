@@ -24,6 +24,7 @@ const CATS = {
   access: 'Read access and changes to your roles',
   following: 'Documents you follow',
   account: 'Your account (password changes, sign-in problems)',
+  admin: 'Site administration: backup problems (site admins only)',
 };
 const DEFAULT_MODE = 'email';
 const now = () => new Date().toISOString();

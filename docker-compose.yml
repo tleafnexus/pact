@@ -6,8 +6,14 @@ services:
     ports:
       - "7228:7228"   # 7228 spells PACT on a phone keypad
     volumes:
-      - ./data:/data  # database and uploaded memos live here: back this folder up
+      - ./data:/data  # database and uploaded memos live here
+      # Nightly backups (see RESTORE.md). Put them on a different disk or share than ./data,
+      # for example on Unraid: /mnt/user/backups/pact:/backups
+      - ./backups:/backups
     environment:
       - TZ=America/Denver
+      - BACKUP_DIR=/backups
+      # - BACKUP_COPY_DIR=/backups2   # a second copy, on another server's share (add a volume for it)
+      # - BACKUP_HOUR=2               # local hour of the nightly backup
       # - COOKIE_SECURE=1   # turn on once PACT is served over HTTPS
       # - TRUST_PROXY=1     # turn on when PACT sits behind a reverse proxy

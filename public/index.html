@@ -278,6 +278,8 @@ mark.chw .pic img{outline:4px solid #d9d9d9}
 @media print{a.cite{color:inherit;font-weight:inherit}}.badcite{color:#b00020;font-weight:700}
 .chg{position:relative}.chg::before{content:"";position:absolute;left:calc(-1 * var(--ind,0em) - 18px);top:2px;bottom:2px;width:3px;background:#3a3a3a}
 .chg.all,mark.chw{background:#e3e3e3;color:inherit;box-decoration-break:clone;-webkit-box-decoration-break:clone}mark.chw{padding:0 1px}
+#toTop{position:fixed;right:20px;bottom:20px;z-index:30;box-shadow:0 4px 14px rgba(0,0,0,.18);font-size:14px;padding:8px 14px}
+.tocl{display:none}@media print{#toTop{display:none!important}.tocl{display:block;text-align:right;font-size:8pt;margin:-2px 0 6px}.tocl a{color:inherit}}
 #repPrint{display:none}
 @media print{body.printrep>*:not(#repPrint){display:none!important}body.printrep #repPrint{display:block!important;font:11pt/1.4 Arial,"Liberation Sans",sans-serif;color:#000;padding-top:22px}
   #repPrint .pr-run{position:fixed;top:0;left:0;right:0;font-size:9pt;color:#444;border-bottom:1px solid #999;padding-bottom:3px}
@@ -290,6 +292,7 @@ mark.chw .pic img{outline:4px solid #d9d9d9}
 @media print{.sgb,.rsg{display:none!important}}
 .rsg{margin:4px 0 8px;padding:7px 10px;border-left:4px solid #6a4fb3;background:color-mix(in srgb,#6a4fb3 9%,transparent);border-radius:4px;font-size:14px}.rsg button{margin-top:4px;font-size:13px;padding:2px 10px}.rsgt{background:color-mix(in srgb,#6a4fb3 14%,transparent)}.rsgw{font-size:13px;color:var(--mut);margin-top:2px}
 .sgl li{margin:0 0 12px;list-style:none}.sgl{padding:0}.sgl .m{font-size:13px;color:var(--mut)}.recs{display:grid;gap:6px;margin:8px 0}.recs .rc{font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:6px}
+.dxo summary{cursor:pointer}.dxol{margin:6px 0 0;padding-left:18px;font-size:13.5px;max-height:38vh;overflow:auto}.dxol ol{padding-left:16px}.dxol ul{padding-left:18px;margin:2px 0 6px;color:var(--mut)}.dxn{font-variant-numeric:tabular-nums;color:var(--mut)}.dxm{color:var(--mut);font-size:12.5px}.dxch{margin:8px 0}
 .rwnote{font-style:italic;font-size:.92em;margin:6px 0 10px}.rwbody{position:relative}.rwbody::before{content:"";position:absolute;left:-18px;top:2px;bottom:2px;width:3px;background:#3a3a3a;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .c-dates{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 32px;margin-top:22px;font-size:15px}.c-dates div{display:grid;gap:2px}.c-dates span{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#555}
 .c-ed{font-size:13px;color:#555;margin-top:6px}.scg{margin:0 0 20px}.scg h3{margin:16px 0 2px;font-size:17px}.scg .scm{font-size:13px;color:#555;margin-bottom:6px}
@@ -351,6 +354,7 @@ body.chgmode #outline .grip,body.chgmode [data-act=addsec]{display:none}
     <span id="pvnote">Each subsection starts a new printed page.</span>
   </div>
   <div id="pages" class="doc"></div>
+  <button id="toTop" type="button" hidden>↑ Back to contents</button>
 </div>
 
 <style>
@@ -891,7 +895,19 @@ function signoff(r){if(!DV())return'';
 const FONTS={arial:'Arial,"Liberation Sans",Helvetica,sans-serif',calibri:'Calibri,Carlito,"Segoe UI",sans-serif',source:'"Source Sans 3",Verdana,sans-serif'};
 // Bernalillo County brand colors (brand guide, color palette).
 const BRAND=[['Bosque Green','#285952'],['Cypress','#013942'],['Sage','#96aa94'],['Terracotta','#e47756'],['Black','#3d3935']];
-function renderPreview(){refMap();document.documentElement.style.setProperty('--pf',FONTS[S.meta.font]||FONTS.arial);
+/* Back to contents (RM-17): a small button once you've scrolled past the table of contents; with
+   no table of contents shown, it goes back to the top. Hidden when printing; PDFs get a
+   "Contents" link under each subsection's header instead. */
+function topTarget(){return $('#r-toc')||$('#pages .page')}
+function toTopPaint(){const b=$('#toTop');if(!b)return;const pv=$('#pv');
+  if(!pv||getComputedStyle(pv).display==='none'){b.hidden=true;return}
+  const toc=$('#r-toc'),t=topTarget();if(!t){b.hidden=true;return}
+  b.textContent=toc?'↑ Back to contents':'↑ Back to top';
+  const past=toc?toc.getBoundingClientRect().bottom<0:t.getBoundingClientRect().top<-600;b.hidden=!past}
+document.addEventListener('scroll',()=>toTopPaint(),{capture:true,passive:true});
+document.addEventListener('click',e=>{if(e.target.id!=='toTop'&&!e.target.closest('.tocl a'))return;e.preventDefault();const t=topTarget();if(!t)return;
+  t.scrollIntoView({block:'start'});t.setAttribute('tabindex','-1');t.focus({preventScroll:true})});
+function renderPreview(){refMap();setTimeout(toTopPaint,0);document.documentElement.style.setProperty('--pf',FONTS[S.meta.font]||FONTS.arial);
   const v=$('#pvSel').value||'all';
   $('#pvSel').innerHTML=`<option value="all">Whole manual</option>`+S.secs.map((s,si)=>`<option value="${s.id}">${s.pre?'Preamble':'Section '+roman(secNum(si))}: ${s.placeholder?'Restricted':esc(s.title)}</option>`).join('');
   $('#pvSel').value=S.secs.some(s=>s.id===v)?v:'all';
@@ -900,7 +916,7 @@ function renderPreview(){refMap();document.documentElement.style.setProperty('--
   const refLine=r=>[`<i>${esc(r.title)}</i>`,esc(r.by),esc(r.ver),r.url?(webURL(r.url)?`<a href="${esc(webURL(r.url))}" target="_blank" rel="noopener noreferrer">${esc(r.url)}</a>`:esc(r.url)):''].filter(Boolean).join('. ');
   const wc=S.refs.length?`<section class="page wc" id="r-wc"><h2>Works cited</h2><p>Numbers match the bracketed citations in the text.</p><ol>${cited.map(r=>`<li id="wc-${esc(r.key)}"><b>[${CI.order.indexOf(r.key)+1}]</b><div>${refLine(r)}<div class="u">Cited in ${CI.used[r.key].join(', ')}</div></div></li>`).join('')}</ol>${rest.length?`<p style="margin-top:16px">Also referenced</p><ol>${rest.map(r=>`<li><b>·</b><div>${refLine(r)}</div></li>`).join('')}</ol>`:''}</section>`:'';
   $('#pages').innerHTML=(f==='all'?coverHTML()+summaryHTML()+tocHTML():'')+S.secs.map((s,si)=>f!=='all'&&f!==s.id?'':s.subs.map((u,ui)=>u.placeholder?`<section class="page phd" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<b>${subNum(si,ui)||'Preamble'}</b> Restricted to ${esc(SRV?SRV.doc.dept_code:'department')} staff.</section>`
-    :`<section class="page" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<button class="cp" data-act="copy" data-id="${u.id}">Copy text</button>${(r=>r?signoff(r):'')(DV()&&SRV.review&&SRV.review.find(x=>x.id===u.id))}${rvNotes(u.id)}${s.restricted||u.restricted?'<div class="deptonly">Department only</div>':''}${header(si,s,ui,u)}${(rw=>rw?`<div class="rwnote">${esc(rw)}</div><div class="rwbody">${(RWON=1,bodyHTML(si,ui,u))}</div>${(RWON=0,'')}`:bodyHTML(si,ui,u))(rwNote(u))}</section>`).join('')).join('')+(f==='all'?wc+backHTML():'');
+    :`<section class="page" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<button class="cp" data-act="copy" data-id="${u.id}">Copy text</button>${(r=>r?signoff(r):'')(DV()&&SRV.review&&SRV.review.find(x=>x.id===u.id))}${rvNotes(u.id)}${s.restricted||u.restricted?'<div class="deptonly">Department only</div>':''}${header(si,s,ui,u)}${f==='all'&&S.meta.toc!==false?'<div class="tocl"><a href="#r-toc">Contents</a></div>':''}${(rw=>rw?`<div class="rwnote">${esc(rw)}</div><div class="rwbody">${(RWON=1,bodyHTML(si,ui,u))}</div>${(RWON=0,'')}`:bodyHTML(si,ui,u))(rwNote(u))}</section>`).join('')).join('')+(f==='all'?wc+backHTML():'');
 }
 function plain(id){
   const L=locate(id),s=L.owner,si=S.secs.indexOf(s),ui=L.i,u=L.n;let pn=0;
@@ -1482,7 +1498,9 @@ const wv=(el,name)=>{const x=w1(el,name);return x?x.getAttributeNS(W,'val'):null
 const xmlDoc=t=>new DOMParser().parseFromString(t,'application/xml');
 const SMALL=new Set(['a','an','and','as','at','by','for','in','of','on','or','the','to','with','vs']);
 const unCaps=t=>/[a-z]/.test(t)||!/[A-Z]{2}/.test(t)?t:t.toLowerCase().replace(/(^|[\s\-–(/])([a-z])/g,(m,a,b)=>a+b.toUpperCase()).split(' ').map((w,i)=>i&&SMALL.has(w.toLowerCase())?w.toLowerCase():w).join(' ');
-async function importDocx(buf,fileName){
+// opts (RM-18): oneLevel 'subs' | 'secs' (one heading level: each heading a subsection of one section
+// named after the Title, or its own section); bullets 'auto' | 'paras' | 'items'.
+async function importDocx(buf,fileName,opts={}){
   const z=await docxRead(buf),doc=await z.read('word/document.xml');if(!doc)throw new Error('That file has no Word document inside it.');
   const D=xmlDoc(doc),St=xmlDoc(await z.read('word/styles.xml')||'<x/>'),Nm=xmlDoc(await z.read('word/numbering.xml')||'<x/>');
   const skip={images:0,textboxes:0,tables:0,cover:0,signatures:0,empty:0,tracked:0,headers:0,footnotes:0,comments:0};
@@ -1498,8 +1516,9 @@ async function importDocx(buf,fileName){
   const sty=(id,f,d=0)=>{const s=styles[id];if(!s||d>8)return null;const v=f(s);return v!=null?v:sty(s.based,f,d+1)};
   const headLevel=id=>sty(id,s=>{const m=/^heading\s*(\d)$/.exec(s.name);if(m)return+m[1];if(s.name==='title')return 0;if(s.outline!=null&&+s.outline<9)return+s.outline+1;return null});
   // numbering: numId -> level formats
-  const abs={};[...Nm.getElementsByTagNameNS(W,'abstractNum')].forEach(a=>{const L={};wk(a,'lvl').forEach(l=>{L[l.getAttributeNS(W,'ilvl')]={fmt:wv(l,'numFmt')||'decimal',text:wv(l,'lvlText')||''}});abs[a.getAttributeNS(W,'abstractNumId')]=L});
-  const nums={};[...Nm.getElementsByTagNameNS(W,'num')].forEach(n=>{const L={...(abs[wv(n,'abstractNumId')]||{})};wk(n,'lvlOverride').forEach(o=>{const l=w1(o,'lvl');if(l)L[o.getAttributeNS(W,'ilvl')]={fmt:wv(l,'numFmt')||'decimal',text:wv(l,'lvlText')||''}});nums[n.getAttributeNS(W,'numId')]=L});
+  const lvInd=l=>{const p=w1(l,'pPr'),i=p&&w1(p,'ind');return i?+(i.getAttributeNS(W,'left')||i.getAttributeNS(W,'start')||0):0};
+  const abs={};[...Nm.getElementsByTagNameNS(W,'abstractNum')].forEach(a=>{const L={};wk(a,'lvl').forEach(l=>{L[l.getAttributeNS(W,'ilvl')]={fmt:wv(l,'numFmt')||'decimal',text:wv(l,'lvlText')||'',ind:lvInd(l)}});abs[a.getAttributeNS(W,'abstractNumId')]=L});
+  const nums={};[...Nm.getElementsByTagNameNS(W,'num')].forEach(n=>{const L={...(abs[wv(n,'abstractNumId')]||{})};wk(n,'lvlOverride').forEach(o=>{const l=w1(o,'lvl');if(l)L[o.getAttributeNS(W,'ilvl')]={fmt:wv(l,'numFmt')||'decimal',text:wv(l,'lvlText')||'',ind:lvInd(l)}});nums[n.getAttributeNS(W,'numId')]=L});
   const twips=x=>x?+(x.getAttributeNS(W,'left')||x.getAttributeNS(W,'start')||0):0;
   // text of a paragraph with **bold**, __underline__ and *italic*
   const runText=p=>{const seg=[];const on=(rpr,n)=>{const x=w1(rpr,n);if(!x)return false;const v=x.getAttributeNS(W,'val');return!(v==='0'||v==='false'||v==='none')};
@@ -1525,7 +1544,7 @@ async function importDocx(buf,fileName){
   const walkBody=el=>{for(const c of el.children){const k=c.localName;
     if(k==='p'){const ppr=w1(c,'pPr'),sid=ppr&&wv(ppr,'pStyle'),np=ppr&&w1(ppr,'numPr')||sty(sid,s=>s.num),r=runText(c);
       let num=null;if(np){const id=wv(np,'numId'),il=+(wv(np,'ilvl')||0);if(id&&id!=='0'){const L=nums[id]||{};num={id,ilvl:il,...(L[il]||{fmt:'decimal',text:''})}}}
-      items.push({k:'p',...r,head:sid?headLevel(sid):null,num,ind:twips(ppr&&w1(ppr,'ind'))||twips(sty(sid,s=>s.ind))})}
+      items.push({k:'p',...r,head:sid?headLevel(sid):null,num,ind:twips(ppr&&w1(ppr,'ind'))||twips(sty(sid,s=>s.ind))||(num&&num.ind)||0})}
     else if(k==='tbl'){skip.tables++;const rows=[...c.getElementsByTagNameNS(W,'tr')].map(tr=>wk(tr,'tc').map(tc=>[...tc.getElementsByTagNameNS(W,'p')].map(p=>runText(p).text).filter(Boolean).join(' / ')).join(' | ')).filter(x=>x.replace(/[|\s]/g,''));items.push({k:'tbl',rows})}
     else if(k==='sdt'||k==='sdtContent'||k==='customXml')walkBody(c)}};
   walkBody(body);
@@ -1538,27 +1557,43 @@ async function importDocx(buf,fileName){
   const cleanTitle=t=>unCaps(t.replace(/\*\*|__|\*/g,'').replace(/^(?:section|chapter|part|article)\s+(?:[ivxlc]+|\d+)\b\s*[:.\-–—]*\s*/i,'').replace(/^\d+(?:\.\d+)*\.?\s+/,'').replace(/^[IVXLC]+[.:)]\s+/,'').trim());
   // which heading levels are sections and subsections
   const levels=[...new Set(items.filter(x=>x.k==='p'&&x.head>0&&x.plain).map(x=>x.head))].sort();
+  // RM-18.1: one level of headings under a Title. Default: the Title is the one section, and each
+  // heading is a subsection of it.
+  const titleItem=items.find(x=>x.k==='p'&&x.head===0&&x.plain);
+  const oneLevel=levels.length===1?(opts.oneLevel||(titleItem?'subs':'secs')):null;
   const chain=x=>x.num&&x.num.fmt!=='bullet'?(x.num.text.match(/%\d/g)||[]).length:0;
   const chainMode=!levels.length&&items.some(x=>x.k==='p'&&chain(x)>=3)&&items.some(x=>x.k==='p'&&chain(x)===1);
   let secL=levels[0],subL=levels[1];
+  if(oneLevel==='subs'){secL=-1;subL=levels[0]}
   const isSecLike=x=>chainMode?chain(x)===1:x.head===secL||(!levels.length&&x.allBold&&x.plain.length<=120&&RX_SEC.test(x.plain));
   const anyPrefixed=items.some(x=>x.k==='p'&&isSecLike(x)&&RX_SEC.test(x.plain));
   const isSubLike=x=>chainMode?chain(x)===2:subL?x.head===subL:(x.plain.length<=100&&RX_SUB.test(x.plain)&&!RX_PAR.test(x.plain)&&(x.allBold||!/[.;:]$/.test(x.plain)));
   // build
   const secs=[];let sec=null,sub=null,pre=null,stack=[],inPre=false,seenSec=false,base=null,cover=[];
   const newSub=t=>{sub={id:uid(),title:t,by:'',date:'',restricted:false,blocks:[]};sec.subs.push(sub);stack=[];base=null};
+  // A section's text before its first subsection gets a subsection of its own, never one that just
+  // repeats the section's name: named for a short lead-in ("Purpose:") if it starts with one, else "General".
+  const autoSub=x=>{const m=/^\*\*([^*]{2,40}?)[:.]?\*\*/.exec(x.text)||/^([A-Z][A-Za-z ]{1,30}):\s/.exec(x.plain);newSub(m?unCaps(m[1].replace(/[:.]$/,'').trim()):'General');counts.subs++};
+  // RM-18.2: bullets straight under a heading (no lead-in sentence) are the rules themselves, so they
+  // become numbered paragraphs; bullets after a lead-in stay list items under it.
+  const BUL=opts.bullets||'auto';
+  const bulAsPara=()=>{if(BUL==='paras')return true;if(BUL==='items')return false;const b=lastBlock();return!b||b.type==='h'||!!b._bul};
+  const bulPara=(text,ind)=>{sub.blocks.push({id:uid(),type:'p',text,items:[],_bul:true,_ind:ind||0});counts.paras++;counts.bulParas++;stack=[]};
+  // a bullet indented further than the bullet-paragraph above it is a list item under that paragraph
+  const underBul=x=>{const b=lastBlock();return!!(b&&b._bul&&x.ind>b._ind+180)};
   const lastBlock=()=>sub&&sub.blocks[sub.blocks.length-1];
   const addItem=(text,depth)=>{let b=lastBlock();if(!b){b={id:uid(),type:'t',text:'',items:[]};sub.blocks.push(b)}
     let arr=b.items;for(let d=0;d<depth;d++){if(!arr.length)arr.push({id:uid(),text:'',items:[]});arr=arr[arr.length-1].items}arr.push({id:uid(),text,items:[]})};
   const lastItem=()=>{const b=lastBlock();if(!b)return null;let it=null,arr=b.items;while(arr.length){it=arr[arr.length-1];arr=it.items}return it};
   const kindOf=(m,prevKinds)=>m[1]?(m[1]==='I'&&prevKinds.includes('i')?'i':'A'):m[2]?'1':m[3]?(m[3]==='i'&&!prevKinds.includes('a')?'i':'a'):'i';
-  const counts={secs:0,subs:0,paras:0,items:0,heads:0,caps:0,typed:0,bold:0};let start=1;
+  const counts={secs:0,subs:0,paras:0,items:0,heads:0,caps:0,typed:0,bold:0,bulParas:0,bulItems:0};let start=1;
+  if(oneLevel==='subs'){sec={id:uid(),title:cleanTitle(titleItem.text),restricted:false,subs:[]};secs.push(sec);counts.secs++;seenSec=true}
   const fromRoman=r=>{const v={I:1,V:5,X:10,L:50,C:100};let n=0;r=r.toUpperCase();for(let i=0;i<r.length;i++){const a=v[r[i]],b=v[r[i+1]]||0;n+=a<b?-a:a}return n||1};
   for(const x of items){
     if(x.k==='tbl'){if(!sub){skip.cover++;continue}const b={id:uid(),type:'t',text:x.rows.join('\n'),items:[]};sub.blocks.push(b);continue}
     if(!x.plain){skip.empty++;continue}
     if(/_{4,}/.test(x.plain)&&x.plain.length<160&&/approv|sign|director|date/i.test(x.plain)){skip.signatures++;continue}
-    if(x.head===0){skip.cover++;continue}
+    if(x.head===0){if(x!==titleItem)skip.cover++;continue} // the Title is the document name (and with one heading level, the section)
     // sections
     if(isSecLike(x)&&(!anyPrefixed||RX_SEC.test(x.plain)||seenSec)){
       if(anyPrefixed&&!RX_SEC.test(x.plain)&&!seenSec)0;else{seenSec=true;inPre=false;const t=cleanTitle(x.text);if(/[A-Z]{3}/.test(x.plain)&&!/[a-z]/.test(x.plain))counts.caps++;
@@ -1569,7 +1604,7 @@ async function importDocx(buf,fileName){
       if(!inPre){skip.cover++;continue}}
     if(!sec){skip.cover++;continue}
     if(!inPre&&isSubLike(x)){const t=cleanTitle(x.text);if(/[A-Z]{3}/.test(x.plain)&&!/[a-z]/.test(x.plain))counts.caps++;newSub(t);counts.subs++;continue}
-    if(!sub)newSub(sec.title),counts.subs++;
+    if(!sub)autoSub(x);
     if(x.head&&x.head>0){sub.blocks.push({id:uid(),type:'h',text:x.text.replace(/\*\*|__|\*/g,'').replace(/^\d+(?:\.\d+)*\.?\s+/,''),items:[]});counts.heads++;stack=[];continue}
     // Word's automatic numbering
     if(chainMode&&chain(x)>=3){const k=chain(x);if(k===3){sub.blocks.push({id:uid(),type:'p',text:x.text,items:[]});counts.paras++}else{addItem(x.text,k-4);counts.items++}continue}
@@ -1577,12 +1612,16 @@ async function importDocx(buf,fileName){
       if(base==null||x.num.ilvl<base)base=x.num.ilvl;
       const top=x.num.ilvl===base,isPara=top&&x.num.fmt==='decimal'&&!inPre;
       if(isPara){sub.blocks.push({id:uid(),type:'p',text:x.text,items:[]});counts.paras++}
-      else{addItem(x.text,Math.max(0,x.num.ilvl-base-(lastBlock()&&lastBlock().type==='p'||!top?1:0)));counts.items++}
+      else if(top&&x.num.fmt==='bullet'&&!inPre&&underBul(x)){addItem(x.text,0);counts.items++;counts.bulItems++}
+      else if(top&&x.num.fmt==='bullet'&&!inPre&&bulAsPara())bulPara(x.text,x.ind);
+      else{addItem(x.text,Math.max(0,x.num.ilvl-base-(lastBlock()&&lastBlock().type==='p'||!top?1:0)));counts.items++;if(x.num.fmt==='bullet')counts.bulItems++}
       continue}
     // typed paragraph numbers
     if(RX_PAR.test(x.plain)&&!inPre){sub.blocks.push({id:uid(),type:'p',text:strip(x.text,/^(?:\*\*)?\d+\.\d+\.\d+\.?(?:\*\*)?\s+/),items:[]});counts.paras++;counts.typed++;stack=[];continue}
     // typed list markers, depth from marker kind and indent
     const m=RX_MK.exec(x.plain),bul=RX_BUL.test(x.plain);
+    if(bul&&!inPre&&!underBul(x)&&(!stack.length||stack[0].ind>=x.ind-180)&&bulAsPara()&&(!lastBlock()||lastBlock().type!=='t'||BUL==='paras')){bulPara(strip(x.text,RX_BUL),x.ind);counts.typed++;continue}
+    if(bul&&sub.blocks.length)counts.bulItems++;
     if((m||bul)&&(sub.blocks.length||inPre)){const kind=bul?'b':kindOf(m,stack.map(s=>s.kind));let i=stack.length-1;
       while(i>=0&&!(stack[i].kind===kind&&Math.abs(stack[i].ind-x.ind)<=360))i--;
       if(i>=0)stack.length=i+1;else{while(stack.length&&x.ind+180<stack[stack.length-1].ind)stack.pop();stack.push({kind,ind:x.ind})}
@@ -1595,10 +1634,12 @@ async function importDocx(buf,fileName){
     sub.blocks.push({id:uid(),type:'t',text:x.text,items:[]});stack=[]}
   // drop empty preamble, and sections with nothing in them stay (the person may fill them)
   const out=secs.filter(s=>s.subs.length||!s.pre);
+  out.forEach(s=>s.subs.forEach(u=>u.blocks.forEach(b=>{delete b._bul;delete b._ind})));
   const title=(items.find(x=>x.k==='p'&&x.head===0&&x.plain)||{}).plain||fileName.replace(/\.docx$/i,'');
   const used=JSON.stringify(out);const keep=pics.filter(p=>used.includes(`[img:${p.key}:`));skip.images+=pics.length-keep.length;
   for(const p of keep)p.bytes=await z.bytes(p.path);
-  return{content:{meta:{},secs:out,refs:[],memos:[]},title:unCaps(title),counts:{...counts,pics:keep.filter(p=>p.bytes).length},skip,start,pics:keep.filter(p=>p.bytes)}}
+  return{content:{meta:{},secs:out,refs:[],memos:[]},title:unCaps(title),counts:{...counts,pics:keep.filter(p=>p.bytes).length},skip,start,pics:keep.filter(p=>p.bytes),
+    choices:{oneLevel,hasTitle:!!titleItem,bullets:BUL,anyBullets:counts.bulParas+counts.bulItems>0}}}
 window.pactImportDocx=importDocx; // for the import test (tools/test_docx_import.py)
 function docxSummary(r){const c=r.counts,s=r.skip,n=(k,one,many)=>`${k} ${k===1?one:many}`;
   const found=`${n(c.secs,'section','sections')}, ${n(c.subs,'subsection','subsections')}, ${n(c.paras,'numbered paragraph','numbered paragraphs')} and ${n(c.items,'list item','list items')}${c.heads?`, plus ${n(c.heads,'heading','headings')} inside subsections`:''}${c.pics?`, and ${n(c.pics,'picture','pictures')}`:''}.`;
@@ -1606,9 +1647,21 @@ function docxSummary(r){const c=r.counts,s=r.skip,n=(k,one,many)=>`${k} ${k===1?
     s.headers&&'page headers and footers (PACT makes its own)',s.footnotes&&n(s.footnotes,'footnote','footnotes'),s.signatures&&n(s.signatures,'signature line','signature lines'),s.comments&&'Word comments'].filter(Boolean);
   const check=[c.typed&&`Typed numbers were removed from ${n(c.typed,'paragraph or list item','paragraphs and list items')}; PACT numbers them itself. Check the list levels.`,
     s.tables&&`${n(s.tables,'table was','tables were')} brought in as plain text, one row per line with “|” between cells.`,
-    c.caps&&`${n(c.caps,'title in ALL CAPS was','titles in ALL CAPS were')} changed to Title Case.`,c.bold&&(c.bold===1?'1 bold line was made a heading inside its subsection.':`${c.bold} bold lines were made headings inside their subsections.`),
+    c.caps&&`${n(c.caps,'title in ALL CAPS was','titles in ALL CAPS were')} changed to Title Case.`,
+    (c.bulParas||c.bulItems)&&`Bullets: ${c.bulParas?`${n(c.bulParas,'bullet was','bullets were')} directly under a heading, so ${c.bulParas===1?'it became a numbered paragraph':'they became numbered paragraphs'}`:''}${c.bulParas&&c.bulItems?'; ':''}${c.bulItems?`${n(c.bulItems,'bullet came','bullets came')} after a lead-in sentence or under another bullet, so ${c.bulItems===1?'it stays a list item':'they stay list items'}`:''}. Change this above if it’s wrong.`,c.bold&&(c.bold===1?'1 bold line was made a heading inside its subsection.':`${c.bold} bold lines were made headings inside their subsections.`),
     s.tracked&&'This file had tracked changes; PACT used the text as if every change were accepted.',c.pics&&'Pictures came in at medium size. Click each one to set its size, add a caption, and check its alt text (what it shows, for screen readers).'].filter(Boolean);
   return`<div class="box"><b>Found:</b> ${found}${left.length?`<p style="margin:6px 0 0"><b>Left out:</b> ${left.join('; ')}.</p>`:''}${check.length?`<p style="margin:6px 0 0"><b>Worth checking:</b></p><ul style="margin:2px 0 0">${check.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}<p style="margin:6px 0 0">Approval names and dates are filled in when you first publish, as with any document brought into PACT. Proofread before publishing.</p></div>`}
+// RM-18.4: the outline the import will create, with the first words of each paragraph, so the
+// choices can be checked and changed before the draft exists.
+function docxOutline(r){const firstWords=t=>{const p=t.replace(/\*\*|__|\*|\[img:[^\]]*\]/g,'').replace(/\s+/g,' ').trim();return p.length>70?p.slice(0,70).replace(/\s\S*$/,'')+'…':p};
+  let si=0,start=r.start||1;
+  return`<details class="box dxo" open><summary><b>Outline preview</b></summary><ol class="dxol">${r.content.secs.map(sec=>{const num=sec.pre?'':roman(start+si++);
+    return`<li><b>${sec.pre?'Preamble':`Section ${num}`}: ${esc(sec.title)}</b><ol>${sec.subs.map((u,ui)=>{let pn=0;
+      return`<li><span class="dxn">${sec.pre?'':`${start+si-1}.${ui+1}`}</span> <b>${esc(u.title)}</b><ul>${u.blocks.slice(0,8).map(b=>`<li>${b.type==='p'&&!sec.pre?`<span class="dxn">${start+si-1}.${ui+1}.${++pn}</span> `:b.type==='h'?'<i>Heading:</i> ':''}${esc(firstWords(b.text))}${b.items.length?` <span class="dxm">(+${b.items.length} list item${b.items.length>1?'s':''})</span>`:''}</li>`).join('')}${u.blocks.length>8?`<li class="dxm">…${u.blocks.length-8} more</li>`:''}</ul></li>`}).join('')}</ol></li>`}).join('')}</ol></details>`}
+function docxChoices(r){const ch=r.choices||{};let h='';
+  if(ch.oneLevel)h+=`<label>The document has one level of headings. Each heading becomes<select id="dxOne"><option value="subs"${ch.oneLevel==='subs'?' selected':''}${ch.hasTitle?'':' disabled'}>a subsection of one section${ch.hasTitle?' named after the Title':' (needs a Title)'}</option><option value="secs"${ch.oneLevel==='secs'?' selected':''}>its own section</option></select></label>`;
+  if(ch.anyBullets)h+=`<label>Bullets<select id="dxBul"><option value="auto"${ch.bullets==='auto'?' selected':''}>Automatic: numbered paragraphs straight under a heading, list items after a lead-in</option><option value="paras"${ch.bullets==='paras'?' selected':''}>All become numbered paragraphs</option><option value="items"${ch.bullets==='items'?' selected':''}>All stay list items</option></select></label>`;
+  return h?`<div class="form dxch">${h}</div>`:''}
 function newDocDialog(deptId){
   gen(`<h2>New document</h2><form class="form" id="fNew"><label>Title<input name="title" required placeholder="For example: Standard Operating Procedures"></label>
   <label>Type<select name="type"><option value="sop">SOP</option><option value="training">Training</option><option value="reference">Reference</option><option value="other">Other</option></select></label>
@@ -1622,7 +1675,11 @@ function newDocDialog(deptId){
   f.from.onchange=()=>{$('#jsonWrap').hidden=f.from.value!=='json';$('#docxWrap').hidden=f.from.value!=='docx'};
   $('#docxFile').onchange=async e=>{const x=e.target.files[0];DX=null;$('#docxOut').innerHTML='';$('#eNew').textContent='';if(!x)return;
     $('#docxOut').innerHTML='<p class="sub2">Reading the document…</p>';
-    try{DX=await importDocx(await x.arrayBuffer(),x.name);if(!f.title.value.trim())f.title.value=DX.title;$('#docxOut').innerHTML=docxSummary(DX)}
+    try{const buf=await x.arrayBuffer(),opt={};
+      const show=async()=>{DX=await importDocx(buf.slice(0),x.name,opt);if(!f.title.value.trim())f.title.value=DX.title;
+        $('#docxOut').innerHTML=docxChoices(DX)+docxSummary(DX)+docxOutline(DX);
+        if($('#dxOne'))$('#dxOne').onchange=e=>{opt.oneLevel=e.target.value;show()};if($('#dxBul'))$('#dxBul').onchange=e=>{opt.bullets=e.target.value;show()}};
+      await show()}
     catch(er){$('#docxOut').innerHTML='';$('#eNew').textContent=er.message||'PACT couldn’t read that Word file.'}};
   $('#jsonFile').onchange=e=>{const x=e.target.files[0];if(x)x.text().then(t=>f.json.value=t)};
   f.onsubmit=async e=>{e.preventDefault();let content;
@@ -1653,7 +1710,7 @@ async function viewAdmin(){
   const adm=isAdminAny();
   if(!adm&&!canGrantAny()&&!canLogoAny()){location.hash='home';return}
   const site=ME.user.is_admin,mine=ME.depts.filter(d=>site||d.role==='admin'),granting=ME.depts.filter(d=>d.can_grant);
-  const tabs=[...(adm||canGrantAny()?[['requests',`Access requests${ME.requests_waiting?` (${ME.requests_waiting})`:''}`],['grants','Read access']]:[]),...(canLogoAny()?[['logos','Logos']]:[]),...(adm?[['people','People and roles']]:[]),...(site?[['depts','Departments'],['mail','Email']]:[]),...(adm?[['log','Activity log']]:[])];
+  const tabs=[...(adm||canGrantAny()?[['requests',`Access requests${ME.requests_waiting?` (${ME.requests_waiting})`:''}`],['grants','Read access']]:[]),...(canLogoAny()?[['logos','Logos']]:[]),...(adm?[['people','People and roles']]:[]),...(site?[['depts','Departments'],['mail','Email'],['backups','Backups']]:[]),...(adm?[['log','Activity log']]:[])];
   if(!tabs.some(t=>t[0]===adminTab))adminTab=tabs[0][0];
   showShell(`${topBar()}<div class="sh-main"><h2>${adm?'Admin':'Department'}</h2><p class="lede">${site?'You’re a site administrator.':adm?'You administer '+mine.map(d=>esc(d.code)).join(', ')+'.':'Settings for the departments where you’re an approver.'}</p>
   <div class="tabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" data-tab="${k}" aria-selected="${k===adminTab}">${l}</button>`).join('')}</div><div id="adm">Loading…</div></div>`);
@@ -1719,6 +1776,18 @@ async function viewAdmin(){
     el.innerHTML=`<div class="box"><b>Add a department</b><form class="form" id="fDept" style="grid-template-columns:140px minmax(0,1fr) auto;align-items:end;margin-top:10px"><label>Code<input name="code" required maxlength="20" placeholder="For example: PW"></label><label>Name<input name="name" required placeholder="For example: Public Works"></label><button class="pri">Add</button><div class="err" id="eDept" style="grid-column:1/-1"></div></form></div>
       <table class="tbl"><thead><tr><th>Code</th><th>Name</th></tr></thead><tbody>${ME.depts.map(d=>`<tr><td>${esc(d.code)}</td><td>${esc(d.name)}</td></tr>`).join('')}</tbody></table>`;
     $('#fDept').onsubmit=async e=>{e.preventDefault();try{await api('POST','/api/admin/depts',Object.fromEntries(new FormData(e.target)));ME=await api('GET','/api/me');viewAdmin()}catch(x){$('#eDept').textContent=x.message}}}
+  if(adminTab==='backups'){const b=await api('GET','/api/admin/backups'),st=b.state||{},kb=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
+    const when=t=>new Date(t).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
+    el.innerHTML=`<p class="lede">PACT backs itself up every night at ${b.hour}:00 and keeps ${b.keep_days} days of backups. Each backup is one file with the database (every document, version, memo, review and account) and the uploaded files. To restore one, follow RESTORE.md in the PACT repository.</p>
+    ${!b.supported?'<p class="reqnote" role="status">This server uses a separate database server, so PACT doesn’t back it up itself. Use that database’s own backups, and back up the uploads folder with them.</p>':b.off?'<p class="reqnote" role="status">Nightly backups are turned off on this server (BACKUP_OFF). You can still make one by hand.</p>':''}
+    <div class="box"><b>Last backup:</b> ${st.last_at?`${esc(when(st.last_at))} · ${st.last_ok?`<span style="color:#2e7d4f;font-weight:700">worked</span>${st.last_size?` (${kb(st.last_size)}, ${st.docs} document${st.docs===1?'':'s'}, ${st.files} file${st.files===1?'':'s'})`:''}`:'<span style="color:#b3261e;font-weight:700">failed</span>'}`:'none yet'}
+      ${st.last_error?`<p class="err" style="margin:6px 0 0">${esc(st.last_error)}</p>`:''}
+      <div class="row2" style="margin-top:10px"><button class="pri" id="bkNow"${b.supported?'':' disabled'}>Back up now</button><span id="bkRes" style="font-size:14px"></span></div>
+      <p class="sub2">Saved in <code>${esc(b.dir)}</code>${b.copy_dir?`, with a second copy in <code>${esc(b.copy_dir)}</code>`:'. Only on this server: set BACKUP_COPY_DIR (or BACKUP_AFTER) to keep a copy somewhere else, so a backup survives losing the server itself'}${b.after?'. A command also sends each backup on after it’s made':''}.</p></div>
+    <h3>Backups</h3>${b.backups.length?`<table class="tbl"><thead><tr><th>Made</th><th>Size</th><th></th></tr></thead><tbody>${b.backups.map(x=>`<tr><td>${esc(when(x.at))}</td><td>${kb(x.size)}</td><td><a href="/api/admin/backups/${encodeURIComponent(x.name)}" download>Download</a></td></tr>`).join('')}</tbody></table>
+      <p class="sub2">A backup holds department-only parts and account details. Keep a downloaded copy as safe as the server: not in a personal cloud account, and not emailed.</p>`:'<p>No backups yet.</p>'}`;
+    $('#bkNow').onclick=async()=>{const r=$('#bkRes');$('#bkNow').disabled=true;r.style.color='';r.textContent='Backing up…';
+      try{const x=await api('POST','/api/admin/backups');adminTab='backups';await viewAdmin();$('#bkRes').textContent=`Done: ${x.name}.${x.warning?' '+x.warning:''}`}catch(e){r.textContent=e.message;r.style.color='#b3261e';$('#bkNow').disabled=false}}}
   if(adminTab==='mail'){const m=await api('GET','/api/admin/mail');
     el.innerHTML=`<p class="lede">PACT sends notices by email as a copy of the 🔔 in the app. County mail filters can hold mail from an outside sender, so the bell is the one to rely on. Emails only say what happened and link back; they never include document text.</p>
     ${m.last_error?`<p class="reqnote" role="status"><span><b>The last email that failed:</b> ${esc(m.last_error.error||'')} (${esc(new Date(m.last_error.at).toLocaleString())})</span></p>`:''}
@@ -2409,6 +2478,7 @@ async function route(){
     await flushSave();SRV=null;$('#docbar').classList.remove('on');
     if(h==='admin')return viewAdmin();
     if(h==='admin-requests'){adminTab='requests';history.replaceState(null,'','#admin');return viewAdmin()}
+    if(h==='admin-backups'){adminTab='backups';history.replaceState(null,'','#admin');return viewAdmin()}
     if(h==='notifications')return viewNotify();
     if(h==='account')return viewAccount(false);
     ME=await api('GET','/api/me');return viewHome();

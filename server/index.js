@@ -10,6 +10,7 @@ const { RANK, makeCtx, rankIn, docAccess, filterRestricted, filterMemos, today }
 const changes = require('./changes');
 const N = require('./notify');
 const D = require('./drafts');
+const B = require('./backup');
 
 const PORT = Number(process.env.PORT || 7228);
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
@@ -1648,6 +1649,29 @@ app.post('/api/password/reset', wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+/* ----- backups (site admins, RM-13) ----- */
+const siteAdmin = (req, what) => { need(req); if (!req.user.is_admin) fail(403, `Only site admins can ${what}.`); };
+app.get('/api/admin/backups', wrap(async (req, res) => {
+  siteAdmin(req, 'see backups');
+  res.json({ state: await B.getState(), backups: B.list(), dir: B.BACKUP_DIR, copy_dir: B.COPY_DIR || null, keep_days: B.KEEP_DAYS, hour: B.HOUR, after: !!B.AFTER,
+    supported: !!B.sqliteFile(), off: process.env.BACKUP_OFF === '1' });
+}));
+app.post('/api/admin/backups', wrap(async (req, res) => {
+  siteAdmin(req, 'make backups');
+  let r;
+  try { r = await B.run('by hand'); } catch (e) { fail(500, `The backup failed: ${e.message}`); }
+  await audit(req, null, 'backup.run', r.name, { size: r.size, docs: r.docs, files: r.files, warning: r.warning || undefined });
+  res.json(r);
+}));
+app.get('/api/admin/backups/:name', wrap(async (req, res) => {
+  siteAdmin(req, 'download backups');
+  const name = String(req.params.name);
+  if (!B.NAME_RE.test(name) || !B.list().some(b => b.name === name)) fail(404, 'Backup not found.');
+  await audit(req, null, 'backup.download', name);
+  res.setHeader('Cache-Control', 'no-store');
+  res.download(path.join(B.BACKUP_DIR, name), name);
+}));
+
 /* ----- mail server (site admins) ----- */
 app.get('/api/admin/mail', wrap(async (req, res) => {
   need(req); if (!req.user.is_admin) fail(403, 'Only site admins can set up email.');
@@ -1688,7 +1712,8 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
 app.use(express.static(path.join(__dirname, '..', 'public'), { index: 'index.html', maxAge: 0 }));
 
 if (require.main === module) {
-  migrate().then(() => { app.listen(PORT, () => console.log(`PACT listening on port ${PORT}`)); N.startScheduler(); setTimeout(purgeOld, 60e3); setInterval(purgeOld, 6 * 3600e3); })
+  migrate().then(() => { app.listen(PORT, () => console.log(`PACT listening on port ${PORT}`)); N.startScheduler(); setTimeout(purgeOld, 60e3); setInterval(purgeOld, 6 * 3600e3);
+    setTimeout(() => B.tick(N).catch(e => console.error('backup:', e.message)), 90e3); setInterval(() => B.tick(N).catch(e => console.error('backup:', e.message)), 5 * 60e3); })
     .catch(e => { console.error(e); process.exit(1); });
 }
 module.exports = { app, migrate, purgeOld };
