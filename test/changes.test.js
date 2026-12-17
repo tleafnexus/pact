@@ -202,3 +202,11 @@ test('full review with no changes, edition history, signed copies, review cycle'
   const bell = (await A('GET', '/api/notifications')).body.items;
   assert.ok(bell.some(n => n.kind === 'doc.review_overdue' && /was due for its full review on 2022-01-01/.test(n.title)));
 });
+
+test('RM-19: publishing is refused when nothing changed', async () => {
+  const r = await A('POST', `/api/docs/${docId}/publish`, { approve_rest: true });
+  assert.equal(r.status, 409); assert.match(r.body.error, /Nothing to publish/);
+  // a header-only change can still be published until RM-14
+  await saveDraft(c => { c.meta.accent = '#123456'; });
+  assert.equal((await A('POST', `/api/docs/${docId}/publish`, { approve_rest: true })).status, 200);
+});

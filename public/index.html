@@ -278,6 +278,21 @@ mark.chw .pic img{outline:4px solid #d9d9d9}
 @media print{a.cite{color:inherit;font-weight:inherit}}.badcite{color:#b00020;font-weight:700}
 .chg{position:relative}.chg::before{content:"";position:absolute;left:calc(-1 * var(--ind,0em) - 18px);top:2px;bottom:2px;width:3px;background:#3a3a3a}
 .chg.all,mark.chw{background:#e3e3e3;color:inherit;box-decoration-break:clone;-webkit-box-decoration-break:clone}mark.chw{padding:0 1px}
+#paged.building{position:absolute;left:-20000px;top:0;visibility:hidden}
+#pgdWait{padding:40px;text-align:center;color:var(--mut);font-size:16px}
+#paged .pagedjs_page{position:relative;background:#fff;color:#151515;margin:0 auto 24px;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+#paged .page{box-shadow:none;margin:0;max-width:none;padding:0 0 0 28px;min-height:0}
+/* Paged.js can't split grid boxes across pages, so printed pages lay paragraphs and list items
+   out as blocks with the number hung in the margin; they look the same. */
+#paged .pp{display:block;position:relative;padding-left:4.2em}#paged .pp>.pn{position:absolute;left:0;top:0}
+#paged .lst li{display:block;position:relative;padding-left:1.8em}#paged .lst li>span:first-child{position:absolute;left:0;top:0}
+#paged .page.phd{padding:6px 0}#paged .page.cover{min-height:9.2in;padding:0}
+#paged .tocl{display:block;text-align:right;font-size:8pt;margin:-2px 0 6px}#paged .tocl a{color:inherit}
+#paged .toc a{display:flex;align-items:baseline;gap:6px}#paged .toc .tt{flex:0 1 auto}#paged .toc .tld{flex:1 1 auto;border-bottom:1.5px dotted #777;transform:translateY(-.25em);min-width:1em}#paged .toc .tpg{flex:0 0 auto;min-width:2.2em;text-align:right}
+#paged .chg.all,#paged mark.chw{background:#e3e3e3;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.pgnum{position:absolute;bottom:.38in;right:.7in;font-size:9pt;color:#333;font-family:var(--pf,Arial,sans-serif)}
+.toc .tld,.toc .tpg{display:none}#paged .toc .tld,#paged .toc .tpg{display:block}
+@media print{body.paging>*:not(#pv),body.paging #pv>*:not(#paged){display:none!important}body.paging #pv{display:block!important;padding:0;background:#fff}body.paging #paged{display:block!important}body.paging #paged .pagedjs_page{box-shadow:none;margin:0}}
 #toTop{position:fixed;right:20px;bottom:20px;z-index:30;box-shadow:0 4px 14px rgba(0,0,0,.18);font-size:14px;padding:8px 14px}
 .tocl{display:none}@media print{#toTop{display:none!important}.tocl{display:block;text-align:right;font-size:8pt;margin:-2px 0 6px}.tocl a{color:inherit}}
 #repPrint{display:none}
@@ -351,9 +366,12 @@ body.chgmode #outline .grip,body.chgmode [data-act=addsec]{display:none}
     <label for="pvSel">Show</label>
     <select id="pvSel"></select>
     <span id="cmpWrap" hidden><label for="cmpSel">Mark changes</label> <select id="cmpSel"></select></span>
+    <label id="pgdWrap" class="chk" hidden title="Lay out the real printed pages, with page numbers and the table of contents filled in"><input type="checkbox" id="pgdOn"> Printed pages</label>
     <span id="pvnote">Each subsection starts a new printed page.</span>
   </div>
   <div id="pages" class="doc"></div>
+  <div id="pgdWait" hidden role="status">Preparing pages…</div>
+  <div id="paged" class="doc" hidden></div>
   <button id="toTop" type="button" hidden>↑ Back to contents</button>
 </div>
 
@@ -406,7 +424,9 @@ body.chgmode #outline .grip,body.chgmode [data-act=addsec]{display:none}
       <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_appr" data-m="appr"> Show approval line</span></label>
       <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_toc" data-m="toc"> Include a table of contents</span></label>
       <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_cover" data-m="cover"> Include a cover page</span></label>
-      <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_back" data-m="back"> Add a blank back page when printing</span></label>
+      <label>Blank back page when printing<select id="f_back" data-m="back"><option value="auto">Automatic: only when the page count is even, so the last sheet’s back is blank</option><option value="always">Always</option><option value="never">Never</option></select></label>
+      <label>Page numbers<select id="f_pgn" data-m="pgnum"><option value="cont">Continuous (1, 2, 3…)</option><option value="sec">By section (V-1, V-2…), so one section can be reprinted</option><option value="none">None</option></select></label>
+      <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_pgof" data-m="pgOf"> Show “of N” (Page 3 of 7)</span></label>
       <label>Cover title (blank uses the document's title)<input type="text" data-m="coverTitle" id="f_ctitle" placeholder="Standard Operating Procedures"></label>
       <label>Cover subtitle (optional)<input type="text" data-m="coverSub" id="f_csub"></label>
       <label>Shade the whole paragraph when more than this much of it changed (%)<input type="number" min="0" max="100" step="5" data-m="chgAll" id="f_chg"></label>
@@ -880,14 +900,19 @@ function coverHTML(){
     ${logoSrc()?`<img src="${esc(logoSrc())}" alt="">`:''}<div class="c-org">${esc(m.org)}</div><div class="c-title">${esc(title)}</div>${m.coverSub?`<div class="c-sub">${esc(m.coverSub)}</div>`:''}${line?`<div class="c-date">${esc(line)}</div>`:''}
     ${dates?`<div class="c-dates">${dates}</div><div class="c-ed">${esc(ed)}</div>`:''}</section>`;
 }
-const backHTML=()=>S.meta.back===false?'':'<section class="page back" aria-hidden="true"><span>Blank back page (prints as an empty page)</span></section>';
+// RM-15: the blank back page is Automatic (only when the page count is even), Always or Never.
+// Older documents stored true/false: true (or unset) becomes Automatic, false stays Never.
+const backMode=()=>{const b=S.meta.back;return b==='always'||b==='never'||b==='auto'?b:b===false?'never':'auto'};
+// The continuous preview can't count pages, so it shows the back page only when it's Always;
+// printed pages (pagedPrint) add it themselves when it's needed.
+const backHTML=()=>backMode()==='always'?'<section class="page back" aria-hidden="true"><span>Blank back page (prints as an empty page)</span></section>':'';
 /* ----- table of contents: built from the outline, so it renumbers itself ----- */
 function tocHTML(){
   if(S.meta.toc===false||!S.secs.length)return'';
   return`<section class="page toc" id="r-toc"><h2>Table of Contents</h2>
-  ${S.secs.map((s,si)=>`<div class="tsec"><a href="#r-${s.id}" data-go="${s.subs[0]?.id||s.id}">${s.pre?(s.placeholder?'Preamble':esc(s.title)||'Preamble'):`Section ${roman(secNum(si))} – ${s.placeholder?'Restricted':esc(s.title)}`}</a>${s.restricted&&!s.placeholder?' <span class="tdep">Department only</span>':''}</div>
-    <ol class="tsub">${s.subs.map((u,ui)=>`<li><a href="#r-${u.id}" data-go="${u.id}"><span>${subNum(si,ui)}</span>${u.placeholder?'<i>Restricted</i>':esc(u.title)}</a></li>`).join('')}</ol>`).join('')}
-  ${S.refs.length?`<div class="tsec"><a href="#r-wc" data-go="wc">Works Cited</a></div>`:''}</section>`;
+  ${S.secs.map((s,si)=>`<div class="tsec"><a href="#r-${s.id}" data-go="${s.subs[0]?.id||s.id}"><span class="tt">${s.pre?(s.placeholder?'Preamble':esc(s.title)||'Preamble'):`Section ${roman(secNum(si))} – ${s.placeholder?'Restricted':esc(s.title)}`}</span><span class="tld"></span><span class="tpg" data-pg="${s.subs[0]?.id||s.id}"></span></a>${s.restricted&&!s.placeholder?' <span class="tdep">Department only</span>':''}</div>
+    <ol class="tsub">${s.subs.map((u,ui)=>`<li><a href="#r-${u.id}" data-go="${u.id}"><span>${subNum(si,ui)}</span><span class="tt">${u.placeholder?'<i>Restricted</i>':esc(u.title)}</span><span class="tld"></span><span class="tpg" data-pg="${u.id}"></span></a></li>`).join('')}</ol>`).join('')}
+  ${S.refs.length?`<div class="tsec"><a href="#r-wc" data-go="wc"><span class="tt">Works Cited</span><span class="tld"></span><span class="tpg" data-pg="wc"></span></a></div>`:''}</section>`;
 }
 function signoff(r){if(!DV())return'';
   return`<div class="rvs${r.approved?' ok':''}">${r.approved?`Signed off by ${esc(r.approved_by)}`:'Needs sign-off before this version can be published'}${SRV.can.approve?(r.approved?`<button data-rv="${r.id}" data-on="0">Undo sign-off</button>`:`<button class="pri" data-rv="${r.id}" data-on="1">Sign off</button>`):''}</div>`}
@@ -895,6 +920,71 @@ function signoff(r){if(!DV())return'';
 const FONTS={arial:'Arial,"Liberation Sans",Helvetica,sans-serif',calibri:'Calibri,Carlito,"Segoe UI",sans-serif',source:'"Source Sans 3",Verdana,sans-serif'};
 // Bernalillo County brand colors (brand guide, color palette).
 const BRAND=[['Bosque Green','#285952'],['Cypress','#013942'],['Sage','#96aa94'],['Terracotta','#e47756'],['Black','#3d3935']];
+/* ----- printed pages (RM-15, RM-16) -----
+   Paged.js (served by PACT at /vendor/paged.js) lays the preview out as real letter-size pages.
+   Then PACT counts them, adds the blank back page if it's needed, writes the page numbers and fills
+   in the table of contents. Printing and Save as PDF print those same pages, so the count, the
+   numbers and the contents always match the paper. The browser-only copy has no Paged.js and
+   prints the old way. */
+let PG=null; // { total, numbered, prev } once laid out
+// Only the page size and where pages break go through Paged.js; the look of the pages is in the
+// main stylesheet under #paged.
+const PAGED_CSS=`@page{size:letter;margin:.6in .7in .75in}
+section.page[data-k]{break-before:page}section.page[data-k="cover"]{break-before:auto}
+section.page[data-k] .hd{break-inside:avoid}section.page[data-k] p{orphans:2;widows:2}`;
+function loadPaged(){if(window.Paged)return Promise.resolve(true);if(!SRV||!location.protocol.startsWith('http'))return Promise.resolve(false);
+  return new Promise(r=>{const x=document.createElement('script');x.src='/vendor/paged.js';x.onload=()=>r(!!window.Paged);x.onerror=()=>r(false);document.head.appendChild(x)})}
+const lowRoman=n=>roman(n).toLowerCase();
+async function buildPaged(){
+  if(!await loadPaged())return null;
+  // Paged.js measures as it lays out, so the pages are built visible but off to the side.
+  const box=$('#paged'),wait=$('#pgdWait');wait.hidden=false;box.innerHTML='';box.hidden=false;box.classList.add('building');
+  await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,30)));
+  // What each subsection page is: preamble or which section.
+  const kind={};S.secs.forEach((s,si)=>s.subs.forEach(u=>kind[u.id]=s.pre?{k:'pre'}:{k:'body',sec:roman(secNum(si)),sid:s.id}));
+  const src=$('#pages').cloneNode(true);
+  src.querySelectorAll('.cp,.rvs,.rvn,.sgb,.rsg,button,.page.back').forEach(x=>x.remove());
+  src.querySelectorAll(':scope>section.page').forEach(p=>{const id=p.id.replace(/^r-/,'');
+    const k=p.id==='r-cover'?{k:'cover'}:p.id==='r-summary'?{k:'sum'}:p.id==='r-toc'?{k:'toc'}:p.id==='r-wc'?{k:'wc'}:kind[id]||{k:'body'};
+    p.dataset.k=k.k;if(k.sec){p.dataset.sec=k.sec}});
+  const frag=document.createDocumentFragment();[...src.childNodes].forEach(n=>frag.appendChild(n));
+  if(PG&&PG.prev)try{PG.prev.polisher.destroy()}catch(e){}
+  const prev=new Paged.Previewer(),t0=performance.now();
+  let flow;try{flow=await prev.preview(frag,[{'pact-pages.css':PAGED_CSS}],box)}catch(e){wait.hidden=true;box.classList.remove('building');box.hidden=true;alertBar('Laying out the printed pages failed: '+e.message);return null}
+  box.classList.remove('building');if(!($('#pgdOn')&&$('#pgdOn').checked)&&!document.body.classList.contains('paging'))box.hidden=true;
+  // RM-15: blank back page. Automatic adds one only when the count is even.
+  const mode=backMode(),count=()=>prev.chunker.pages.length;
+  if(mode==='always'||(mode==='auto'&&count()%2===0)){prev.chunker.addPage(true);const pg=prev.chunker.pages[count()-1];pg.element.classList.add('pg-blank')}
+  // RM-16: page numbers. Cover, contents, summary of changes and blank pages aren't numbered;
+  // preamble pages get i, ii…; the rest 1, 2, 3… or V-1, V-2… by section.
+  const style=S.meta.pgnum||'cont',pages=[...box.querySelectorAll('.pagedjs_page')],info=pages.map(el=>{
+    const f=el.querySelector('.pagedjs_page_content [data-k]');return el.classList.contains('pg-blank')||!f?{k:'blank'}:{k:f.dataset.k,sec:f.dataset.sec}});
+  let n=0,pn=0;const bySec={},lab=new Array(pages.length).fill('');
+  info.forEach((x,i)=>{if(x.k==='pre')lab[i]=lowRoman(++pn);else if(x.k==='body'||x.k==='wc'){n++;if(style==='sec'){const key=x.k==='wc'?'WC':x.sec;bySec[key]=(bySec[key]||0)+1;lab[i]=`${key}-${bySec[key]}`}else lab[i]=String(n)}});
+  const totalOf=i=>{const x=info[i];if(x.k==='pre')return pn;if(style==='sec')return bySec[x.k==='wc'?'WC':x.sec];return n};
+  pages.forEach((el,i)=>{el.querySelectorAll('.pgnum').forEach(z=>z.remove());if(style==='none'||!lab[i])return;
+    const d=document.createElement('div');d.className='pgnum';d.textContent=`Page ${lab[i]}${S.meta.pgOf?` of ${info[i].k==='pre'?lowRoman(totalOf(i)):totalOf(i)}`:''}`;el.appendChild(d)});
+  // Contents: the page each section and subsection starts on (RM-16.3).
+  box.querySelectorAll('.tpg[data-pg]').forEach(t=>{const id=t.dataset.pg,tg=box.querySelector(`[id="r-${id}"]`);if(!tg){t.textContent='';return}
+    const i=pages.indexOf(tg.closest('.pagedjs_page'));t.textContent=style==='none'||i<0?'':lab[i]});
+  PG={total:pages.length,numbered:n,prev,ms:Math.round(performance.now()-t0)};
+  wait.hidden=true;return PG;
+}
+async function showPaged(on){
+  const b=$('#pgdOn');if(b)b.checked=on;
+  if(!on){$('#paged').hidden=true;$('#pages').hidden=false;$('#pvnote').textContent='Each subsection starts a new printed page.';return}
+  const r=await buildPaged();if(!r){if(b)b.checked=false;return}
+  $('#pages').hidden=true;$('#paged').hidden=false;
+  $('#pvnote').textContent=`${r.total} printed page${r.total===1?'':'s'}${backMode()!=='never'&&$('#paged .pg-blank')?', including a blank back page':''}.`;
+}
+async function printPaged(){
+  setMode('prev');
+  if(await loadPaged()){const on=$('#pgdOn')&&$('#pgdOn').checked;const r=on&&PG?PG:await buildPaged();
+    if(r){document.body.classList.add('paging');$('#paged').hidden=false;$('#pages').hidden=true;
+      const done=()=>{document.body.classList.remove('paging');window.removeEventListener('afterprint',done);if(!($('#pgdOn')&&$('#pgdOn').checked))showPaged(false)};
+      window.addEventListener('afterprint',done);setTimeout(()=>{try{window.print()}catch(x){}},60);return}}
+  // browser-only copy: the browser lays out the pages itself
+  setTimeout(()=>{try{window.print()}catch(x){}},50)}
 /* Back to contents (RM-17): a small button once you've scrolled past the table of contents; with
    no table of contents shown, it goes back to the top. Hidden when printing; PDFs get a
    "Contents" link under each subsection's header instead. */
@@ -907,7 +997,8 @@ function toTopPaint(){const b=$('#toTop');if(!b)return;const pv=$('#pv');
 document.addEventListener('scroll',()=>toTopPaint(),{capture:true,passive:true});
 document.addEventListener('click',e=>{if(e.target.id!=='toTop'&&!e.target.closest('.tocl a'))return;e.preventDefault();const t=topTarget();if(!t)return;
   t.scrollIntoView({block:'start'});t.setAttribute('tabindex','-1');t.focus({preventScroll:true})});
-function renderPreview(){refMap();setTimeout(toTopPaint,0);document.documentElement.style.setProperty('--pf',FONTS[S.meta.font]||FONTS.arial);
+function renderPreview(){refMap();setTimeout(toTopPaint,0);
+  $('#pgdWrap').hidden=!SRV;if($('#pgdOn')&&$('#pgdOn').checked){clearTimeout(renderPreview.t);renderPreview.t=setTimeout(()=>showPaged(true),400)}document.documentElement.style.setProperty('--pf',FONTS[S.meta.font]||FONTS.arial);
   const v=$('#pvSel').value||'all';
   $('#pvSel').innerHTML=`<option value="all">Whole manual</option>`+S.secs.map((s,si)=>`<option value="${s.id}">${s.pre?'Preamble':'Section '+roman(secNum(si))}: ${s.placeholder?'Restricted':esc(s.title)}</option>`).join('');
   $('#pvSel').value=S.secs.some(s=>s.id===v)?v:'all';
@@ -1041,13 +1132,14 @@ document.addEventListener('dragend',()=>{drag=null;clearMark();document.querySel
 $('#mEdit').onclick=()=>setMode('edit');$('#mPrev').onclick=()=>setMode('prev');
 $('#bUndo').onclick=undo;$('#bRedo').onclick=redo;
 $('#pvSel').onchange=renderPreview;
-$('#bPrint').onclick=()=>{setMode('prev');$('#pvnote').textContent=SRV?'To make a PDF, choose "Save as PDF" as the printer.':'Choose "Save as PDF" as the printer. If no print window opens, you are inside the Claude viewer, which blocks printing: open the page on Nexus or from the downloaded file.';setTimeout(()=>{try{window.print()}catch(x){}},50)};
+$('#bPrint').onclick=()=>{setMode('prev');$('#pvnote').textContent=SRV?'To make a PDF, choose "Save as PDF" as the printer.':'Choose "Save as PDF" as the printer. If no print window opens, you are inside the Claude viewer, which blocks printing: open the page on Nexus or from the downloaded file.';printPaged()};
+$('#pgdOn').onchange=e=>showPaged(e.target.checked);
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('.ov').classList.remove('open'));
 document.querySelectorAll('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.target===o)o.classList.remove('open')}));
 
 function drawHead(){
   const m=S.meta;$('#f_org').value=m.org||'';$('#f_doc').value=m.doc||'';$('#f_start').value=m.start||1;$('#f_accent').value=m.accent||'#1d4f7a';$('#f_font').value=m.font||'arial';document.documentElement.style.setProperty('--pf',FONTS[m.font]||FONTS.arial);
-  $('#swatches').innerHTML=BRAND.map(([n,c])=>`<button type="button" class="sw" data-sw="${c}" title="${n} ${c}" aria-label="${n}" style="background:${c}"${(m.accent||'').toLowerCase()===c?' aria-pressed="true"':''}></button>`).join('');$('#f_appr').checked=!!m.appr;$('#f_chg').value=m.chgAll??50;$('#f_rw').value=m.rwPct??60;$('#f_due').checked=m.coverDue!==false;$('#f_toc').checked=m.toc!==false;$('#f_cover').checked=m.cover!==false;$('#f_back').checked=m.back!==false;$('#f_ctitle').value=m.coverTitle||'';$('#f_csub').value=m.coverSub||'';
+  $('#swatches').innerHTML=BRAND.map(([n,c])=>`<button type="button" class="sw" data-sw="${c}" title="${n} ${c}" aria-label="${n}" style="background:${c}"${(m.accent||'').toLowerCase()===c?' aria-pressed="true"':''}></button>`).join('');$('#f_appr').checked=!!m.appr;$('#f_chg').value=m.chgAll??50;$('#f_rw').value=m.rwPct??60;$('#f_due').checked=m.coverDue!==false;$('#f_toc').checked=m.toc!==false;$('#f_cover').checked=m.cover!==false;$('#f_back').value=backMode();$('#f_pgn').value=m.pgnum||'cont';$('#f_pgof').checked=!!m.pgOf;$('#f_ctitle').value=m.coverTitle||'';$('#f_csub').value=m.coverSub||'';
   document.querySelectorAll('#lays button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lay===(m.layout||'classic')));
   const lm=logoMode();$('#lmWrap').hidden=!SRV;$('#f_lmode').value=lm;$('#lfWrap').hidden=!!SRV&&lm!=='own';$('#logoRm').hidden=!!SRV;
   // Preview a numbered section's header (the selected one if it's numbered): preamble pages have
@@ -1060,7 +1152,7 @@ function drawHead(){
 }
 $('#bHead').onclick=()=>{drawHead();$('#ovHead').classList.add('open')};
 $('#lays').onclick=e=>{const b=e.target.closest('[data-lay]');if(!b)return;snap();S.meta.layout=b.dataset.lay;drawHead();renderAll();save()};
-$('#ovHead').addEventListener('input',e=>{const k=e.target.dataset.m;if(!k)return;snap();S.meta[k]=['appr','toc','cover','back','coverDue'].includes(k)?e.target.checked:k==='rwPct'?Math.min(100,Math.max(10,parseInt(e.target.value)||60)):k==='chgAll'?Math.min(100,Math.max(0,parseInt(e.target.value)||0)):k==='start'?Math.max(1,parseInt(e.target.value)||1):e.target.value;
+$('#ovHead').addEventListener('input',e=>{const k=e.target.dataset.m;if(!k)return;snap();S.meta[k]=['appr','toc','cover','coverDue','pgOf'].includes(k)?e.target.checked:k==='rwPct'?Math.min(100,Math.max(10,parseInt(e.target.value)||60)):k==='chgAll'?Math.min(100,Math.max(0,parseInt(e.target.value)||0)):k==='start'?Math.max(1,parseInt(e.target.value)||1):e.target.value;
   const keep=e.target;drawHead();keep.focus();renderAll();save()});
 $('#f_logo').onchange=e=>{const f=e.target.files[0];if(!f)return;if(f.size>1.5e6){$('#hpv').insertAdjacentHTML('afterbegin','<p style="color:#b00">That image is over 1.5 MB. Please use a smaller logo.</p>');return}
   const r=new FileReader();r.onload=()=>{snap();S.meta.logo=r.result;if(SRV)S.meta.logoMode='own';drawHead();renderAll();save()};r.readAsDataURL(f)};

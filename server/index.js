@@ -802,6 +802,13 @@ app.post('/api/docs/:id/publish', wrap(async (req, res) => {
     await closeAssignments(doc.id, version);
     return res.json({ version, changed: list.length, baseline: true, filled });
   }
+  // RM-19: no empty publishes. Until header changes live outside the draft (RM-14), a change to the
+  // header template, section titles or works cited still counts as something to publish.
+  if (doc.latest_version && !list.length) {
+    const prior = await versionContent(doc.id, doc.latest_version);
+    const bare = c => JSON.stringify({ meta: c.meta || {}, refs: c.refs || [], secs: (c.secs || []).map(x => ({ ...x, subs: (x.subs || []).map(u => { const y = { ...u }; delete y.by; delete y.date; delete y.note; delete y.rw; return y; }) })) });
+    if (bare(prior) === bare(draft)) fail(409, 'Nothing to publish: the draft is the same as the current version. To record a review with no changes, use Mark as fully reviewed in History.');
+  }
   const open = list.filter(c => !c.approved);
   if (open.length && !req.body.approve_rest) return res.status(409).json({ error: `${open.length} changed subsection${open.length > 1 ? 's still need' : ' still needs'} sign-off.`, open: open.map(c => c.id) });
   let eff = req.body.effective_on || null;
@@ -1709,6 +1716,8 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
   console.error(err);
   res.status(500).json({ error: 'Something went wrong on the server.' });
 });
+// Paged.js lays out real printed pages (RM-15/16). Served from PACT itself, never an outside site.
+app.get('/vendor/paged.js', (req, res) => { res.setHeader('Cache-Control', 'public, max-age=86400'); res.sendFile(path.join(__dirname, '..', 'node_modules', 'pagedjs', 'dist', 'paged.js')); });
 app.use(express.static(path.join(__dirname, '..', 'public'), { index: 'index.html', maxAge: 0 }));
 
 if (require.main === module) {

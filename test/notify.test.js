@@ -83,6 +83,9 @@ test('drafts: sent for approval, sent back, published to followers; emails carry
   await A('POST', `/api/docs/${docId}/publish`, { approve_rest: true });
   assert.equal((await V('PUT', `/api/docs/${docId}/follow`, { follow: true })).body.following, true);
   assert.equal((await V('GET', `/api/docs/${docId}`)).body.following, true);
+  const d2 = (await A('GET', `/api/docs/${docId}`)).body;
+  d2.content.secs[0].subs[0].blocks[0].text = 'Wording that changed';
+  await A('PUT', `/api/docs/${docId}/draft`, { content: d2.content, rev: d2.rev });
   await A('POST', `/api/docs/${docId}/publish`, { approve_rest: true });
   const vn = (await bell(V)).items.find(x => x.kind === 'doc.published');
   assert.ok(vn && /Edition 1, Change 1 of “Leave Policy” was published/.test(vn.title));
