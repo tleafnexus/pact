@@ -935,7 +935,17 @@ section.page[data-k] .hd{break-inside:avoid}section.page[data-k] p{orphans:2;wid
 function loadPaged(){if(window.Paged)return Promise.resolve(true);if(!SRV||!location.protocol.startsWith('http'))return Promise.resolve(false);
   return new Promise(r=>{const x=document.createElement('script');x.src='/vendor/paged.js';x.onload=()=>r(!!window.Paged);x.onerror=()=>r(false);document.head.appendChild(x)})}
 const lowRoman=n=>roman(n).toLowerCase();
-async function buildPaged(){
+// Only one layout at a time: a long document takes several seconds, and anything that redraws the
+// preview meanwhile (the compare marks arriving, switching sections, Print) asks for another. A
+// second one starting mid-layout would wipe the pages the first is measuring, so requests wait,
+// and several waiting share one fresh layout.
+let pgRun=null,pgNext=null;
+function buildPaged(){
+  if(pgNext)return pgNext;
+  if(!pgRun){pgRun=buildPagedNow().finally(()=>{pgRun=null});return pgRun}
+  pgNext=pgRun.catch(()=>null).then(()=>{pgNext=null;pgRun=buildPagedNow().finally(()=>{pgRun=null});return pgRun});
+  return pgNext}
+async function buildPagedNow(){
   if(!await loadPaged())return null;
   // Paged.js measures as it lays out, so the pages are built visible but off to the side.
   const box=$('#paged'),wait=$('#pgdWait');wait.hidden=false;box.innerHTML='';box.hidden=false;box.classList.add('building');
@@ -979,7 +989,7 @@ async function showPaged(on){
 }
 async function printPaged(){
   setMode('prev');
-  if(await loadPaged()){const on=$('#pgdOn')&&$('#pgdOn').checked;const r=on&&PG?PG:await buildPaged();
+  if(await loadPaged()){const on=$('#pgdOn')&&$('#pgdOn').checked;const r=on&&PG&&!pgRun&&!pgNext?PG:await (pgNext||pgRun||buildPaged());
     if(r){document.body.classList.add('paging');$('#paged').hidden=false;$('#pages').hidden=true;
       const done=()=>{document.body.classList.remove('paging');window.removeEventListener('afterprint',done);if(!($('#pgdOn')&&$('#pgdOn').checked))showPaged(false)};
       window.addEventListener('afterprint',done);setTimeout(()=>{try{window.print()}catch(x){}},60);return}}
