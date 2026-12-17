@@ -206,7 +206,61 @@ test('full review with no changes, edition history, signed copies, review cycle'
 test('RM-19: publishing is refused when nothing changed', async () => {
   const r = await A('POST', `/api/docs/${docId}/publish`, { approve_rest: true });
   assert.equal(r.status, 409); assert.match(r.body.error, /Nothing to publish/);
-  // a header-only change can still be published until RM-14
+  // a header change saved into the draft is ignored: the header isn't part of the draft (RM-14)
   await saveDraft(c => { c.meta.accent = '#123456'; });
+  assert.equal((await A('POST', `/api/docs/${docId}/publish`, { approve_rest: true })).status, 409);
+  // the first section number is content, so it still publishes
+  await saveDraft(c => { c.meta.start = 3; });
   assert.equal((await A('POST', `/api/docs/${docId}/publish`, { approve_rest: true })).status, 200);
+});
+
+test('RM-14: the header is a setting: no version, no change number, applies everywhere, logged', async () => {
+  const before = (await A('GET', `/api/docs/${docId}/versions`)).body;
+  const pub = (await A('GET', `/api/docs/${docId}?view=published`)).body;
+  assert.equal(pub.content.meta.start, 3, 'start stays content');
+  const h = { ...pub.content.meta, accent: '#0e5a8a', org: 'Bernalillo County Emergency Communications', layout: 'modern' }; delete h.start;
+  const O2 = O; // a reader can't change it
+  assert.equal((await O2('PUT', `/api/docs/${docId}/header`, { header: h })).status, 403);
+  const r = await A('PUT', `/api/docs/${docId}/header`, { header: { ...h, start: 9 } });
+  assert.equal(r.status, 200); assert.equal(r.body.changed, 3);
+  assert.equal((await A('GET', `/api/docs/${docId}/versions`)).body.length, before.length, 'no new version');
+  for (const q of ['?view=published', '', `?version=1`]) {
+    const d = (await A('GET', `/api/docs/${docId}${q}`)).body;
+    assert.equal(d.content.meta.accent, '#0e5a8a', q || 'draft'); assert.equal(d.content.meta.layout, 'modern');
+  }
+  assert.equal((await A('GET', `/api/docs/${docId}?view=published`)).body.content.meta.start, 3, 'the header can’t change the first section number');
+  const p2 = (await A('GET', `/api/docs/${docId}?view=published`)).body;
+  assert.equal(p2.dates.last_changed, pub.dates.last_changed); assert.equal(p2.dates.change_no, pub.dates.change_no);
+  const hist = (await A('GET', `/api/docs/${docId}/header-history`)).body;
+  assert.equal(hist.length, 1); assert.equal(hist[0].by, 'Ada Admin');
+  assert.deepEqual(hist[0].changes.map(c => c.key).sort(), ['accent', 'layout', 'org']);
+  assert.equal(hist[0].changes.find(c => c.key === 'accent').from, pub.content.meta.accent);
+  // a draft saved with old header values doesn't undo it
+  await saveDraft(c => { c.meta.accent = '#ffffff'; });
+  assert.equal((await A('GET', `/api/docs/${docId}`)).body.content.meta.accent, '#0e5a8a');
+});
+
+test('RM-14.5/14.6: default headers for new documents, and applying a department default', async () => {
+  const me = (await A('GET', '/api/me')).body, deptId = me.depts[0].id;
+  assert.equal((await O('PUT', '/api/header-default', { header: { accent: '#111111' } })).status, 403);
+  await A('PUT', '/api/header-default', { header: { accent: '#222222', layout: 'minimal', org: 'ignored' } });
+  await A('PUT', `/api/depts/${deptId}/header-default`, { header: { accent: '#333333', pgnum: 'sec' } });
+  const id = (await A('POST', '/api/docs', { dept_id: deptId, title: 'New one', type: 'training', content: { meta: { accent: '#999999', org: 'From file' }, secs: [], refs: [] } })).body.id;
+  const m = (await A('GET', `/api/docs/${id}`)).body.content.meta;
+  assert.equal(m.accent, '#333333', 'department beats county'); assert.equal(m.layout, 'minimal', 'county beats built-in'); assert.equal(m.pgnum, 'sec');
+  assert.equal(m.org, 'Human Resources'); assert.equal(m.doc, 'Training');
+  const id2 = (await A('POST', '/api/docs', { dept_id: deptId, title: 'Kept', type: 'other', keep_header: true, content: { meta: { accent: '#999999', org: 'From file' }, secs: [], refs: [] } })).body.id;
+  const m2 = (await A('GET', `/api/docs/${id2}`)).body.content.meta;
+  assert.equal(m2.accent, '#999999'); assert.equal(m2.org, 'From file');
+  // apply the department default to chosen documents, after a preview
+  const pv = (await A('POST', `/api/depts/${deptId}/header-default/apply`, { preview: true })).body;
+  const row = pv.docs.find(x => x.id === docId);
+  assert.ok(row.changes.some(c => c.key === 'accent' && c.to === '#333333'));
+  assert.equal(pv.docs.find(x => x.id === id).changes.length, 0, 'already matches');
+  assert.equal((await A('GET', `/api/docs/${docId}`)).body.content.meta.accent, '#0e5a8a', 'preview changes nothing');
+  const ap = (await A('POST', `/api/depts/${deptId}/header-default/apply`, { doc_ids: [docId] })).body;
+  assert.equal(ap.applied, 1);
+  assert.equal((await A('GET', `/api/docs/${docId}`)).body.content.meta.accent, '#333333');
+  assert.equal((await A('GET', `/api/docs/${id2}`)).body.content.meta.accent, '#999999', 'not chosen');
+  assert.ok((await A('GET', `/api/docs/${docId}/header-history`)).body[0].from_default);
 });

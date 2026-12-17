@@ -273,6 +273,19 @@ const migrations = [
     });
     await k.schema.alterTable('assignments', t => { t.boolean('include_sugg').notNullable().defaultTo(false); });
   },
+  async function headerSetting(k) {
+    // RM-14: the header template is a document setting, outside the draft. Existing documents take
+    // the header their draft has now; drafts keep only the first section number.
+    await k.schema.alterTable('docs', t => { t.text('header', 'longtext').nullable(); });
+    await k.schema.alterTable('departments', t => { t.text('header_default').nullable(); });
+    const docs = await k('docs').select('id', 'draft');
+    for (const d of docs) {
+      let c; try { c = JSON.parse(d.draft); } catch (e) { continue; }
+      const meta = c.meta || {}, header = { ...meta }; delete header.start;
+      c.meta = meta.start ? { start: meta.start } : {};
+      await k('docs').where({ id: d.id }).update({ header: JSON.stringify(header), draft: JSON.stringify(c) });
+    }
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.

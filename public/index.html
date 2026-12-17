@@ -434,7 +434,8 @@ body.chgmode #outline .grip,body.chgmode [data-act=addsec]{display:none}
       <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_due" data-m="coverDue"> Show “Next review due” on the cover</span></label>
     </div>
     <div class="hpv" id="hpv"></div>
-    <div class="dfoot"><button id="logoRm">Remove logo</button><button class="pri" data-close>Done</button></div>
+    <div class="dfoot" id="hFootLocal"><button id="logoRm">Remove logo</button><button class="pri" data-close>Done</button></div>
+    <div class="dfoot" id="hFootSrv" hidden><span id="hNote" class="sub2" style="margin-right:auto"></span><button id="hHist" type="button">Header history</button><button type="button" id="hCancel">Cancel</button><button class="pri" id="hSave" type="button">Save header</button></div>
   </div>
 </div>
 
@@ -1160,14 +1161,37 @@ function drawHead(){
   $('#hpv').innerHTML=(si>=0?header(si,S.secs[si],0,S.secs[si].subs[0]):'<p>Add a numbered section with a subsection to see the header.</p>')
     +(pi>=0?`<p class="hpvlab">Preamble pages (same for every style)</p>${header(pi,S.secs[pi],0,S.secs[pi].subs[0])}`:'');
 }
-$('#bHead').onclick=()=>{drawHead();$('#ovHead').classList.add('open')};
-$('#lays').onclick=e=>{const b=e.target.closest('[data-lay]');if(!b)return;snap();S.meta.layout=b.dataset.lay;drawHead();renderAll();save()};
+/* On the server the header is a setting of the document (RM-14), not part of the draft. Edits here
+   show in the preview straight away, but only Save header keeps them: that applies them at once to
+   the published copy, every draft and printouts, with no new version. Cancel puts them back. The
+   first section number is content, so it still saves into the draft. */
+let HSNAP=null,HDIRTY=false;
+const hCan=()=>!SRV||!!SRV.can_header;
+const startEditable=()=>!SRV||(SRV.view==='draft'&&SRV.can.edit);
+function hState(){if(!SRV)return;$('#hFootLocal').hidden=true;$('#hFootSrv').hidden=false;$('#hSave').disabled=!HDIRTY;$('#hHist').hidden=!SRV.can.member;
+  $('#hNote').textContent=!hCan()?'Only approvers can change the header.':HDIRTY?'Not saved yet. Saving applies it now to the published copy, every draft and printouts, with no new version.':'Changes here don’t need sign-off and don’t publish a new version.';
+  $('#ovHead').querySelectorAll('input,select,#lays button,#swatches button').forEach(x=>{x.disabled=x.id==='f_start'?!startEditable():!hCan()})}
+function hsave(k){if(!SRV){save();return}if(k==='start'){if(startEditable())save();return}HDIRTY=true;hState()}
+const hKeys=m=>{const h={...m};delete h.start;return h};
+new MutationObserver(()=>{if(!$('#ovHead').classList.contains('open')&&HDIRTY&&HSNAP){S.meta={...HSNAP,start:S.meta.start};HDIRTY=false;drawHead();renderAll()}}).observe($('#ovHead'),{attributes:true,attributeFilter:['class']});
+$('#bHead').onclick=()=>{HSNAP=JSON.parse(JSON.stringify(S.meta));HDIRTY=false;drawHead();hState();$('#ovHead').classList.add('open')};
+$('#hCancel').onclick=()=>$('#ovHead').classList.remove('open');
+$('#hSave').onclick=async()=>{$('#hSave').disabled=true;try{const r=await api('PUT',`/api/docs/${SRV.doc.id}/header`,{header:hKeys(S.meta)});HDIRTY=false;HSNAP=JSON.parse(JSON.stringify(S.meta));$('#ovHead').classList.remove('open');
+  barNote(r.changed?'Header saved. It applies now to the published copy, every draft and change draft, and printouts. No new version was published.':'Nothing in the header changed.')}catch(x){$('#hNote').textContent=x.message;$('#hSave').disabled=false}};
+$('#hHist').onclick=headerHistoryDialog;
+async function headerHistoryDialog(){let L;try{L=await api('GET',`/api/docs/${SRV.doc.id}/header-history`)}catch(x){alert2(x);return}
+  const v=x=>x===null||x===undefined||x===''?'(none)':x===true?'on':x===false?'off':String(x);
+  gen(`<h2>Header history</h2><p class="sub2">${esc(SRV.doc.title)}. Header changes don’t publish versions, so they’re listed here, separate from the version history.</p>
+    ${L.length?`<table class="tbl"><thead><tr><th>When</th><th>Who</th><th>What changed</th></tr></thead><tbody>${L.map(r=>`<tr><td style="white-space:nowrap">${esc(new Date(r.at).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}))}</td><td>${esc(r.by)}${r.from_default?'<br><span class="sub2">from the department default</span>':''}</td>
+      <td>${r.changes.map(c=>`<div><b>${esc(c.label[0].toUpperCase()+c.label.slice(1))}:</b> ${esc(v(c.from))} → ${esc(v(c.to))}</div>`).join('')}</td></tr>`).join('')}</tbody></table>`:'<p>No header changes yet.</p>'}
+    <div class="dfoot"><button class="pri" data-close>Close</button></div>`)}
+$('#lays').onclick=e=>{const b=e.target.closest('[data-lay]');if(!b)return;snap();S.meta.layout=b.dataset.lay;drawHead();renderAll();hsave('layout')};
 $('#ovHead').addEventListener('input',e=>{const k=e.target.dataset.m;if(!k)return;snap();S.meta[k]=['appr','toc','cover','coverDue','pgOf'].includes(k)?e.target.checked:k==='rwPct'?Math.min(100,Math.max(10,parseInt(e.target.value)||60)):k==='chgAll'?Math.min(100,Math.max(0,parseInt(e.target.value)||0)):k==='start'?Math.max(1,parseInt(e.target.value)||1):e.target.value;
-  const keep=e.target;drawHead();keep.focus();renderAll();save()});
+  const keep=e.target;drawHead();hState();keep.focus();renderAll();hsave(k)});
 $('#f_logo').onchange=e=>{const f=e.target.files[0];if(!f)return;if(f.size>1.5e6){$('#hpv').insertAdjacentHTML('afterbegin','<p style="color:#b00">That image is over 1.5 MB. Please use a smaller logo.</p>');return}
-  const r=new FileReader();r.onload=()=>{snap();S.meta.logo=r.result;if(SRV)S.meta.logoMode='own';drawHead();renderAll();save()};r.readAsDataURL(f)};
-$('#swatches').onclick=e=>{const b=e.target.closest('[data-sw]');if(!b)return;snap();S.meta.accent=b.dataset.sw;drawHead();renderAll();save()};
-$('#f_lmode').onchange=e=>{snap();S.meta.logoMode=e.target.value;drawHead();renderAll();save()};
+  const r=new FileReader();r.onload=()=>{snap();S.meta.logo=r.result;if(SRV)S.meta.logoMode='own';drawHead();hState();renderAll();hsave('logo')};r.readAsDataURL(f)};
+$('#swatches').onclick=e=>{const b=e.target.closest('[data-sw]');if(!b)return;snap();S.meta.accent=b.dataset.sw;drawHead();hState();renderAll();hsave('accent')};
+$('#f_lmode').onchange=e=>{snap();S.meta.logoMode=e.target.value;drawHead();hState();renderAll();hsave('logoMode')};
 $('#logoRm').onclick=()=>{snap();S.meta.logo='';$('#f_logo').value='';drawHead();renderAll();save()};
 
 const msg=t=>$('#dataMsg').textContent=t;
@@ -1770,7 +1794,7 @@ function newDocDialog(deptId){
   <label>Who can read it once it’s published<select name="visibility"><option value="all">Everyone with a PACT account</option><option value="department">This department only</option></select></label>
   <label>Start from<select name="from"><option value="blank">A blank document</option><option value="sample">A sample policy</option><option value="docx">A Word document (.docx)</option><option value="json">A PACT data file (.json)</option></select></label>
   <div id="docxWrap" hidden><label>Word document<input type="file" id="docxFile" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label><p class="sub2" style="margin:4px 0 0">Older .doc files: open them in Word and use File → Save As → Word Document (.docx) first.</p><div id="docxOut"></div></div>
-  <label id="jsonWrap" hidden>Open the .json file, or paste its contents<textarea name="json" rows="5" style="font:13px ui-monospace,monospace"></textarea><input type="file" id="jsonFile" accept=".json,application/json"></label>
+  <label id="jsonWrap" hidden>Open the .json file, or paste its contents<textarea name="json" rows="5" style="font:13px ui-monospace,monospace"></textarea><input type="file" id="jsonFile" accept=".json,application/json"><span class="chk" style="display:flex;gap:8px;align-items:baseline;margin-top:4px"><input type="checkbox" name="keephead"> <span>Keep the file’s own header (layout, colors, logo…). Otherwise it starts from the department’s default header.</span></span></label>
   <div class="err" id="eNew"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Create</button></div></form>`);
   const f=$('#fNew');f.type.onchange=()=>{f.visibility.value=f.type.value==='sop'?'all':'department'};
   let DX=null;
@@ -1792,7 +1816,7 @@ function newDocDialog(deptId){
       if(f.from.value!=='json'){content.meta.doc={sop:'SOP',training:'Training',reference:'Reference',other:''}[f.type.value]}
       if(f.from.value==='docx'){content.meta.start=DX.start;content.meta.coverTitle=''}}
     catch(x){$('#eNew').textContent='That isn’t valid PACT data.';return}
-    try{const r=await api('POST','/api/docs',{dept_id:deptId,title:f.title.value,type:f.type.value,visibility:f.visibility.value,content});
+    try{const r=await api('POST','/api/docs',{dept_id:deptId,title:f.title.value,type:f.type.value,visibility:f.visibility.value,content,keep_header:f.from.value==='json'&&f.keephead.checked});
       if(f.from.value==='docx'&&DX.pics&&DX.pics.length){$('#eNew').textContent=`Adding ${DX.pics.length} picture${DX.pics.length>1?'s':''}…`;let txt=JSON.stringify(content);
         for(const p of DX.pics){const fd=new FormData();fd.append('file',new Blob([p.bytes],{type:p.type}),p.name);try{const u=await api('POST',`/api/docs/${r.id}/files`,fd);txt=txt.split(`[img:${p.key}:`).join(`[img:${u.id}:`)}catch(e){}}
         const d=await api('GET',`/api/docs/${r.id}`);await api('PUT',`/api/docs/${r.id}/draft`,{content:JSON.parse(txt),rev:d.rev})}
@@ -1812,7 +1836,7 @@ async function viewAdmin(){
   const adm=isAdminAny();
   if(!adm&&!canGrantAny()&&!canLogoAny()){location.hash='home';return}
   const site=ME.user.is_admin,mine=ME.depts.filter(d=>site||d.role==='admin'),granting=ME.depts.filter(d=>d.can_grant);
-  const tabs=[...(adm||canGrantAny()?[['requests',`Access requests${ME.requests_waiting?` (${ME.requests_waiting})`:''}`],['grants','Read access']]:[]),...(canLogoAny()?[['logos','Logos']]:[]),...(adm?[['people','People and roles']]:[]),...(site?[['depts','Departments'],['mail','Email'],['backups','Backups']]:[]),...(adm?[['log','Activity log']]:[])];
+  const tabs=[...(adm||canGrantAny()?[['requests',`Access requests${ME.requests_waiting?` (${ME.requests_waiting})`:''}`],['grants','Read access']]:[]),...(canLogoAny()?[['logos','Logos'],['headers','Default header']]:[]),...(adm?[['people','People and roles']]:[]),...(site?[['depts','Departments'],['mail','Email'],['backups','Backups']]:[]),...(adm?[['log','Activity log']]:[])];
   if(!tabs.some(t=>t[0]===adminTab))adminTab=tabs[0][0];
   showShell(`${topBar()}<div class="sh-main"><h2>${adm?'Admin':'Department'}</h2><p class="lede">${site?'You’re a site administrator.':adm?'You administer '+mine.map(d=>esc(d.code)).join(', ')+'.':'Settings for the departments where you’re an approver.'}</p>
   <div class="tabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" data-tab="${k}" aria-selected="${k===adminTab}">${l}</button>`).join('')}</div><div id="adm">Loading…</div></div>`);
@@ -1878,6 +1902,37 @@ async function viewAdmin(){
     el.innerHTML=`<div class="box"><b>Add a department</b><form class="form" id="fDept" style="grid-template-columns:140px minmax(0,1fr) auto;align-items:end;margin-top:10px"><label>Code<input name="code" required maxlength="20" placeholder="For example: PW"></label><label>Name<input name="name" required placeholder="For example: Public Works"></label><button class="pri">Add</button><div class="err" id="eDept" style="grid-column:1/-1"></div></form></div>
       <table class="tbl"><thead><tr><th>Code</th><th>Name</th></tr></thead><tbody>${ME.depts.map(d=>`<tr><td>${esc(d.code)}</td><td>${esc(d.name)}</td></tr>`).join('')}</tbody></table>`;
     $('#fDept').onsubmit=async e=>{e.preventDefault();try{await api('POST','/api/admin/depts',Object.fromEntries(new FormData(e.target)));ME=await api('GET','/api/me');viewAdmin()}catch(x){$('#eDept').textContent=x.message}}}
+  // RM-14.5 / 14.6: default headers for new documents, and applying a department's to its documents.
+  if(adminTab==='headers'){const H=await api('GET','/api/header-default');
+    const eff=d=>({...H.builtin,...H.county,...(d?d.header:{})});
+    const row=(label,h,key,can)=>`<tr><td><b>${esc(label)}</b></td><td>${esc({classic:'Classic',modern:'Modern band',minimal:'Minimal'}[h.layout]||h.layout)} · <span class="sw" style="display:inline-block;width:14px;height:14px;vertical-align:-2px;background:${esc(h.accent)}"></span> ${esc(h.accent)} · ${esc(h.font==='calibri'?'Calibri':h.font==='source'?'Source Sans':'Arial')} · ${h.logoMode==='none'?'no logo':'logo'} · page numbers ${esc({cont:'continuous',sec:'by section',none:'off'}[h.pgnum]||'')}</td>
+      <td style="white-space:nowrap">${can?`<button data-hdef="${key}">Change…</button>`:''}${key!=='county'?`<button data-happly="${key}">Apply to documents…</button>`:''}</td></tr>`;
+    el.innerHTML=`<p class="lede">Every new document starts from its department’s default header, or the county’s where a department hasn’t set one: layout, accent color, page font, logo, approval line, contents, cover, back page, page numbers and change-marking cut-offs. The organization comes from the department’s name and the document name from its type. Changing a default doesn’t change existing documents; use “Apply to documents” for that.</p>
+      <table class="tbl"><thead><tr><th></th><th>Default header</th><th></th></tr></thead><tbody>${row('County default',eff(null),'county',H.can_county)}${H.depts.map(d=>row(`${d.code}: ${d.name}`,eff(d),d.id,true)).join('')}</tbody></table>`;
+    const form=(key)=>{const d=key==='county'?null:H.depts.find(x=>x.id==key),h=key==='county'?{...H.builtin,...H.county}:eff(d);
+      const sel=(n,opts,label)=>`<label>${label}<select name="${n}">${opts.map(([v,l])=>`<option value="${v}"${String(h[n])===String(v)?' selected':''}>${l}</option>`).join('')}</select></label>`;
+      const chk=(n,label)=>`<label class="chk"><input type="checkbox" name="${n}"${h[n]?' checked':''}> ${label}</label>`;
+      gen(`<h2>Default header: ${esc(d?d.code+' '+d.name:'county')}</h2><form class="form" id="fHd" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
+        ${sel('layout',[['classic','Classic (current binder)'],['modern','Modern band'],['minimal','Minimal']],'Layout')}
+        <label>Accent color<input type="color" name="accent" value="${esc(h.accent)}"></label>
+        ${sel('font',[['arial','Arial (county standard)'],['calibri','Calibri (county standard)'],['source','Source Sans']],'Page font')}
+        ${sel('logoMode',[['dept','The department’s logo (or the county logo)'],['none','No logo']],'Logo')}
+        ${sel('back',[['auto','Blank back page: automatic'],['always','Always'],['never','Never']],'Blank back page')}
+        ${sel('pgnum',[['cont','Continuous'],['sec','By section'],['none','None']],'Page numbers')}
+        <label>Whole-paragraph shading over (%)<input type="number" name="chgAll" min="0" max="100" step="5" value="${esc(String(h.chgAll))}"></label>
+        <label>“Rewritten” over (%)<input type="number" name="rwPct" min="10" max="100" step="5" value="${esc(String(h.rwPct))}"></label>
+        ${chk('appr','Approval line')}${chk('toc','Table of contents')}${chk('cover','Cover page')}${chk('pgOf','“of N” in page numbers')}${chk('coverDue','Next review due on the cover')}
+        <div class="err" id="eHd" style="grid-column:1/-1"></div><div class="dfoot" style="grid-column:1/-1"><button type="button" data-close>Cancel</button><button class="pri">Save default</button></div></form>`);
+      $('#fHd').onsubmit=async e=>{e.preventDefault();const f=e.target,o={};['layout','accent','font','logoMode','back','pgnum'].forEach(k=>o[k]=f[k].value);['chgAll','rwPct'].forEach(k=>o[k]=Number(f[k].value));['appr','toc','cover','pgOf','coverDue'].forEach(k=>o[k]=f[k].checked);
+        try{await api('PUT',key==='county'?'/api/header-default':`/api/depts/${key}/header-default`,{header:o});closeGen();adminTab='headers';viewAdmin()}catch(x){$('#eHd').textContent=x.message}}};
+    const apply=async key=>{let r;try{r=await api('POST',`/api/depts/${key}/header-default/apply`,{preview:true})}catch(x){alert2(x);return}
+      const ch=r.docs.filter(x=>x.changes.length),v=x=>x===null||x===undefined||x===''?'(none)':x===true?'on':x===false?'off':String(x);
+      gen(`<h2>Apply the default header</h2><p class="sub2">${ch.length?`${ch.length} of ${r.docs.length} documents would change. Tick the ones to change. Each change is applied straight away, logged in its header history, and publishes no new version.`:'Every document already matches this department’s default.'}</p>
+        ${ch.length?`<div class="subpick">${ch.map(x=>`<label><input type="checkbox" name="hd" value="${x.id}" checked> <span><b>${esc(x.title)}</b><br><span class="sub2">${x.changes.map(c=>`${esc(c.label)}: ${esc(v(c.from))} → ${esc(v(c.to))}`).join(' · ')}</span></span></label>`).join('')}</div>`:''}
+        <div class="err" id="eHa"></div><div class="dfoot"><button type="button" data-close>Close</button>${ch.length?'<button class="pri" id="haGo">Apply to the ticked documents</button>':''}</div>`);
+      if($('#haGo'))$('#haGo').onclick=async()=>{const ids=[...document.querySelectorAll('#genBody [name=hd]:checked')].map(x=>+x.value);if(!ids.length){$('#eHa').textContent='Tick at least one document.';return}
+        try{const x=await api('POST',`/api/depts/${key}/header-default/apply`,{doc_ids:ids});$('#genBody').innerHTML=`<h2>Done</h2><p>The default header was applied to ${x.applied} document${x.applied===1?'':'s'}.</p><div class="dfoot"><button class="pri" data-close>OK</button></div>`;$('#genBody [data-close]').onclick=closeGen}catch(e){$('#eHa').textContent=e.message}}};
+    el.querySelectorAll('[data-hdef]').forEach(b=>b.onclick=()=>form(b.dataset.hdef));el.querySelectorAll('[data-happly]').forEach(b=>b.onclick=()=>apply(b.dataset.happly))}
   if(adminTab==='backups'){const b=await api('GET','/api/admin/backups'),st=b.state||{},kb=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
     const when=t=>new Date(t).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
     el.innerHTML=`<p class="lede">PACT backs itself up every night at ${b.hour}:00 and keeps ${b.keep_days} days of backups. Each backup is one file with the database (every document, version, memo, review and account) and the uploaded files. To restore one, follow RESTORE.md in the PACT repository.</p>
@@ -1928,12 +1983,12 @@ async function openDoc(id,opt={}){if(!SRV||SRV.doc.id!==id)FLASH=null;
   const q=opt.version?`?version=${opt.version}`:opt.view==='published'?'?view=published':opt.change?`?change=${opt.change}`:'';
   let d;try{d=await api('GET',`/api/docs/${id}${q}`)}catch(x){showShell(`${topBar()}<div class="sh-main"><h2>Can’t open that document</h2><p class="lede">${esc(x.message)}</p><button data-go="home">Back to documents</button></div>`);return}
   SRV={doc:d.doc,view:d.view,version:d.version,versionInfo:d.versionInfo,rev:d.rev,can:d.can,filtered:d.filtered,base:d.base,review:d.review||[],assignment:d.assignment||null,asg:[],following:!!d.following,
-    change:d.change||null,conflicts:d.conflicts||[],suggestions:d.suggestions||[],can_suggest:!!d.can_suggest,dates:d.dates||null,changes:d.changes||[],review_months:d.review_months,adopted_on:d.adopted_on};
+    change:d.change||null,conflicts:d.conflicts||[],can_header:!!d.can_header,suggestions:d.suggestions||[],can_suggest:!!d.can_suggest,dates:d.dates||null,changes:d.changes||[],review_months:d.review_months,adopted_on:d.adopted_on};
   document.body.classList.toggle('chgmode',d.view==='change');
   SRV.baseSig=d.base?new Map(d.base.secs.flatMap(s=>s.subs.map(u=>[u.id,JSON.stringify([u.title,u.blocks,!!u.restricted])]))):null;
   S=norm(d.content);S.memos=d.memos||[];sel=S.secs[0]?.id;loadCollapse();hist=[];fut=[];blocked=false;dirty=false;snooze=false;
   showEditor();document.title=`${d.doc.title} · PACT`;
-  ['#mEdit','#bUndo','#bRedo','#bHead','#bData'].forEach(x=>$(x).hidden=RO());if(CV()){$('#bHead').hidden=true;$('#bData').hidden=true;
+  ['#mEdit','#bUndo','#bRedo','#bHead','#bData'].forEach(x=>$(x).hidden=RO());$('#bHead').hidden=!(SRV.can_header||(SRV.view==='draft'&&SRV.can.edit));if(CV()){$('#bData').hidden=true;
     const first=S.secs.find(x=>x.subs.some(u=>SRV.change.subs.includes(u.id)));if(first)sel=first.id}
   $('#dReset').hidden=true;$('#bData').textContent='Export / import';
   $('#status').textContent=DV()?(RO()?'':'Saved'):'';

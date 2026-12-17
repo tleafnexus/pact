@@ -55,7 +55,50 @@ function checkContent(c) {
   if (!c || typeof c !== 'object' || !Array.isArray(c.secs) || typeof c.meta !== 'object') fail(400, 'That isn’t valid manual content.');
   const clean = { ...c };
   delete clean.memos;
+  // RM-14: the header lives outside the draft (docs.header). The draft's meta keeps only the first
+  // section number, which renumbers sections and so goes through a draft like any other change.
+  clean.meta = Number(c.meta.start) > 1 ? { start: Math.floor(Number(c.meta.start)) } : {};
   return clean;
+}
+
+/* ---------------- the header (RM-14) ----------------
+   Layout, organization, document name, accent color, font, logo, approval line, contents, cover,
+   back page, page numbers and the change-marking cut-offs: a setting of the document, not part of
+   what it says. Changing it publishes nothing and applies at once to every view and printout. */
+const BUILTIN_HEADER = { layout: 'classic', accent: '#285952', font: 'arial', logoMode: 'dept', appr: true, toc: true, cover: true, back: 'auto', pgnum: 'cont', pgOf: false, coverDue: true, chgAll: 50, rwPct: 60 };
+const DEFAULT_KEYS = Object.keys(BUILTIN_HEADER); // what a department or county default can set
+const TYPE_NAME = { sop: 'SOP', training: 'Training', reference: 'Reference', other: '' };
+function cleanHeader(h) {
+  if (!h || typeof h !== 'object' || Array.isArray(h)) fail(400, 'That isn’t a valid header.');
+  const out = {};
+  for (const [k, v] of Object.entries(h)) {
+    if (k === 'start' || !/^[a-zA-Z]{1,20}$/.test(k)) continue;
+    if (v === null || ['string', 'number', 'boolean'].includes(typeof v)) out[k] = typeof v === 'string' ? v.slice(0, k === 'logo' ? 2.2e6 : 300) : v;
+  }
+  if (out.logo && !/^data:image\/(png|jpe?g|webp);base64,/.test(out.logo)) delete out.logo;
+  return out;
+}
+const headerOf = doc => { try { return doc.header ? JSON.parse(doc.header) : null; } catch (e) { return null; } };
+// Show a document's content with its current header, whatever version it is.
+const withHeader = (doc, c) => { const h = headerOf(doc); if (!c || !h) return c; return { ...c, meta: { ...(c.meta || {}), ...h, start: (c.meta || {}).start } }; };
+async function defaultHeader(deptId, type, q = db) {
+  const row = await q('settings').where({ key: 'header_default' }).first();
+  let county = {}; try { county = row && row.value ? JSON.parse(row.value) : {}; } catch (e) { county = {}; }
+  const d = await q('departments').where({ id: deptId }).first();
+  let dept = {}; try { dept = d && d.header_default ? JSON.parse(d.header_default) : {}; } catch (e) { dept = {}; }
+  const pick = o => Object.fromEntries(Object.entries(o || {}).filter(([k]) => DEFAULT_KEYS.includes(k)));
+  return { ...BUILTIN_HEADER, ...pick(county), ...pick(dept), org: d ? d.name : '', doc: TYPE_NAME[type] ?? '' };
+}
+const HEAD_LABEL = { layout: 'layout', org: 'organization', doc: 'document name', accent: 'accent color', font: 'page font', logo: 'logo', logoMode: 'logo', appr: 'approval line', toc: 'table of contents',
+  cover: 'cover page', coverTitle: 'cover title', coverSub: 'cover subtitle', back: 'blank back page', pgnum: 'page numbers', pgOf: '“of N”', coverDue: 'next review due on the cover', chgAll: 'whole-paragraph shading cut-off', rwPct: '“rewritten” cut-off' };
+function headerDiff(a, b) {
+  const out = {};
+  for (const k of new Set([...Object.keys(a || {}), ...Object.keys(b || {})])) {
+    const x = (a || {})[k], y = (b || {})[k];
+    if (JSON.stringify(x) === JSON.stringify(y)) continue;
+    out[k] = k === 'logo' ? { from: x ? 'a picture' : 'none', to: y ? 'a new picture' : 'none' } : { from: x ?? null, to: y ?? null };
+  }
+  return out;
 }
 // A version takes effect on its effective date (or right away if it has none).
 // published_version = the version in effect today; latest_version = the newest approved one.
@@ -272,10 +315,13 @@ app.post('/api/me/password', wrap(async (req, res) => {
 }));
 
 /* ---------------- documents ---------------- */
-async function createDoc(trx, { userId, deptId, title, type, visibility, content }) {
+async function createDoc(trx, { userId, deptId, title, type, visibility, content, keepHeader }) {
   const memos = Array.isArray(content.memos) ? content.memos : [];
+  // RM-14.5: every new document starts from its department's default header (or the county's).
+  // A .json file keeps its own header only if the person chose that.
+  const header = keepHeader && content.meta ? { ...(await defaultHeader(deptId, type, trx)), ...cleanHeader(content.meta) } : await defaultHeader(deptId, type, trx);
   const clean = checkContent(content);
-  const [docId] = (await trx('docs').insert({ dept_id: deptId, title, type, visibility, draft: JSON.stringify(clean), created_by: userId, created_at: now(), updated_by: userId, updated_at: now() }).returning('id')).map(r => r.id ?? r);
+  const [docId] = (await trx('docs').insert({ dept_id: deptId, title, type, visibility, draft: JSON.stringify(clean), header: JSON.stringify(header), created_by: userId, created_at: now(), updated_by: userId, updated_at: now() }).returning('id')).map(r => r.id ?? r);
   for (const m of memos) {
     const { id, ...data } = m;
     await trx('memos').insert({ id: str(id, 40) || uid(), doc_id: docId, data: JSON.stringify(data), created_by: userId, created_at: now() });
@@ -316,7 +362,7 @@ app.post('/api/docs', wrap(async (req, res) => {
   const title = str(b.title) || 'Untitled document';
   const content = b.content || { meta: b.meta || {}, secs: [], refs: [] };
   let id;
-  await db.transaction(async trx => { id = await createDoc(trx, { userId: req.user.id, deptId, title, type, visibility, content }); });
+  await db.transaction(async trx => { id = await createDoc(trx, { userId: req.user.id, deptId, title, type, visibility, content, keepHeader: !!b.keep_header }); });
   await audit(req, deptId, 'doc.create', `doc:${id}`, { title, type, visibility });
   res.json({ id });
 }));
@@ -380,7 +426,8 @@ app.get('/api/docs/:id', wrap(async (req, res) => {
     dates: await docDates(doc, view === 'draft' || view === 'change' ? doc.latest_version : version),
     changes: acc.member ? await openChanges(doc) : undefined,
     review_months: doc.review_months, adopted_on: acc.approve ? doc.adopted_on : undefined,
-    filtered, content, memos,
+    filtered, content: withHeader(doc, content), memos,
+    can_header: acc.approve || acc.manage,
     following: !!(await db('follows').where({ doc_id: doc.id, user_id: req.user.id }).first()),
     suggestions: await suggestionsFor(req, doc, acc, view),
     can_suggest: !!doc.published_version && (acc.readPublished || acc.member),
@@ -806,7 +853,7 @@ app.post('/api/docs/:id/publish', wrap(async (req, res) => {
   // header template, section titles or works cited still counts as something to publish.
   if (doc.latest_version && !list.length) {
     const prior = await versionContent(doc.id, doc.latest_version);
-    const bare = c => JSON.stringify({ meta: c.meta || {}, refs: c.refs || [], secs: (c.secs || []).map(x => ({ ...x, subs: (x.subs || []).map(u => { const y = { ...u }; delete y.by; delete y.date; delete y.note; delete y.rw; return y; }) })) });
+    const bare = c => JSON.stringify({ start: Number((c.meta || {}).start) || 1, refs: c.refs || [], secs: (c.secs || []).map(x => ({ ...x, subs: (x.subs || []).map(u => { const y = { ...u }; delete y.by; delete y.date; delete y.note; delete y.rw; return y; }) })) });
     if (bare(prior) === bare(draft)) fail(409, 'Nothing to publish: the draft is the same as the current version. To record a review with no changes, use Mark as fully reviewed in History.');
   }
   const open = list.filter(c => !c.approved);
@@ -1025,6 +1072,78 @@ app.post('/api/suggestions/:sid/decide', wrap(async (req, res) => {
     title: `${req.user.name} ${action === 'done' ? 'marked as handled' : action === 'modify' ? 'accepted with changes' : up.status} your suggested change to ${label} in “${doc.title}”`,
     body: up.decision_reason ? `${action === 'decline' ? 'Reason' : 'Note'}: ${up.decision_reason}` : action === 'accept' || action === 'modify' ? 'It’s in the draft now, and takes effect when the draft is approved and published.' : null });
   res.json({ ok: true, rev: action === 'accept' || action === 'modify' ? doc.draft_rev + 1 : doc.draft_rev });
+}));
+
+/* ---------------- the header (RM-14) ---------------- */
+// Approvers and department admins change it at any time, even while a draft is with approvers.
+app.put('/api/docs/:id/header', wrap(async (req, res) => {
+  const { doc, acc } = await ctxDoc(req, req.params.id);
+  if (!acc.approve && !acc.manage) fail(403, 'Only approvers and department admins can change the header.');
+  const next = cleanHeader(req.body.header), prev = headerOf(doc) || {};
+  const diff = headerDiff(prev, next);
+  if (!Object.keys(diff).length) return res.json({ ok: true, changed: 0 });
+  await db('docs').where({ id: doc.id }).update({ header: JSON.stringify(next) });
+  await audit(req, doc.dept_id, 'doc.header', `doc:${doc.id}`, { changes: diff });
+  res.json({ ok: true, changed: Object.keys(diff).length });
+}));
+// RM-14.2: header changes, newest first, separate from the versions.
+app.get('/api/docs/:id/header-history', wrap(async (req, res) => {
+  const { doc, acc } = await ctxDoc(req, req.params.id);
+  if (!acc.member) fail(403, 'Only department staff can see the header history.');
+  const rows = await db('audit').where({ action: 'doc.header', target: `doc:${doc.id}` }).orderBy('id', 'desc').limit(200);
+  const nm = await names(rows.map(r => r.user_id));
+  res.json(rows.map(r => { let d = {}; try { d = JSON.parse(r.detail || '{}'); } catch (e) { d = {}; }
+    return { at: r.at, by: nm[r.user_id] || '', from_default: !!d.from_default, changes: Object.entries(d.changes || {}).map(([k, v]) => ({ key: k, label: HEAD_LABEL[k] || k, from: v.from, to: v.to })) }; }));
+}));
+// RM-14.5: default headers, for the county (site admins) and each department (its approvers and admins).
+const pickDefault = h => { const c = cleanHeader(h || {}); return Object.fromEntries(Object.entries(c).filter(([k]) => DEFAULT_KEYS.includes(k))); };
+app.get('/api/header-default', wrap(async (req, res) => {
+  need(req);
+  const county = pickDefault((await N.getSetting('header_default')) || {});
+  const ctx = await makeCtx(req.user), depts = await db('departments').orderBy('code');
+  res.json({ builtin: BUILTIN_HEADER, county, can_county: !!req.user.is_admin,
+    depts: depts.filter(d => req.user.is_admin || rankIn(ctx, d.id) >= RANK.approver).map(d => ({ id: d.id, code: d.code, name: d.name, header: (() => { try { return pickDefault(JSON.parse(d.header_default || '{}')); } catch (e) { return {}; } })() })) });
+}));
+app.put('/api/header-default', wrap(async (req, res) => {
+  need(req); if (!req.user.is_admin) fail(403, 'Only site admins can set the county default header.');
+  const h = pickDefault(req.body.header), prev = (await N.getSetting('header_default')) || {};
+  await N.putSetting('header_default', h);
+  await audit(req, null, 'header.default', 'county', { changes: headerDiff(prev, h) });
+  res.json({ ok: true });
+}));
+async function deptForDefault(req) {
+  need(req);
+  const d = await db('departments').where({ id: Number(req.params.did) }).first();
+  if (!d) fail(404, 'Department not found.');
+  const ctx = await makeCtx(req.user);
+  if (!req.user.is_admin && rankIn(ctx, d.id) < RANK.approver) fail(403, 'Only that department’s approvers and admins can change its default header.');
+  return d;
+}
+app.put('/api/depts/:did/header-default', wrap(async (req, res) => {
+  const d = await deptForDefault(req), h = pickDefault(req.body.header);
+  let prev = {}; try { prev = JSON.parse(d.header_default || '{}'); } catch (e) { prev = {}; }
+  await db('departments').where({ id: d.id }).update({ header_default: Object.keys(h).length ? JSON.stringify(h) : null });
+  await audit(req, d.id, 'header.default', `dept:${d.id}`, { changes: headerDiff(prev, h) });
+  res.json({ ok: true });
+}));
+// RM-14.6: apply the department's default to existing documents. With preview, nothing changes:
+// it lists which documents would change and what.
+app.post('/api/depts/:did/header-default/apply', wrap(async (req, res) => {
+  const d = await deptForDefault(req);
+  const def = await defaultHeader(d.id, 'other');
+  const docs = await db('docs').where({ dept_id: d.id }).whereNull('deleted_at').orderBy('title');
+  const want = Array.isArray(req.body.doc_ids) ? new Set(req.body.doc_ids.map(Number)) : null;
+  const out = [];
+  for (const doc of docs) {
+    const cur = headerOf(doc) || {}, next = { ...cur, ...Object.fromEntries(DEFAULT_KEYS.map(k => [k, def[k]])) };
+    const diff = headerDiff(cur, next);
+    out.push({ id: doc.id, title: doc.title, changes: Object.entries(diff).map(([k, v]) => ({ key: k, label: HEAD_LABEL[k] || k, from: v.from, to: v.to })) });
+    if (!req.body.preview && want && want.has(doc.id) && Object.keys(diff).length) {
+      await db('docs').where({ id: doc.id }).update({ header: JSON.stringify(next) });
+      await audit(req, d.id, 'doc.header', `doc:${doc.id}`, { changes: diff, from_default: true });
+    }
+  }
+  res.json({ docs: out, applied: req.body.preview ? 0 : out.filter(x => want && want.has(x.id) && x.changes.length).length });
 }));
 
 /* ---------------- change drafts (RM-10) ---------------- */
