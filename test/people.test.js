@@ -155,3 +155,78 @@ test('RM-21.1(6): turning someone off flags their places; handing over clears it
   await A('PUT', `/api/admin/depts/${trn}/members/${U.ella.id}`, { role: 'editor' });
   assert.equal((await U.dora.c('GET', `/api/docs/${docId}/people`)).body.people.find(x => x.username === 'ella').flag, null, 'back in the department, the flag clears');
 });
+
+/* ---------------- RM-21.3 approval chains ---------------- */
+async function sendIn(c, q = '') { assert.equal((await c('POST', `/api/docs/${docId}/submit${q}`, { note: 'please' })).status, 200); }
+test('RM-21.3: setting a chain: only approvers, no one twice, and people hear about it', async () => {
+  const D = U.dora.c;
+  assert.equal((await D('PUT', `/api/docs/${docId}/chain`, { mode: 'order', steps: [U.ella.id] })).status, 400, 'an editor can’t be in the chain');
+  assert.equal((await D('PUT', `/api/docs/${docId}/chain`, { mode: 'order', steps: [U.dora.id, U.dora.id] })).status, 400);
+  assert.equal((await U.ella.c('PUT', `/api/docs/${docId}/chain`, { mode: 'order', steps: [U.dora.id] })).status, 403);
+  // Otto (OPS) was handed Mona's document approver place earlier; the chain is Otto then Dora, in order.
+  const r = await D('PUT', `/api/docs/${docId}/chain`, { mode: 'order', steps: [U.otto.id, U.dora.id] });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.match((await notes('otto'))[0].title, /put you in the approval chain for “Training Guide”: approver 1 of 2, in order/);
+  const p = (await D('GET', `/api/docs/${docId}/people`)).body;
+  assert.deepEqual(p.chain.steps.map(x => x.name), ['Otto Outside', 'Dora Director']);
+});
+
+test('RM-21.3: in order: each approver in turn, then publish; the version keeps the approvals', async () => {
+  assert.equal((await edit(U.ella.c, c => { subOf(c, 'u4').blocks[0].text = 'Pick trainers with care.'; })).status, 200);
+  let d = (await get(U.dora.c)).body;
+  assert.equal(d.chain.can_approve, false, 'not sent yet');
+  await sendIn(U.ella.c);
+  assert.match((await notes('otto'))[0].title, /“Training Guide” is waiting for your approval/);
+  assert.ok(!(await notes('dora')).some(x => x.kind === 'chain.turn'), 'Dora isn’t asked until it’s her turn');
+  d = (await get(U.dora.c)).body;
+  assert.equal(d.chain.can_approve, false); assert.match(d.chain.why_not, /isn’t your turn/);
+  const early = await U.dora.c('POST', `/api/docs/${docId}/approve`, {});
+  assert.equal(early.status, 409); assert.match(early.body.error, /isn’t your turn/);
+  const pub0 = await U.dora.c('POST', `/api/docs/${docId}/publish`, { approve_rest: true, ignore_open_reviews: true });
+  assert.equal(pub0.status, 409); assert.match(pub0.body.error, /Still waiting for approval from Otto Outside, Dora Director/);
+  assert.equal((await U.otto.c('POST', `/api/docs/${docId}/approve`, { note: 'Fine by me' })).status, 200);
+  assert.equal((await U.otto.c('POST', `/api/docs/${docId}/approve`, {})).status, 409, 'once is enough');
+  assert.match((await notes('dora'))[0].title, /It’s your turn to approve “Training Guide”/);
+  assert.equal((await U.dora.c('POST', `/api/docs/${docId}/approve`, {})).status, 200);
+  assert.ok((await notes('ella')).some(x => /All 2 approvals are in for “Training Guide”: it’s ready to publish/.test(x.title)), 'the editor who sent it hears');
+  d = (await get(U.dora.c)).body;
+  assert.equal(d.chain.done, true); assert.deepEqual(d.chain.steps.map(x => x.approval && x.approval.name), ['Otto Outside', 'Dora Director']);
+  const pub = await U.dora.c('POST', `/api/docs/${docId}/publish`, { approve_rest: true, ignore_open_reviews: true });
+  assert.equal(pub.status, 200, JSON.stringify(pub.body));
+  const v = (await U.dora.c('GET', `/api/docs/${docId}/versions`)).body[0];
+  assert.deepEqual(v.approvals.map(a => [a.step, a.name, a.note]), [[0, 'Otto Outside', 'Fine by me'], [1, 'Dora Director', null]]);
+  assert.ok((await A('GET', '/api/audit')).body.filter(a => a.action === 'chain.approve').length === 2);
+});
+
+test('RM-21.3: sending back clears approvals; changed text needs them again; any order works too', async () => {
+  await U.dora.c('PUT', `/api/docs/${docId}/chain`, { mode: 'any', steps: [U.otto.id, U.dora.id] });
+  assert.equal((await edit(U.ella.c, c => { subOf(c, 'u1').blocks[0].text = 'Hire well and early.'; })).status, 200);
+  await sendIn(U.ella.c);
+  assert.ok((await notes('dora'))[0].kind === 'chain.turn' && (await notes('otto'))[0].kind === 'chain.turn', 'in any order, everyone is asked at once');
+  assert.equal((await U.dora.c('POST', `/api/docs/${docId}/approve`, {})).status, 200, 'Dora can go first');
+  assert.equal((await U.otto.c('POST', `/api/docs/${docId}/return`, { note: 'fix 1.1' })).status, 200, 'any approver can send it back');
+  let d = (await get(U.dora.c)).body;
+  assert.equal(d.chain.steps.filter(x => x.approval).length, 0, 'cleared');
+  // an approval given before the text changed doesn't count
+  await sendIn(U.ella.c);
+  await U.dora.c('POST', `/api/docs/${docId}/approve`, {});
+  await db('docs').where({ id: docId }).update({ draft: JSON.stringify({ ...(JSON.parse((await db('docs').where({ id: docId }).first()).draft)), refs: [{ key: 'X', text: 'changed underneath' }] }) });
+  d = (await get(U.dora.c)).body;
+  assert.equal(d.chain.steps.filter(x => x.approval).length, 0, 'the text changed after the approval, so it’s void');
+  await U.dora.c('POST', `/api/docs/${docId}/approve`, {}); await U.otto.c('POST', `/api/docs/${docId}/approve`, {});
+  assert.equal((await U.dora.c('POST', `/api/docs/${docId}/publish`, { approve_rest: true, ignore_open_reviews: true })).status, 200);
+});
+
+test('RM-21.3: change drafts need the chain too', async () => {
+  const cd = (await U.ella.c('POST', `/api/docs/${docId}/change-drafts`, { title: 'Selection tweak', subs: ['u4'] })).body.id;
+  assert.equal((await edit(U.ella.c, c => { subOf(c, 'u4').blocks[0].text = 'Pick trainers with great care.'; }, `?change=${cd}`)).status, 200);
+  await sendIn(U.ella.c, `?change=${cd}`);
+  assert.match((await notes('otto'))[0].title, /the change “Selection tweak” to “Training Guide” is waiting for your approval/i);
+  assert.equal((await U.dora.c('POST', `/api/docs/${docId}/publish?change=${cd}`, { approve_rest: true, ignore_open_reviews: true })).status, 409);
+  await U.otto.c('POST', `/api/docs/${docId}/approve?change=${cd}`, {}); await U.dora.c('POST', `/api/docs/${docId}/approve?change=${cd}`, {});
+  assert.equal((await U.dora.c('POST', `/api/docs/${docId}/publish?change=${cd}`, { approve_rest: true, ignore_open_reviews: true })).status, 200);
+  assert.equal((await U.dora.c('GET', `/api/docs/${docId}/versions`)).body[0].approvals.length, 2);
+  // no chain: back to how it was
+  await U.dora.c('PUT', `/api/docs/${docId}/chain`, { steps: [] });
+  assert.equal((await get(U.dora.c)).body.chain, null);
+});

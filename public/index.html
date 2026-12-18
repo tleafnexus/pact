@@ -1984,7 +1984,7 @@ async function openDoc(id,opt={}){if(!SRV||SRV.doc.id!==id)FLASH=null;
   const q=opt.version?`?version=${opt.version}`:opt.view==='published'?'?view=published':opt.change?`?change=${opt.change}`:'';
   let d;try{d=await api('GET',`/api/docs/${id}${q}`)}catch(x){showShell(`${topBar()}<div class="sh-main"><h2>Can’t open that document</h2><p class="lede">${esc(x.message)}</p><button data-go="home">Back to documents</button></div>`);return}
   SRV={doc:d.doc,view:d.view,version:d.version,versionInfo:d.versionInfo,rev:d.rev,can:d.can,filtered:d.filtered,base:d.base,review:d.review||[],assignment:d.assignment||null,asg:[],following:!!d.following,
-    change:d.change||null,conflicts:d.conflicts||[],can_header:!!d.can_header,suggestions:d.suggestions||[],can_suggest:!!d.can_suggest,dates:d.dates||null,changes:d.changes||[],review_months:d.review_months,adopted_on:d.adopted_on};
+    change:d.change||null,conflicts:d.conflicts||[],can_header:!!d.can_header,suggestions:d.suggestions||[],can_suggest:!!d.can_suggest,dates:d.dates||null,changes:d.changes||[],review_months:d.review_months,adopted_on:d.adopted_on,chain:d.chain||null};
   document.body.classList.toggle('chgmode',d.view==='change');
   SRV.baseSig=d.base?new Map(d.base.secs.flatMap(s=>s.subs.map(u=>[u.id,JSON.stringify([u.title,u.blocks,!!u.restricted])]))):null;
   S=norm(d.content);S.memos=d.memos||[];sel=S.secs[0]?.id;loadCollapse();hist=[];fut=[];blocked=false;dirty=false;snooze=false;
@@ -2219,6 +2219,9 @@ function srvBar(){
     if(v==='version'&&i.version<(d.published_version||0))note=`You’re looking at an older version. The version in effect now is ${cur||d.published_version}.`;
     if(v==='version'&&i.version>(d.published_version||0))note=`This is the approved upcoming version. It takes effect ${esc(fmtDate(i.effective_on))}.`}
   if(dv&&SRV.review.length&&!SRV.assignment){const ok=SRV.review.filter(r=>r.approved).length;st+=` · ${ok} of ${SRV.review.length} changed subsection${SRV.review.length>1?'s':''} signed off`}
+  const CH=dv?SRV.chain:null;
+  if(CH&&ds==='submitted'){const n=CH.steps.filter(x=>x.approval).length;st+=` · ${n} of ${CH.steps.length} approvals`;
+    note=(note?note+' ':'')+`Approval chain (${CH.mode==='order'?'in order':'any order'}): ${CH.steps.map(x=>x.approval?`✓ ${esc(x.approval.for_name?x.approval.name+' for '+x.approval.for_name:x.approval.name)}`:`${CH.mode==='order'&&x.step===CH.next?'<b>next:</b> ':'waiting: '}${esc(x.name)}`).join(' · ')}.${CH.done?' <b>All approvals are in.</b>':''}`}
   if(d.upcoming&&c.member&&!(v==='version'&&SRV.version===d.upcoming.version))note=(note?note+' ':'')+`A newer version (${esc(((x=>x?edS(x.edition,x.change_no):'version '+d.upcoming.version)(VLIST.find(v=>v.version===d.upcoming.version))))}) is approved and takes effect ${esc(fmtDate(d.upcoming.effective_on))}. Until then, readers see the version in effect now.`;
   if(canSG()&&!SRV.suggestions.length&&!c.edit)note=(note?note+' ':'')+'Something out of date? Point at a paragraph and click <b>Suggest a change</b>.';
   if(SRV.filtered)note=(note?note+' ':'')+`Some parts are for ${esc(d.dept_code)} staff only and are shown as placeholders.`;
@@ -2229,7 +2232,7 @@ function srvBar(){
     ${v==='change'&&c.member?'<button id="dbFull" title="Back to the full draft">← Full draft</button>':''}
     ${c.readDraft&&(c.member||v!=='change')?`<div class="seg" role="group" aria-label="Version"><button data-v="draft" aria-pressed="${v==='draft'}">Draft</button><button data-v="published" aria-pressed="${v==='published'||(v==='version'&&!(d.upcoming&&SRV.version===d.upcoming.version))}"${d.published_version?'':' disabled'}>Published</button>${d.upcoming?`<button data-ver="${d.upcoming.version}" aria-pressed="${v==='version'&&SRV.version===d.upcoming.version}">Upcoming</button>`:''}</div>`:''}
     ${dv&&ds==='editing'&&c.edit?'<button id="dbSubmit">Send for approval</button>':''}
-    ${dv&&c.approve&&(v==='draft'||['editing','submitted'].includes(ds))?`${ds==='submitted'?'<button id="dbReturn">Send back</button>':''}<button class="pri" id="dbPublish">${ds==='submitted'?'Approve and publish':'Publish'}</button>`:''}
+    ${dv&&c.approve&&(v==='draft'||['editing','submitted'].includes(ds))?`${ds==='submitted'?'<button id="dbReturn">Send back</button>':''}${CH&&ds==='submitted'&&CH.can_approve?`<button class="pri" id="dbApprove">${CH.acting_for?'Approve for '+esc(CH.acting_for):'Approve'}</button>`:''}${!CH||CH.done?`<button class="pri" id="dbPublish">${ds==='submitted'&&!CH?'Approve and publish':'Publish'}</button>`:''}`:''}
     ${dv&&c.assign?`<button id="dbRev" title="Ask someone to review parts of this draft, and read their reports">Reviews${SRV.asg.length?` (${sentAsg} of ${SRV.asg.length} in)`:''}</button>`:''}
     ${v==='draft'&&openSG().length?`<button id="dbSg" title="Changes suggested by readers">Suggestions (${openSG().length})</button>`:''}
     ${v!=='draft'&&v!=='change'&&SRV.suggestions.length?`<button id="dbMySg">Your suggestions (${SRV.suggestions.length})</button>`:''}
@@ -2245,7 +2248,7 @@ function srvBar(){
   on('#dbFull',()=>openDoc(d.id));on('#dbSg',suggestionsDialog);on('#dbMySg',mySuggestionsDialog);on('#dbChg',changesDialog);on('#dbConf',conflictsDialog);on('#dbChgMore',changeMoreDialog);
   on('#dbMemo',()=>{const m=SRV.change.memo;gen(`<h2>${esc(m.no)}${m.title?': '+esc(m.title):''}</h2><div class="memobody">${fmt(m.body||'')}</div>${m.file?`<p><a href="/api/files/${esc(m.file.id)}" target="_blank" rel="noopener">Open the memo’s PDF</a></p>`:''}<div class="dfoot"><button class="pri" data-close>Close</button></div>`)});
   el.querySelectorAll('[data-ver]').forEach(b=>b.onclick=()=>openDoc(d.id,{version:+b.dataset.ver}));
-  on('#dbSubmit',()=>stateDialog('submit'));on('#dbReturn',()=>stateDialog('return'));on('#dbPublish',publishDialog);
+  on('#dbSubmit',()=>stateDialog('submit'));on('#dbApprove',approveDialog);on('#dbReturn',()=>stateDialog('return'));on('#dbPublish',publishDialog);
   on('#dbFollow',async()=>{try{const r=await api('PUT',`/api/docs/${d.id}/follow`,{follow:!SRV.following});SRV.following=r.following;srvBar()}catch(x){alertBar(x.message)}});
   on('#dbHist',historyDialog);on('#dbSet',settingsDialog);on('#dbPeople',()=>peopleDialog());on('#dbRev',reviewsDialog);on('#dbMyRev',reportDialog);
 }
@@ -2363,6 +2366,11 @@ function printDialog(L,only){
   $('#fPr').onsubmit=e=>{e.preventDefault();const f=e.target,who=f.who?f.who.value:'';closeGen();
     printReports(who?L.filter(a=>a.id==who):only?L.filter(a=>a.id===only):L,{by:f.by.value,dept:!!(f.dept&&f.dept.checked)})};
 }
+// RM-21.3: the approval chain on a printed review report: as kept with the version, or so far on the draft.
+function apprRows(){const an=a=>esc(a.for_name?`${a.name} for ${a.for_name} (delegated)`:a.name);
+  if(REPV)return (REPV.approvals||[]).length?`<tr><th>Approved by</th><td>${REPV.approvals.map(a=>`${an(a)}, ${esc(fmtDate(day(a.at)))}${a.note?` · ${esc(a.note)}`:''}`).join('<br>')}</td></tr>`:'';
+  const CH=SRV.chain;if(!CH)return'';
+  return`<tr><th>Approval chain</th><td>${CH.steps.map(x=>`${esc(x.name)}: ${x.approval?`approved${x.approval.for_name?' by '+esc(x.approval.name)+' (delegated)':''}, ${esc(fmtDate(day(x.approval.at)))}`:'not yet'}`).join('<br>')}</td></tr>`}
 function printReports(L,o){
   const N=numMap(),isDept=id=>{const sec=S.secs.find(x=>x.subs.some(u=>u.id===id)),u=sec&&sec.subs.find(x=>x.id===id);return !!(sec&&(sec.restricted||u.restricted))};
   const hide=id=>!o.dept&&isDept(id);
@@ -2390,7 +2398,7 @@ function printReports(L,o){
     <h1>Review report</h1><p class="pr-mark">For internal discussion. Not part of the approved document.${o.dept?' Includes department-only parts.':''}</p>
     <table class="pr-meta"><tr><th>Document</th><td>${esc(SRV.doc.title)} (${esc(SRV.doc.dept_code)})</td></tr><tr><th>Reviewed</th><td>${C}${SRV.view!=='version'?`, as of ${esc(fmtDate(today()))}`:''}${lv?`, compared with ${esc(edL(lv.edition,lv.change_no))}`:''}</td></tr>
       <tr><th>Reviewers</th><td>${L.map(a=>`${esc(a.reviewer)} (${a.subs.length} subsection${a.subs.length>1?'s':''}, ${a.status==='submitted'?'sent '+esc(fmtDate(day(a.submitted_at))):a.status==='closed'?'closed':'not sent yet'})`).join('<br>')}</td></tr>
-      <tr><th>Printed</th><td>${esc(fmtDate(today()))} by ${esc(ME?ME.user.name:'')}</td></tr></table>${body}`;
+      ${apprRows()}<tr><th>Printed</th><td>${esc(fmtDate(today()))} by ${esc(ME?ME.user.name:'')}</td></tr></table>${body}`;
   document.body.classList.add('printrep');
   const done=()=>{document.body.classList.remove('printrep');window.removeEventListener('afterprint',done)};
   window.addEventListener('afterprint',done);setTimeout(()=>{try{window.print()}catch(x){}setTimeout(()=>{if(!matchMedia('print').matches)done()},1500)},60);
@@ -2419,7 +2427,8 @@ const pendSug=(a,id)=>Object.entries((a.report||{}).notes||{}).filter(([k])=>!id
 const rated=(a,id)=>!!(a.report&&a.report.notes&&a.report.notes[id]&&a.report.notes[id].rating);
 const bar=(n,t,lab)=>`<span class="pbar" role="progressbar" aria-valuemin="0" aria-valuemax="${t}" aria-valuenow="${n}" title="${n} of ${t} reviewed"><span style="width:${t?Math.round(n/t*100):0}%"></span></span><span class="pnum">${lab!==undefined?lab:`${n} of ${t}`}</span>`;
 const caret=(k,txt)=>`<button class="rvtog" data-rvt="${k}" aria-expanded="${!RVC.has(k)}" aria-label="${RVC.has(k)?'Expand':'Collapse'} ${esc(txt)}">${RVC.has(k)?'▸':'▾'}</button>`;
-async function reviewsDialog(){await loadAsg();renderRevDash();$('#ovRev').classList.add('open')}
+let REPV=null;
+async function reviewsDialog(){REPV=null;await loadAsg();renderRevDash();$('#ovRev').classList.add('open')}
 function renderRevDash(){const L=SRV.asg,ch=changedSet(),N=numMap();
   const who=id=>L.filter(a=>a.subs.includes(id));
   const subRow=(u,list)=>`<div class="rvsub"><span class="rvl"><button class="lnk" data-gosub="${u.id}">${subLbl(u.id)}</button>${ch.has(u.id)?' <span class="cchip">Changed</span>':''}</span><span class="rvwho">${list.length?list.map(a=>{const n=(a.report&&a.report.notes[u.id])||{};return`<span class="rvst ${rated(a,u.id)?'ok '+n.rating:''}" title="${rated(a,u.id)?esc(RATE[n.rating]):'Not reviewed yet'}">${rated(a,u.id)?'✓':'○'} ${esc(a.reviewer)}${rated(a,u.id)?` · ${esc(RATE[n.rating])}`:''}</span>${pendSug(a,u.id)?`<button class="rvst sgp" data-read="${a.id}">${pendSug(a,u.id)} suggested change${pendSug(a,u.id)>1?'s':''}</button>`:''}`}).join(''):'<span class="rvst nobody">Not assigned</span>'}</span></div>`;
@@ -2560,7 +2569,7 @@ async function historyDialog(){
   const D=SRV.dates;
   gen(`<h2>Version history</h2><p class="sub2">${esc(SRV.doc.title)}${D?` · Last reviewed ${esc(fmtDate(D.last_reviewed))}${D.next_due?`, next full review due ${esc(fmtDate(D.next_due))}`:''}`:''}</p>
     ${SRV.can.approve&&vs.length?`<p><button id="hFull" title="Start a new edition without changing the text">Mark as fully reviewed, no changes…</button></p>`:''}
-    ${vs.length?`<table class="tbl"><thead><tr><th>Edition</th><th>Published</th><th>Approved by</th><th>Note</th><th></th></tr></thead><tbody>${vs.map(v=>`<tr><td style="white-space:nowrap"><b>${edS(v.edition,v.change_no)}</b>${v.full_review&&v.version>1?'<br><span class="tag">Full review</span>':''}<br><span style="font-size:12px;color:var(--mut)">version ${v.version}</span></td><td>${v.title?`<b>${esc(v.title)}</b><br>`:''}${esc(fmtDate(day(v.published_at)))}</td><td>${esc(v.published_by)}${v.effective_on?`<br><span style="font-size:13px;color:var(--mut)">effective ${esc(fmtDate(v.effective_on))}</span>`:''}${v.submitted_by?`<br><span style="font-size:13px;color:var(--mut)">sent by ${esc(v.submitted_by)}</span>`:''}</td><td>${esc(v.note||'')}${v.current?' <span class="tag good">In effect</span>':''}</td><td style="white-space:nowrap"><button data-ver="${v.version}">View</button>${SRV.can.approve?`<button data-vrev="${v.version}" title="Review reports kept with this version">Reviews</button>`:''}
+    ${vs.length?`<table class="tbl"><thead><tr><th>Edition</th><th>Published</th><th>Approved by</th><th>Note</th><th></th></tr></thead><tbody>${vs.map(v=>`<tr><td style="white-space:nowrap"><b>${edS(v.edition,v.change_no)}</b>${v.full_review&&v.version>1?'<br><span class="tag">Full review</span>':''}<br><span style="font-size:12px;color:var(--mut)">version ${v.version}</span></td><td>${v.title?`<b>${esc(v.title)}</b><br>`:''}${esc(fmtDate(day(v.published_at)))}</td><td>${esc(v.published_by)}${(v.approvals||[]).length?`<br><span style="font-size:13px;color:var(--mut)">approval chain: ${v.approvals.map(a=>esc(a.for_name?a.name+' for '+a.for_name+' (delegated)':a.name)).join(', ')}</span>`:''}${v.effective_on?`<br><span style="font-size:13px;color:var(--mut)">effective ${esc(fmtDate(v.effective_on))}</span>`:''}${v.submitted_by?`<br><span style="font-size:13px;color:var(--mut)">sent by ${esc(v.submitted_by)}</span>`:''}</td><td>${esc(v.note||'')}${v.current?' <span class="tag good">In effect</span>':''}</td><td style="white-space:nowrap"><button data-ver="${v.version}">View</button>${SRV.can.approve?`<button data-vrev="${v.version}" title="Review reports kept with this version">Reviews</button>`:''}
       ${v.signed?`<br><a href="/api/files/${esc(v.signed)}" target="_blank" rel="noopener">Signed copy</a>`:''}${SRV.can.approve?`<br><button class="linkbtn" data-sign="${v.version}">${v.signed?'Replace signed copy':'Attach signed copy'}</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<p>Nothing has been published yet.</p>'}
     <div class="dfoot"><button class="pri" data-close>Close</button></div>`);
   $('#genBody').querySelectorAll('[data-ver]').forEach(b=>b.onclick=()=>{closeGen();openDoc(SRV.doc.id,{version:+b.dataset.ver})});
@@ -2573,7 +2582,7 @@ async function historyDialog(){
       <div class="dfoot"><button type="button" id="frBack">Back</button><button class="pri">Mark as reviewed</button></div></form>`);
     $('#frBack').onclick=historyDialog;
     $('#fFr').onsubmit=async e=>{e.preventDefault();try{const r=await api('POST',`/api/docs/${SRV.doc.id}/full-review`,{note:e.target.note.value});closeGen();await reopen();barNote(`Marked as fully reviewed: ${edL(r.edition,r.change_no)}.`)}catch(x){$('#eFr').textContent=x.message}}};
-  $('#genBody').querySelectorAll('[data-vrev]').forEach(b=>b.onclick=async()=>{const n=+b.dataset.vrev;let L;try{L=await api('GET',`/api/docs/${SRV.doc.id}/assignments?version=${n}`)}catch(x){alert2(x);return}
+  $('#genBody').querySelectorAll('[data-vrev]').forEach(b=>b.onclick=async()=>{const n=+b.dataset.vrev;REPV=vs.find(v=>v.version===n)||null;let L;try{L=await api('GET',`/api/docs/${SRV.doc.id}/assignments?version=${n}`)}catch(x){alert2(x);return}
     gen(`<h2>Reviews for version ${n}</h2>${L.length?`<table class="tbl"><thead><tr><th>Reviewer</th><th>Subsections</th><th>Report</th><th></th></tr></thead><tbody>${L.map(a=>`<tr><td>${esc(a.reviewer)}</td><td>${a.subs.length}</td><td>${a.submitted_at?'Sent '+esc(fmtDate(day(a.submitted_at))):'Never sent'}</td><td>${a.report?`<button data-read="${a.id}">Read</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<p>No reviews were asked for on this version.</p>'}
       <div class="dfoot"><button id="vrBack">Back</button><button class="pri" data-close>Close</button></div>`);
     $('#vrBack').onclick=historyDialog;$('#genBody').querySelectorAll('[data-read]').forEach(x=>x.onclick=()=>viewReport(L.find(a=>a.id==x.dataset.read),historyDialog))});
@@ -2598,11 +2607,31 @@ async function peopleDialog(tab){let P,people;try{[P,people]=await Promise.all([
       <label>As<select name="role"><option value="editor">Editor</option><option value="approver">Approver</option></select></label>
       <label style="flex:1">Note for them (optional)<input name="note" maxlength="300" placeholder="For example: you own this guide"></label><button class="pri">Add</button></form>
     <div id="pplWarn"></div><div class="err" id="ePpl"></div>
+    <h3 class="h3s">Approval chain</h3>
+    <p class="mut13" style="margin:0 0 6px">When set, a draft or change draft publishes only after every person here approves it. Each gets a notice when it’s their turn. Leave it empty to publish as usual: any approver signs off and publishes.</p>
+    <div id="chainEd"></div><div class="err" id="eChain"></div>
     <div class="dfoot"><button class="pri" data-close>Close</button></div>`,'xl');
+  chainEditor(P,people);
   const f=$('#fPpl');
   f.who.onchange=f.role.onchange=()=>{const p=people.find(x=>x.id==f.who.value);$('#pplWarn').innerHTML=p&&!inDept(p,d.dept_id)?`<div class="warnbox"><b>${esc(p.name)} isn’t in ${esc(d.dept_code)}.</b> As ${f.role.value==='approver'?'an approver':'an editor'} of this document they’ll see all of it, including its department-only parts, and nothing else of ${esc(d.dept_code)}’s.</div>`:''};
   f.onsubmit=async e=>{e.preventDefault();try{await api('POST',`/api/docs/${d.id}/people`,{role:f.role.value,user_id:+f.who.value,note:f.note.value});peopleDialog()}catch(x){$('#ePpl').textContent=x.message}};
   pplWire(P,people);
+}
+function chainEditor(P,people){const d=SRV.doc;let steps=P.chain?P.chain.steps.map(x=>x.user_id):[],mode=P.chain?P.chain.mode:'order';
+  const nm=id=>{const p=people.find(x=>x.id===id);return p?p.name:'(someone)'};
+  // approvers of this document: the department's, plus those added here
+  const docAppr=new Set(P.people.filter(x=>x.role==='approver'&&x.user_id).map(x=>x.user_id));
+  const cand=people.filter(p=>p.depts.some(x=>x.id===d.dept_id&&['approver','admin'].includes(x.role))||docAppr.has(p.id));
+  const draw=()=>{$('#chainEd').innerHTML=`<div class="radios"><label><input type="radio" name="cmode" value="order"${mode==='order'?' checked':''}> In order</label><label><input type="radio" name="cmode" value="any"${mode==='any'?' checked':''}> In any order</label></div>
+    ${steps.length?`<ol class="chainol">${steps.map((id,i)=>`<li>${esc(nm(id))} <button type="button" class="lnk" data-cu="${i}"${i?'':' disabled'}>up</button> · <button type="button" class="lnk" data-cd="${i}"${i<steps.length-1?'':' disabled'}>down</button> · <button type="button" class="lnk" data-cx="${i}">remove</button></li>`).join('')}</ol>`:'<p class="mut13">No approval chain.</p>'}
+    <div class="row2"><select id="chAdd"><option value="">Add an approver…</option>${cand.filter(p=>!steps.includes(p.id)).map(personOpt).join('')}</select><button type="button" class="pri" id="chSave">Save the chain</button></div>`;
+    const ed=$('#chainEd');ed.querySelectorAll('[name=cmode]').forEach(r=>r.onchange=()=>{mode=r.value});
+    $('#chAdd').onchange=e=>{if(e.target.value){steps.push(+e.target.value);draw()}};
+    ed.querySelectorAll('[data-cu]').forEach(b=>b.onclick=()=>{const i=+b.dataset.cu;[steps[i-1],steps[i]]=[steps[i],steps[i-1]];draw()});
+    ed.querySelectorAll('[data-cd]').forEach(b=>b.onclick=()=>{const i=+b.dataset.cd;[steps[i+1],steps[i]]=[steps[i],steps[i+1]];draw()});
+    ed.querySelectorAll('[data-cx]').forEach(b=>b.onclick=()=>{steps.splice(+b.dataset.cx,1);draw()});
+    $('#chSave').onclick=async()=>{try{await api('PUT',`/api/docs/${d.id}/chain`,{mode,steps});await reopen();peopleDialog();barNote(steps.length?`Approval chain saved: ${steps.length} approver${steps.length>1?'s':''}, ${mode==='order'?'in order':'in any order'}. Approvals already given were cleared.`:'Approval chain removed.')}catch(x){$('#eChain').textContent=x.message}}};
+  draw();
 }
 function pplWire(P,people){const el=$('#genBody');
   el.querySelectorAll('[data-rm]').forEach(b=>b.onclick=async()=>{if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Click to confirm';return}try{await api('DELETE',`/api/doc-people/${b.dataset.rm}`);peopleDialog()}catch(x){alert2(x)}});
@@ -2612,6 +2641,14 @@ function pplWire(P,people){const el=$('#genBody');
       <div class="dfoot"><button type="button" id="handBack">Back</button><button class="pri">Hand over</button></div></form>`);
     $('#handBack').onclick=()=>peopleDialog();
     $('#fHand').onsubmit=async e=>{e.preventDefault();try{await api('PUT',`/api/doc-people/${x.id}`,{user_id:+e.target.who.value});peopleDialog()}catch(er){$('#eHand').textContent=er.message}}});
+}
+// RM-21.3: one approval in the document's approval chain.
+function approveDialog(){const CH=SRV.chain,C=CV();
+  gen(`<h2>Approve ${C?'this change draft':'this draft'}</h2><p class="sub2">${CH.acting_for?`You approve <b>for ${esc(CH.acting_for)}</b>, as their delegate. The approval is recorded with both your names. `:''}${CH.mode==='order'?'The approvals go in order; the next approver is told when you’re done.':'The others can approve in any order.'} Once everyone in the chain has approved, an approver can publish it. If the text changes before then, the approvals are given again.</p>
+    <form class="form" id="fAp"><label>Note (optional; kept with the version)<textarea name="note" rows="2"></textarea></label><div class="err" id="eAp"></div>
+    <div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Approve</button></div></form>`);
+  $('#fAp').onsubmit=async e=>{e.preventDefault();try{await flushSave();const r=await api('POST',`/api/docs/${SRV.doc.id}/approve${CQ()}`,{note:e.target.note.value});closeGen();await reopen();
+    barNote(r.done?'Approved. All approvals are in: it can be published now.':'Approved. The others in the approval chain have been told.')}catch(x){$('#eAp').textContent=x.message}};
 }
 function settingsDialog(){const d=SRV.doc;
   gen(`<h2>Document settings</h2><form class="form" id="fDs"><label>Title<input name="title" value="${esc(d.title)}" required></label>

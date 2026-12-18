@@ -154,6 +154,38 @@ module.exports = function mount(app, H) {
     res.json({ ok: true });
   }));
 
+  /* ----- approval chain (RM-21.3) -----
+     steps: the approvers who must all approve, in order or in any order. They must already be
+     approvers of the document (in the department or on the People panel). Changing the chain clears
+     approvals already given, so nobody's approval is counted under a chain they didn't see. */
+  app.put('/api/docs/:id/chain', wrap(async (req, res) => {
+    const { doc } = await managed(req, req.params.id);
+    const steps = (Array.isArray(req.body.steps) ? req.body.steps : []).map(Number).filter(Boolean);
+    const mode = req.body.mode === 'order' ? 'order' : 'any';
+    if (new Set(steps).size !== steps.length) fail(400, 'One person can hold only one place in the chain.');
+    if (steps.length > 8) fail(400, 'An approval chain can have up to 8 approvers.');
+    const us = [];
+    for (const id of steps) {
+      const u = await db('users').where({ id, active: true }).first();
+      if (!u) fail(400, 'Someone in the chain doesn’t have an active account.');
+      if (!docAccess(await makeCtx(u, { noDelegation: true }), doc).approve) fail(400, `${u.name} isn’t an approver of this document. Make them one first, in the department or above.`);
+      us.push(u);
+    }
+    const old = J(doc.chain, null), chain = steps.length ? { mode, steps } : null;
+    await db('docs').where({ id: doc.id }).update({ chain: chain ? JSON.stringify(chain) : null, approvals: null });
+    await db('change_drafts').where({ doc_id: doc.id }).whereIn('state', ['editing', 'submitted']).update({ approvals: null });
+    await audit(req, doc.dept_id, 'chain.set', `doc:${doc.id}`, chain ? { mode, steps: us.map(u => u.username) } : { removed: true });
+    const before = old ? old.steps : [];
+    for (const [i, u] of us.entries()) {
+      if (before[i] === u.id && old.mode === mode) continue;
+      await N.notify(u.id, { cat: 'access', kind: 'chain.member', actor: req.user.id, doc_id: doc.id, link: docLink(doc.id),
+        title: `${req.user.name} put you in the approval chain for “${doc.title}”: ${mode === 'order' ? `approver ${i + 1} of ${steps.length}, in order` : `one of ${steps.length} approvers, in any order`}` });
+    }
+    const gone = before.filter(id => !steps.includes(id));
+    if (gone.length) await N.notify(gone, { cat: 'access', kind: 'chain.member', actor: req.user.id, doc_id: doc.id, link: docLink(doc.id), title: `${req.user.name} took you out of the approval chain for “${doc.title}”` });
+    res.json({ ok: true });
+  }));
+
   /* ----- flags (RM-21.1 note 6) -----
      A person turned off, or removed from a department, keeps their assignments; they're flagged to
      the approvers to hand to someone else. Nothing is deleted silently. */
