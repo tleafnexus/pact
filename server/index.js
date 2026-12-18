@@ -6,7 +6,7 @@ const express = require('express');
 const multer = require('multer');
 const { db, migrate, DATA_DIR, baselineDate } = require('./db');
 const auth = require('./auth');
-const { RANK, makeCtx, rankIn, docAccess, filterRestricted, filterMemos, today } = require('./access');
+const { RANK, makeCtx, rankIn, docAccess, filterRestricted, visibleTo, filterMemos, today, actingFor, chainState, chainActor } = require('./access');
 const changes = require('./changes');
 const N = require('./notify');
 const D = require('./drafts');
@@ -400,11 +400,10 @@ app.get('/api/docs/:id', wrap(async (req, res) => {
   }
   let memos = await memosOf(doc.id);
   let filtered = false;
-  if (!acc.seeRestricted) {
-    const allow = new Set((view === 'draft' || view === 'change') && acc.assignment ? acc.assignment.subs : []);
-    const f = filterRestricted(content, allow);
-    content = f.content; memos = filterMemos(memos, f.hidden); filtered = true;
-    if (base) base = filterRestricted(base, allow).content;
+  {
+    const extra = (view === 'draft' || view === 'change') && acc.assignment ? acc.assignment.subs : [];
+    const f = visibleTo(acc, content, extra);
+    if (f.filtered) { content = f.content; memos = filterMemos(memos, f.hidden); filtered = true; if (base) base = visibleTo(acc, base, extra).content; }
   }
   const dept = await db('departments').where({ id: doc.dept_id }).first();
   let assignment = null;
@@ -422,7 +421,7 @@ app.get('/api/docs/:id', wrap(async (req, res) => {
       baseline_fixable: acc.approve && view === 'draft' ? await baselineFixable(doc) : undefined },
     view, version, versionInfo, rev: view === 'draft' ? doc.draft_rev : view === 'change' ? change.rev : null, base, review, assignment, change, conflicts,
     can: { edit: acc.edit && (view === 'draft' ? doc.draft_state === 'editing' : view === 'change' ? change.state === 'editing' : false), approve: acc.approve, manage: acc.manage, readDraft: acc.readDraft, memos: acc.edit, decide: acc.approve, member: acc.member,
-      assign: acc.approve && (view === 'draft' || (view === 'change' && SUB_STATE[change.state])), changes: acc.edit && !!doc.latest_version },
+      assign: acc.approve && (view === 'draft' || (view === 'change' && SUB_STATE[change.state])), changes: acc.edit && !!doc.latest_version, people: acc.ownApprove || acc.manage },
     dates: await docDates(doc, view === 'draft' || view === 'change' ? doc.latest_version : version),
     changes: acc.member ? await openChanges(doc) : undefined,
     review_months: doc.review_months, adopted_on: acc.approve ? doc.adopted_on : undefined,
@@ -528,6 +527,8 @@ async function purgeDoc(doc, req) {
     await trx('change_drafts').where({ doc_id: doc.id }).del();
     await trx('suggestions').where({ doc_id: doc.id }).del();
     await trx('follows').where({ doc_id: doc.id }).del();
+    await trx('doc_people').where({ doc_id: doc.id }).del();
+    await trx('sub_reviews').where({ doc_id: doc.id }).del();
     await trx('notifications').where({ doc_id: doc.id }).update({ doc_id: null, link: null });
     await trx('files').where({ doc_id: doc.id }).del();
     await trx('doc_versions').where({ doc_id: doc.id }).del();
@@ -595,7 +596,7 @@ async function assignmentOut(a, acc) {
 // People an approver can pick as a reviewer.
 app.get('/api/people', wrap(async (req, res) => {
   const u = need(req), ctx = await makeCtx(u);
-  if (!u.is_admin && !Object.values(ctx.roles).some(r => r >= RANK.approver)) fail(403, 'Only approvers can look people up.');
+  if (!u.is_admin && !Object.values(ctx.roles).some(r => r >= RANK.approver) && !Object.values(ctx.docRoles).some(r => r >= RANK.approver)) fail(403, 'Only approvers can look people up.');
   const users = await db('users').where({ active: true }).orderBy('name').select('id', 'name', 'username');
   const mem = await db('memberships').join('departments', 'departments.id', 'memberships.dept_id').select('memberships.user_id', 'memberships.dept_id', 'memberships.role', 'departments.code');
   res.json(users.map(x => ({ ...x, depts: mem.filter(m => m.user_id === x.id).map(m => ({ id: m.dept_id, code: m.code, role: m.role })) })));
@@ -739,7 +740,7 @@ app.post('/api/docs/:id/submit', wrap(async (req, res) => {
   const note = str(req.body.note, 2000);
   await t.set({ state: 'submitted', submitted_by: req.user.id, submitted_at: now(), state_note: note || null });
   await audit(req, doc.dept_id, 'doc.submit', `doc:${doc.id}`, { note, change: t.id || undefined });
-  await N.notify(await N.deptMembers(doc.dept_id, 'approver'), { cat: 'drafts', kind: 'draft.submitted', actor: req.user.id, doc_id: doc.id, link: docLinkC(doc.id, t.id),
+  await N.notify(await N.docMembers(doc, 'approver'), { cat: 'drafts', kind: 'draft.submitted', actor: req.user.id, doc_id: doc.id, link: docLinkC(doc.id, t.id),
     title: t.kind === 'change' ? `${req.user.name} sent the change “${t.title}” to “${doc.title}” for approval` : `${req.user.name} sent “${doc.title}” for approval`, body: note || null });
   res.json({ ok: true });
 }));
@@ -752,7 +753,7 @@ app.post('/api/docs/:id/return', wrap(async (req, res) => {
   const note = str(req.body.note, 2000);
   await t.set({ state: 'editing', state_note: note ? `Sent back: ${note}` : 'Sent back for more edits.' });
   await audit(req, doc.dept_id, 'doc.return', `doc:${doc.id}`, { note, change: t.id || undefined });
-  await N.notify([t.submitted_by, ...(await N.deptMembers(doc.dept_id, 'editor', true))], { cat: 'drafts', kind: 'draft.returned', actor: req.user.id, doc_id: doc.id, link: docLinkC(doc.id, t.id),
+  await N.notify([t.submitted_by, ...(await N.docMembers(doc, 'editor', true))], { cat: 'drafts', kind: 'draft.returned', actor: req.user.id, doc_id: doc.id, link: docLinkC(doc.id, t.id),
     title: t.kind === 'change' ? `${req.user.name} sent the change “${t.title}” to “${doc.title}” back for more edits` : `${req.user.name} sent “${doc.title}” back for more edits`, body: note || null });
   res.json({ ok: true });
 }));
@@ -968,7 +969,7 @@ async function publishChange(req, res, doc, cid) {
   const fresh = await getDoc(doc.id);
   await N.notify([...(await N.followersOf(fresh)), ...inputBy, t.submitted_by], { cat: 'following', kind: 'doc.published', actor: req.user.id, doc_id: doc.id, link: docLink(doc.id),
     title: `${enumLabel(num.edition, num.change_no)} of “${doc.title}” (${t.title}) was published${eff ? `; it takes effect ${eff}` : ''}`, body: note || null });
-  if (conflicts.length) await N.notify(await N.deptMembers(doc.dept_id, 'editor'), { cat: 'drafts', kind: 'draft.conflict', actor: req.user.id, doc_id: doc.id, link: docLink(doc.id),
+  if (conflicts.length) await N.notify(await N.docMembers(doc, 'editor'), { cat: 'drafts', kind: 'draft.conflict', actor: req.user.id, doc_id: doc.id, link: docLink(doc.id),
     title: `The change “${t.title}” was published, and the full draft of “${doc.title}” had also changed ${conflicts.length === 1 ? 'one of its subsections' : 'some of its subsections'}: choose which text to keep` });
   res.json({ version, ...num, changed: list.length, effective_on: eff, conflicts: conflicts.length, memo_rescinded: !!memo });
 }
@@ -1009,7 +1010,7 @@ app.post('/api/docs/:id/suggestions', wrap(async (req, res) => {
   const { doc, acc } = await ctxDoc(req, req.params.id);
   if (!doc.published_version || !(acc.readPublished || acc.member)) fail(403, 'You can suggest changes to a published document you can read.');
   let content = await versionContent(doc.id, doc.published_version);
-  if (!acc.seeRestricted) content = filterRestricted(content).content;
+  content = visibleTo(acc, content).content;
   const L = changes.labels(content), block = str(req.body.block, 40), hit = L.get(block);
   if (!hit || hit.sub === block) fail(400, 'Pick the paragraph or list item to change.');
   const why = str(req.body.why, 2000), text = typeof req.body.text === 'string' ? req.body.text.trim().slice(0, 8000) : '';
@@ -1019,7 +1020,7 @@ app.post('/api/docs/:id/suggestions', wrap(async (req, res) => {
   if (open >= 50) fail(429, 'You have 50 suggestions waiting on this document. Wait for some to be decided first.');
   const [id] = (await db('suggestions').insert({ doc_id: doc.id, user_id: req.user.id, sub: hit.sub, block, version: doc.published_version, original: hit.text, text: text || null, why, status: 'open', created_at: now() }).returning('id')).map(r => r.id ?? r);
   await audit(req, doc.dept_id, 'suggestion.create', `doc:${doc.id}`, { suggestion: id, block: hit.label });
-  await N.notify(await N.deptMembers(doc.dept_id, 'editor'), { cat: 'suggestions', kind: 'suggestion.new', actor: req.user.id, doc_id: doc.id, link: docLink(doc.id, 'suggestions'),
+  await N.notify(await N.docMembers(doc, 'editor'), { cat: 'suggestions', kind: 'suggestion.new', actor: req.user.id, doc_id: doc.id, link: docLink(doc.id, 'suggestions'),
     title: `${req.user.name} suggested a change to ${hit.label} in “${doc.title}”`, body: `Reason: ${why}` });
   res.json({ id });
 }));
@@ -1268,7 +1269,7 @@ app.get('/api/docs/:id/edition', wrap(async (req, res) => {
   const nm = await names(meta.map(r => r.published_by));
   const keepFrom = Math.max(1, start.version);
   res.json({ start: start.version, versions: meta.filter(r => r.version >= keepFrom).map(r => ({ version: r.version, edition: r.edition || 1, change_no: r.change_no || 0, title: r.title, note: acc.member ? r.note : undefined,
-    date: vday(r), by: nm[r.published_by] || '', signed: !!r.signed_file && (acc.seeRestricted || !r.signed_restricted) ? r.signed_file : null, full_review: !!r.full_review,
+    date: vday(r), by: nm[r.published_by] || '', signed: !!r.signed_file && (!acc.onlySubs && (acc.seeRestricted || !r.signed_restricted)) ? r.signed_file : null, full_review: !!r.full_review,
     content: (vs.find(x => x.version === r.version) || {}).content })) });
 }));
 
@@ -1281,7 +1282,7 @@ app.get('/api/docs/:id/versions', wrap(async (req, res) => {
   const nm = await names(rows.flatMap(r => [r.published_by, r.submitted_by]));
   res.json(rows.map(r => ({ version: r.version, note: acc.member ? r.note : undefined, published_at: r.published_at, effective_on: r.effective_on, current: r.version === doc.published_version, published_by: nm[r.published_by] || '', submitted_by: acc.member ? nm[r.submitted_by] || '' : undefined,
     edition: r.edition || 1, change_no: r.change_no || 0, title: r.title, full_review: !!r.full_review, changed: r.changed, change_id: r.change_id,
-    signed: r.signed_file && (acc.seeRestricted || !r.signed_restricted) ? r.signed_file : null })));
+    signed: r.signed_file && (!acc.onlySubs && (acc.seeRestricted || !r.signed_restricted)) ? r.signed_file : null })));
 }));
 
 // Versions this reader may compare, oldest first, with restricted parts removed when needed.
@@ -1291,7 +1292,7 @@ async function readableVersions(doc, acc, upto) {
   const nm = await names(rows.map(r => r.published_by));
   return rows.map(r => {
     let content = JSON.parse(r.content);
-    if (!acc.seeRestricted) content = filterRestricted(content).content;
+    content = visibleTo(acc, content).content;
     return { version: r.version, content, effective_on: r.effective_on, published_at: r.published_at, by: nm[r.published_by] || '' };
   });
 }
@@ -1396,11 +1397,11 @@ app.get('/api/files/:fid', wrap(async (req, res) => {
   const f = await db('files').where({ id: req.params.fid }).first();
   if (!f) fail(404, 'File not found.');
   const { doc, acc } = await ctxDoc(req, f.doc_id);
-  if (!acc.readDraft || (!acc.seeRestricted && acc.assignment)) {
+  if (!acc.readDraft || ((!acc.seeRestricted || acc.onlySubs) && acc.assignment)) {
     // Readers may open a file only through something they can see: a memo, or a picture in a part
     // of the document they can read (a picture in a department-only part stays restricted with it).
     const tag = `[img:${f.id}:`;
-    const visible = c => (acc.seeRestricted ? c : filterRestricted(c, new Set(acc.assignment ? acc.assignment.subs : [])).content);
+    const visible = c => visibleTo(acc, c, acc.assignment ? acc.assignment.subs : []).content;
     let ok = false;
     if (acc.assignment && JSON.stringify(visible(JSON.parse(doc.draft))).includes(tag)) ok = true;
     // reviewers of a change draft can see its pictures (only in the parts they were asked to review, if restricted)
@@ -1415,14 +1416,14 @@ app.get('/api/files/:fid', wrap(async (req, res) => {
     // a signed copy of a published version (RM-10.4), unless it's of a department-only change
     if (!ok) {
       const sv = await db('doc_versions').where({ doc_id: doc.id, signed_file: f.id }).first();
-      if (sv && sv.version <= (doc.published_version || 0) && (acc.seeRestricted || !sv.signed_restricted)) ok = true;
+      if (sv && sv.version <= (doc.published_version || 0) && (!acc.onlySubs && (acc.seeRestricted || !sv.signed_restricted))) ok = true;
     }
     if (!ok && doc.published_version) {
       const vs = await db('doc_versions').where({ doc_id: doc.id }).andWhere('version', '<=', doc.published_version).select('content');
       ok = vs.some(v => JSON.stringify(visible(JSON.parse(v.content))).includes(tag));
       if (!ok) {
         let memos = await memosOf(doc.id);
-        if (!acc.seeRestricted) memos = filterMemos(memos, filterRestricted(JSON.parse((await db('doc_versions').where({ doc_id: doc.id, version: doc.published_version }).first()).content)).hidden);
+        memos = filterMemos(memos, visibleTo(acc, JSON.parse((await db('doc_versions').where({ doc_id: doc.id, version: doc.published_version }).first()).content)).hidden);
         ok = memos.some(m => m.file && m.file.id === f.id);
       }
     }
@@ -1585,6 +1586,8 @@ app.put('/api/admin/users/:uid', wrap(async (req, res) => {
   if (up.pass_hash) await N.notify(u.id, { cat: 'account', kind: 'account.password', security: true, title: `${req.user.name} reset your PACT password`, body: 'Sign in with the temporary password they gave you, then choose your own.', link: '#account' });
   if (up.active === false && u.active) await N.notify(u.id, { cat: 'account', kind: 'account.deactivated', security: true, title: `Your PACT account was turned off by ${req.user.name}`, body: 'Ask an administrator if you think this is a mistake.' });
   if (up.active === false || up.pass_hash) await db('sessions').where({ user_id: u.id }).del();
+  if (up.active === false && u.active) await H.flagPerson(req, u.id, 'inactive');
+  if (up.active === true && !u.active) await H.unflagPerson(u.id, 'inactive');
   await audit(req, null, 'user.change', u.username, { ...up, pass_hash: up.pass_hash ? 'reset' : undefined, was: up.name || up.username ? { name: up.name ? u.name : undefined, username: up.username ? u.username : undefined } : undefined });
   res.json({ ok: true });
 }));
@@ -1667,8 +1670,11 @@ app.put('/api/admin/depts/:did/members/:uid', wrap(async (req, res) => {
   const role = req.body.role;
   if (role && !RANK[role]) fail(400, 'Unknown role.');
   if (!req.user.is_admin && userId === req.user.id && role !== 'admin') fail(400, 'Ask another admin to change your own role.');
+  const was = await db('memberships').where({ user_id: userId, dept_id: deptId }).first();
   await db('memberships').where({ user_id: userId, dept_id: deptId }).del();
   if (role) await db('memberships').insert({ user_id: userId, dept_id: deptId, role });
+  if (was && !role) await H.flagPerson(req, userId, null, deptId);
+  if (!was && role) await H.unflagPerson(userId, null, deptId);
   const u = await db('users').where({ id: userId }).first();
   await audit(req, deptId, 'role.change', u ? u.username : `user:${userId}`, { role: role || 'none' });
   const rdp = await db('departments').where({ id: deptId }).first();
@@ -1826,6 +1832,10 @@ app.post('/api/admin/mail/test', wrap(async (req, res) => {
   await audit(req, null, 'mail.test', to);
   res.json({ ok: true, to });
 }));
+
+/* ---------------- RM-21 people and access (server/people.js) ---------------- */
+const H = { wrap, need, fail, str, isDate, now, audit, ctxDoc, getDoc, names, docLink, docLinkC, target, versionContent, docDates, addDays, addMonths, reviewsOf, today, cidOf };
+require('./people')(app, H);
 
 /* ---------------- errors, static files ---------------- */
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));

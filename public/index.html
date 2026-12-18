@@ -50,6 +50,7 @@ details.curw{margin:6px 0 8px;font-size:14px}details.curw summary{cursor:pointer
 button.lnk{border:0;background:none;padding:0;min-height:0;color:#0b6bcb;text-decoration:underline;cursor:pointer;font:inherit}
 .asgsubs{max-height:42vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-top:6px}.asgsec{margin:6px 0 10px}.asgsec>b{display:block;margin-bottom:4px}.rowlab{font-weight:600}
 .warnbox{padding:10px 12px;border-radius:8px;background:#fff6bf;color:#111;border:1px solid #e0cf55;margin:8px 0}
+.mut13{font-size:13px;color:var(--mut)}.h3s{font-size:16px;margin:18px 0 6px}.flagrow td{background:color-mix(in srgb,#fff6bf 35%,transparent)}.chainol{margin:6px 0 10px 20px;padding:0}.chainol li{margin:3px 0}
 fieldset.repsub{border:1px solid var(--line);border-radius:8px;padding:8px 12px 10px;margin:0 0 12px}fieldset.repsub legend{font-weight:600;padding:0 4px}
 .rep h3{margin:8px 0 4px;font-size:15px}.rep .repsub{border-left:4px solid #8aa;padding:6px 10px;margin:8px 0;background:var(--conc)}.rep .repsub.careful{border-color:#c0392b}.rep .repsub.minor{border-color:#c9a227}.rep .repsub.none{border-color:#3a7d44}
 .rep .rh{display:flex;gap:8px;justify-content:space-between;align-items:center}.rep p{margin:4px 0}.wording{margin-top:6px;padding:6px 10px;border:1px dashed var(--line);border-radius:6px;white-space:pre-wrap}.wording span{display:block;font-size:12px;color:var(--mut);font-weight:600}
@@ -2235,7 +2236,7 @@ function srvBar(){
     ${v!=='change'&&(c.changes||SRV.changes.length)?`<button id="dbChg" title="Update a few subsections on their own, without waiting for the rest of the draft">Change drafts${SRV.changes.length?` (${SRV.changes.length})`:''}</button>`:''}
     ${v==='change'&&c.member&&['editing','submitted'].includes(ds)?'<button id="dbChgMore" title="Rename or cancel this change draft">…</button>':''}
     ${dv&&A?`<button class="pri" id="dbMyRev">${A.status==='submitted'?'Your report (sent)':'Write your report'}</button>`:''}
-    ${c.member||d.published_version?'<button id="dbHist">History</button>':''}${c.approve?'<button id="dbSet">Settings</button>':''}
+    ${c.member||d.published_version?'<button id="dbHist">History</button>':''}${c.people?'<button id="dbPeople" title="Who works on this document, besides the department’s roles">People</button>':''}${c.approve?'<button id="dbSet">Settings</button>':''}
     <button id="dbFollow" aria-pressed="${!!SRV.following}" title="${SRV.following?'You hear when a new version is published or a memo changes it. Click to stop.':'Hear when a new version is published or a memo changes this document'}">${SRV.following?'★ Following':'☆ Follow'}</button>${bellBtn()}
     ${note?`<div class="snote">${note}</div>`:''}${FLASH?`<div class="snote">${FLASH}</div>`:''}`;
   const on=(id,f)=>{const b=el.querySelector(id);if(b)b.onclick=f};
@@ -2246,7 +2247,7 @@ function srvBar(){
   el.querySelectorAll('[data-ver]').forEach(b=>b.onclick=()=>openDoc(d.id,{version:+b.dataset.ver}));
   on('#dbSubmit',()=>stateDialog('submit'));on('#dbReturn',()=>stateDialog('return'));on('#dbPublish',publishDialog);
   on('#dbFollow',async()=>{try{const r=await api('PUT',`/api/docs/${d.id}/follow`,{follow:!SRV.following});SRV.following=r.following;srvBar()}catch(x){alertBar(x.message)}});
-  on('#dbHist',historyDialog);on('#dbSet',settingsDialog);on('#dbRev',reviewsDialog);on('#dbMyRev',reportDialog);
+  on('#dbHist',historyDialog);on('#dbSet',settingsDialog);on('#dbPeople',()=>peopleDialog());on('#dbRev',reviewsDialog);on('#dbMyRev',reportDialog);
 }
 async function stateDialog(kind){
   await flushSave();
@@ -2577,6 +2578,41 @@ async function historyDialog(){
       <div class="dfoot"><button id="vrBack">Back</button><button class="pri" data-close>Close</button></div>`);
     $('#vrBack').onclick=historyDialog;$('#genBody').querySelectorAll('[data-read]').forEach(x=>x.onclick=()=>viewReport(L.find(a=>a.id==x.dataset.read),historyDialog))});
 }
+/* ----- People panel (RM-21) -----
+   Document roles, approval chain, shares, subject-matter experts and delegations for one document.
+   Everything is checked on the server; this only shows what it returns. */
+let PPL=null;
+const roleLab={editor:'Editor',approver:'Approver',reader:'Read only',expert:'Subject-matter expert'};
+const personOpt=p=>`<option value="${p.id}">${esc(p.name)} (${esc(p.username)})${p.depts.length?' · '+p.depts.map(x=>esc(x.code)+' '+esc(x.role)).join(', '):''}</option>`;
+const inDept=(p,deptId)=>p.depts.some(x=>x.id===deptId);
+function pplRow(x,acts){return`<tr${x.flag?' class="flagrow"':''}><td><b>${esc(x.name)}</b>${x.group_id?` <span class="tag">Group · ${x.group_size} ${x.group_size===1?'person':'people'}</span>`:''}${x.username?`<br><span class="mut13">${esc(x.username)}${x.dept_role?' · '+esc(SRV.doc.dept_code)+' '+esc(x.dept_role):' · not in '+esc(SRV.doc.dept_code)}${x.active?'':' · account off'}</span>`:''}
+  ${x.flag?`<div class="warnbox" style="margin-top:4px">${esc(x.flag)}. Hand this to someone else.</div>`:''}</td>${acts}</tr>`}
+async function peopleDialog(tab){let P,people;try{[P,people]=await Promise.all([api('GET',`/api/docs/${SRV.doc.id}/people`),api('GET','/api/people')])}catch(x){alert2(x);return}
+  PPL={P,people};const d=SRV.doc,roles=P.people.filter(x=>x.role==='editor'||x.role==='approver');
+  const flagged=P.people.filter(x=>x.flag).length;
+  gen(`<h2>People: ${esc(d.title)}</h2><p class="sub2">Everyone in ${esc(d.dept_code)} keeps their department role. People added here get a role on this document only, on top of whatever they already have; nothing here takes access away.${flagged?` <b>${flagged} place${flagged>1?'s need':' needs'} handing to someone else.</b>`:''}</p>
+    <h3 class="h3s">Editors and approvers of this document</h3>
+    ${roles.length?`<table class="tbl"><thead><tr><th>Person</th><th>Role</th><th>Added</th><th></th></tr></thead><tbody>${roles.map(x=>pplRow(x,`<td>${roleLab[x.role]}${x.note?`<br><span class="mut13">${esc(x.note)}</span>`:''}</td><td class="mut13">${esc(x.added_by)}<br>${esc(fmtDate(day(x.added_at)))}</td>
+      <td style="white-space:nowrap"><button data-hand="${x.id}">${x.flag?'Hand to…':'Hand over…'}</button><button data-rm="${x.id}">Remove</button></td>`)).join('')}</tbody></table>`:'<p class="mut13">Only the department’s own roles so far.</p>'}
+    <form class="form row2" id="fPpl" style="align-items:end"><label>Add a person<select name="who" required><option value="">Choose…</option>${people.map(personOpt).join('')}</select></label>
+      <label>As<select name="role"><option value="editor">Editor</option><option value="approver">Approver</option></select></label>
+      <label style="flex:1">Note for them (optional)<input name="note" maxlength="300" placeholder="For example: you own this guide"></label><button class="pri">Add</button></form>
+    <div id="pplWarn"></div><div class="err" id="ePpl"></div>
+    <div class="dfoot"><button class="pri" data-close>Close</button></div>`,'xl');
+  const f=$('#fPpl');
+  f.who.onchange=f.role.onchange=()=>{const p=people.find(x=>x.id==f.who.value);$('#pplWarn').innerHTML=p&&!inDept(p,d.dept_id)?`<div class="warnbox"><b>${esc(p.name)} isn’t in ${esc(d.dept_code)}.</b> As ${f.role.value==='approver'?'an approver':'an editor'} of this document they’ll see all of it, including its department-only parts, and nothing else of ${esc(d.dept_code)}’s.</div>`:''};
+  f.onsubmit=async e=>{e.preventDefault();try{await api('POST',`/api/docs/${d.id}/people`,{role:f.role.value,user_id:+f.who.value,note:f.note.value});peopleDialog()}catch(x){$('#ePpl').textContent=x.message}};
+  pplWire(P,people);
+}
+function pplWire(P,people){const el=$('#genBody');
+  el.querySelectorAll('[data-rm]').forEach(b=>b.onclick=async()=>{if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Click to confirm';return}try{await api('DELETE',`/api/doc-people/${b.dataset.rm}`);peopleDialog()}catch(x){alert2(x)}});
+  el.querySelectorAll('[data-hand]').forEach(b=>b.onclick=()=>{const x=P.people.find(y=>y.id==b.dataset.hand);
+    gen(`<h2>Hand over: ${esc(roleLab[x.role].toLowerCase())}</h2><p class="sub2">${esc(x.name)}’s place passes to someone else, with the same ${x.subs?'parts':'role'}${x.role==='expert'?' and review cycle':''}. Both of them get a notice.</p>
+      <form class="form" id="fHand"><label>Hand to<select name="who" required><option value="">Choose…</option>${people.filter(p=>p.id!==x.user_id).map(personOpt).join('')}</select></label><div class="err" id="eHand"></div>
+      <div class="dfoot"><button type="button" id="handBack">Back</button><button class="pri">Hand over</button></div></form>`);
+    $('#handBack').onclick=()=>peopleDialog();
+    $('#fHand').onsubmit=async e=>{e.preventDefault();try{await api('PUT',`/api/doc-people/${x.id}`,{user_id:+e.target.who.value});peopleDialog()}catch(er){$('#eHand').textContent=er.message}}});
+}
 function settingsDialog(){const d=SRV.doc;
   gen(`<h2>Document settings</h2><form class="form" id="fDs"><label>Title<input name="title" value="${esc(d.title)}" required></label>
     <label>Type<select name="type">${Object.entries(typeName).map(([k,l])=>`<option value="${k}"${d.type===k?' selected':''}>${l}</option>`).join('')}</select></label>
@@ -2627,10 +2663,10 @@ async function route(){
     // Links from notifications: #doc-ID-report opens your review report, #doc-ID-reviews the approver's reviews.
     const sgm=/^doc-(\d+)-(suggestions|mysuggestions)$/.exec(h);
     if(sgm){await openDoc(+sgm[1],sgm[2]==='suggestions'?{}:{view:'published'});history.replaceState(null,'','#doc-'+sgm[1]);if(SRV&&SRV.doc.id===+sgm[1])(sgm[2]==='suggestions'&&SRV.can.edit?suggestionsDialog:mySuggestionsDialog)();return}
-    const m=/^doc-(\d+)(?:-c(\d+))?(?:-(report|reviews))?$/.exec(h);
+    const m=/^doc-(\d+)(?:-c(\d+))?(?:-(report|reviews|people))?$/.exec(h);
     if(m){const cid=m[2]?+m[2]:null;m.splice(2,1);
       if(!SRV||SRV.doc.id!==+m[1]||$('#shell').classList.contains('on')||(cid?!(CV()&&SRV.change.id===cid):(m[2]&&SRV.view!=='draft')))await openDoc(+m[1],cid?{change:cid}:m[2]?{view:'draft'}:{});
-      if(m[2]){history.replaceState(null,'','#doc-'+m[1]+(cid?'-c'+cid:''));if(m[2]==='reviews'&&SRV.can.assign)await loadAsg();const b=$(m[2]==='report'?'#dbMyRev':'#dbRev');if(b)b.click()}
+      if(m[2]){history.replaceState(null,'','#doc-'+m[1]+(cid?'-c'+cid:''));if(m[2]==='reviews'&&SRV.can.assign)await loadAsg();const b=$(m[2]==='report'?'#dbMyRev':m[2]==='people'?'#dbPeople':'#dbRev');if(b)b.click()}
       return}
     await flushSave();SRV=null;$('#docbar').classList.remove('on');
     if(h==='admin')return viewAdmin();

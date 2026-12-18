@@ -286,6 +286,79 @@ const migrations = [
       await k('docs').where({ id: d.id }).update({ header: JSON.stringify(header), draft: JSON.stringify(c) });
     }
   },
+  // RM-21 people and access. One table of assignments (doc_people) holds document roles, shares
+  // and subject-matter experts; delegations, PACT groups and per-subsection review dates sit beside it.
+  // Nothing existing changes: every document behaves as before until someone adds an assignment.
+  async function peopleAndAccess(k) {
+    await k.schema.createTable('pact_groups', t => {
+      t.increments('id');
+      t.string('name', 120).notNullable();
+      t.integer('dept_id').nullable().references('departments.id').onDelete('CASCADE'); // null: site-wide
+      t.string('ad_group', 200).nullable(); // for RM-02: the AD group this mirrors
+      t.integer('created_by').nullable();
+      t.string('created_at', 30).notNullable();
+    });
+    await k.schema.createTable('group_members', t => {
+      t.integer('group_id').notNullable().references('pact_groups.id').onDelete('CASCADE');
+      t.integer('user_id').notNullable().references('users.id').onDelete('CASCADE');
+      t.primary(['group_id', 'user_id']);
+    });
+    await k.schema.createTable('group_roles', t => {
+      t.integer('group_id').notNullable().references('pact_groups.id').onDelete('CASCADE');
+      t.integer('dept_id').notNullable().references('departments.id').onDelete('CASCADE');
+      t.string('role', 20).notNullable(); // viewer | editor | approver
+      t.primary(['group_id', 'dept_id']);
+    });
+    await k.schema.createTable('doc_people', t => {
+      t.increments('id');
+      t.integer('doc_id').notNullable().references('docs.id').onDelete('CASCADE');
+      t.integer('user_id').nullable().references('users.id').onDelete('CASCADE');
+      t.integer('group_id').nullable().references('pact_groups.id').onDelete('CASCADE');
+      t.string('role', 20).notNullable(); // editor | approver | reader (a share) | expert
+      t.text('subs').nullable(); // JSON list of subsection ids; null = the whole document
+      t.boolean('restricted').notNullable().defaultTo(false); // a share that includes department-only parts
+      t.string('ends_on', 10).nullable(); // a share lapses after this day
+      t.integer('cycle_months').nullable(); // experts: null = the document's review cycle
+      t.string('next_due', 10).nullable(); // experts: when their next review opens
+      t.text('note').nullable();
+      t.integer('added_by').nullable();
+      t.string('added_at', 30).notNullable();
+      t.text('flag').nullable(); // why it needs handing to someone else (deactivated, left the department)
+      t.string('flagged_at', 30).nullable();
+      t.index(['doc_id']); t.index(['user_id']);
+    });
+    await k.schema.createTable('delegations', t => {
+      t.increments('id');
+      t.integer('approver_id').notNullable().references('users.id').onDelete('CASCADE');
+      t.integer('delegate_id').notNullable().references('users.id').onDelete('CASCADE');
+      t.string('scope', 10).notNullable(); // all | dept | docs
+      t.integer('dept_id').nullable();
+      t.text('doc_ids').nullable();
+      t.string('starts_on', 10).notNullable();
+      t.string('ends_on', 10).notNullable();
+      t.text('note').nullable();
+      t.integer('created_by').nullable();
+      t.string('created_at', 30).notNullable();
+      t.string('ended_at', 30).nullable(); // ended early or cancelled
+      t.integer('ended_by').nullable();
+      t.text('flag').nullable(); t.string('flagged_at', 30).nullable();
+    });
+    await k.schema.createTable('sub_reviews', t => {
+      t.increments('id');
+      t.integer('doc_id').notNullable().references('docs.id').onDelete('CASCADE');
+      t.string('sub', 40).notNullable();
+      t.string('reviewed_on', 10).notNullable();
+      t.integer('user_id').nullable();
+      t.integer('assignment_id').nullable();
+      t.boolean('no_changes').notNullable().defaultTo(false);
+      t.string('created_at', 30).notNullable();
+      t.index(['doc_id', 'sub']);
+    });
+    await k.schema.alterTable('docs', t => { t.text('chain').nullable(); t.text('approvals').nullable(); });
+    await k.schema.alterTable('change_drafts', t => { t.text('approvals').nullable(); });
+    await k.schema.alterTable('doc_versions', t => { t.text('approvals').nullable(); t.integer('published_for').nullable(); });
+    await k.schema.alterTable('assignments', t => { t.integer('expert_id').nullable(); t.integer('on_version').nullable(); });
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.

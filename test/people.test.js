@@ -1,0 +1,157 @@
+'use strict';
+// RM-21 people and access.
+const { test, before, after } = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs'); const os = require('os'); const path = require('path');
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'pact-people-'));
+const { app, migrate } = require('../server/index.js');
+const { db } = require('../server/db.js');
+const N = require('../server/notify.js');
+let server, base;
+before(async () => { await migrate(); server = app.listen(0); base = `http://127.0.0.1:${server.address().port}`; N.setTestTransport({ sendMail: async () => ({}) }); });
+after(async () => { server.closeAllConnections(); server.close(); await db.destroy(); });
+
+function client() {
+  let cookie = '';
+  return async (method, url, body) => {
+    const r = await fetch(base + url, { method, headers: { 'X-PACT': '1', cookie, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    const sc = r.headers.get('set-cookie'); if (sc) cookie = sc.split(';')[0];
+    const ct = r.headers.get('content-type') || '';
+    return { status: r.status, body: ct.includes('json') ? await r.json() : await r.text() };
+  };
+}
+const A = client(); // site admin
+const U = {}; // name -> { id, c }
+async function person(username, name, dept, role) {
+  const id = (await A('POST', '/api/admin/users', { username, name, password: 'password123' })).body.id;
+  const c = client();
+  await c('POST', '/api/login', { username, password: 'password123' });
+  await c('POST', '/api/me/password', { current: 'password123', password: 'password1234' });
+  if (dept) await A('PUT', `/api/admin/depts/${dept}/members/${id}`, { role });
+  U[username] = { id, c };
+  return U[username];
+}
+const P = (id, text) => ({ id, type: 'p', text, items: [] });
+const sub = (id, title, text, extra) => ({ id, title, by: 'Old Chief', date: '2020-01-01', blocks: [P(id + 'b', text)], ...(extra || {}) });
+const content = () => ({ meta: {}, refs: [], secs: [
+  { id: 's1', title: 'Trainees', subs: [sub('u1', 'Hiring', 'Hire well.'), sub('u2', 'Phases', 'Train in phases.'), sub('u3', 'Pay', 'Pay grades.', { restricted: true })] },
+  { id: 's2', title: 'Trainers', subs: [sub('u4', 'Selection', 'Pick trainers.'), sub('u5', 'QA', 'Check calls.')] }] });
+const notes = async u => (await U[u].c('GET', '/api/notifications')).body.items;
+let docId, trn, ops;
+const get = (c, q = '') => c('GET', `/api/docs/${docId}${q}`);
+const subOf = (c, id) => c.secs.flatMap(s => s.subs).find(u => u.id === id);
+async function edit(c, fn, q = '') {
+  const d = (await get(c, q)).body; fn(d.content);
+  return c('PUT', `/api/docs/${docId}/draft${q}`, { content: d.content, rev: d.rev });
+}
+
+test('setup: a training guide in its own department, published as the baseline', async () => {
+  await A('POST', '/api/setup', { username: 'admin', name: 'Ada Admin', password: 'longenough1', deptCode: 'TRN', deptName: 'Training', sample: { title: 'Training Guide', content: content() } });
+  trn = (await A('GET', '/api/me')).body.depts[0].id;
+  ops = (await A('POST', '/api/admin/depts', { code: 'OPS', name: 'Operations' })).body.id;
+  docId = (await A('GET', '/api/docs')).body[0].id;
+  await A('PUT', `/api/docs/${docId}/settings`, { visibility: 'department' });
+  assert.equal((await A('POST', `/api/docs/${docId}/publish`, { baseline: true, ignore_open_reviews: true })).status, 200);
+  await person('tina', 'Tina Trainer', ops, 'viewer'); // a trainer from another department
+  await person('mona', 'Mona Manager', trn, 'viewer'); // the training manager, only a viewer in TRN
+  await person('otto', 'Otto Outside', ops, 'viewer');
+  await person('ella', 'Ella Editor', trn, 'editor');
+  await person('dora', 'Dora Director', trn, 'approver');
+});
+
+test('RM-21.2: nothing changes until someone is added', async () => {
+  assert.equal((await get(U.tina.c)).status, 404, 'a department-only document is closed to outsiders');
+  const m = (await get(U.mona.c)).body;
+  assert.equal(m.view, 'published'); assert.equal(m.can.edit, false); assert.equal(m.can.approve, false);
+  assert.equal((await U.ella.c('GET', `/api/docs/${docId}/people`)).status, 403, 'editors don’t manage people');
+  const p = (await U.dora.c('GET', `/api/docs/${docId}/people`)).body;
+  assert.deepEqual(p.people, []); assert.equal(p.chain, null);
+});
+
+test('RM-21.2: document editors and approvers, on top of department roles', async () => {
+  const add = await U.dora.c('POST', `/api/docs/${docId}/people`, { role: 'editor', user_id: U.tina.id, note: 'You keep the phases current.' });
+  assert.equal(add.status, 200, JSON.stringify(add.body));
+  assert.equal((await U.dora.c('POST', `/api/docs/${docId}/people`, { role: 'editor', user_id: U.tina.id })).status, 409, 'no duplicates');
+  assert.equal((await U.dora.c('POST', `/api/docs/${docId}/people`, { role: 'approver', user_id: U.mona.id })).status, 200);
+  const n = await notes('tina');
+  assert.match(n[0].title, /Dora Director made you an editor of “Training Guide”/);
+  assert.equal(n[0].body, 'You keep the phases current.');
+  // the trainer from OPS edits the draft, and sees its department-only part (she was made an editor on purpose)
+  const t = (await get(U.tina.c)).body;
+  assert.equal(t.view, 'draft'); assert.equal(t.can.edit, true); assert.equal(t.can.approve, false); assert.equal(t.filtered, false);
+  assert.equal(subOf(t.content, 'u3').blocks[0].text, 'Pay grades.');
+  assert.equal((await edit(U.tina.c, c => { subOf(c, 'u2').blocks[0].text = 'Train in four phases.'; })).status, 200);
+  assert.equal((await U.tina.c('POST', `/api/docs/${docId}/publish`, { approve_rest: true })).status, 403, 'editors can’t publish');
+  // she can start a change draft too (RM-10)
+  const cd = await U.tina.c('POST', `/api/docs/${docId}/change-drafts`, { title: 'QA wording', subs: ['u5'] });
+  assert.equal(cd.status, 200, JSON.stringify(cd.body));
+  assert.equal((await edit(U.tina.c, c => { subOf(c, 'u5').blocks[0].text = 'Check ten calls a month.'; }, `?change=${cd.body.id}`)).status, 200);
+  // and she sees it in her list of documents
+  assert.ok((await U.tina.c('GET', '/api/docs')).body.some(d => d.id === docId && d.can.edit && !d.can.approve));
+  // a memo (editors write them)
+  assert.equal((await U.tina.c('PUT', `/api/docs/${docId}/memos/mx`, { data: { no: 'Memo 1', title: 'Temp', targets: ['u2b'], date: '2026-12-10', days: 30 } })).status, 200);
+  // sending for approval tells the document's approver, not only the department's
+  assert.equal((await U.tina.c('POST', `/api/docs/${docId}/submit`, { note: 'Ready' })).status, 200);
+  assert.ok((await notes('mona')).some(x => /Tina Trainer sent “Training Guide” for approval/.test(x.title)), 'the document approver hears');
+  assert.ok((await notes('dora')).some(x => /sent “Training Guide” for approval/.test(x.title)), 'department approvers still hear');
+});
+
+test('RM-21.2: a document approver signs off, asks for reviews, decides, sets the header and publishes', async () => {
+  const M = U.mona.c;
+  const d = (await get(M)).body;
+  assert.equal(d.can.approve, true); assert.equal(d.can.people, true); assert.equal(d.can_header, true); assert.equal(d.can.manage, false);
+  assert.equal((await M('POST', `/api/docs/${docId}/review`, { sub_id: 'u2' })).status, 200);
+  assert.equal((await M('PUT', `/api/docs/${docId}/header`, { header: { ...d.content.meta, accent: '#123456' } })).status, 200);
+  assert.equal((await M('POST', `/api/docs/${docId}/return`, { note: 'One more' })).status, 200);
+  assert.ok((await notes('tina')).some(x => /sent “Training Guide” back/.test(x.title)), 'sent back to the document editor');
+  const r = await M('POST', `/api/docs/${docId}/assignments`, { reviewer_id: U.otto.id, subs: ['u1'] });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal((await M('DELETE', `/api/assignments/${r.body.id}`)).status, 200);
+  assert.equal((await M('PUT', `/api/docs/${docId}/settings`, { review_months: 24 })).status, 200);
+  const p = await M('POST', `/api/docs/${docId}/publish`, { approve_rest: true, ignore_open_reviews: true });
+  assert.equal(p.status, 200, JSON.stringify(p.body));
+  const v = (await get(M, '?view=published')).body;
+  assert.equal(subOf(v.content, 'u2').by, 'Mona Manager');
+  // a reader's suggested change, decided by the document editor
+  const sg = await U.ella.c('POST', `/api/docs/${docId}/suggestions`, { block: 'u1b', text: 'Hire carefully.', why: 'Clearer' });
+  assert.equal(sg.status, 200);
+  assert.equal((await U.tina.c('POST', `/api/suggestions/${sg.body.id}/decide`, { action: 'accept' })).status, 200);
+  // the change draft publishes by the document approver too
+  const cds = (await get(M)).body.changes;
+  assert.equal((await M('POST', `/api/docs/${docId}/publish?change=${cds[0].id}`, { approve_rest: true, ignore_open_reviews: true })).status, 200);
+});
+
+test('RM-21.2: removing a document role takes the access away; it’s all in the activity log', async () => {
+  const p = (await U.dora.c('GET', `/api/docs/${docId}/people`)).body;
+  assert.equal(p.people.length, 2);
+  const t = p.people.find(x => x.username === 'tina');
+  assert.equal(t.role, 'editor'); assert.equal(t.dept_role, null, 'not in TRN'); assert.equal(t.added_by, 'Dora Director');
+  assert.equal((await U.mona.c('DELETE', `/api/doc-people/${t.id}`)).status, 200);
+  assert.equal((await get(U.tina.c)).status, 404);
+  assert.match((await notes('tina'))[0].title, /Mona Manager removed your editor on “Training Guide”/);
+  const log = (await A('GET', '/api/audit')).body.filter(a => a.action.startsWith('people.')).map(a => a.action);
+  assert.deepEqual(log.reverse(), ['people.add', 'people.add', 'people.remove']);
+});
+
+test('RM-21.1(6): turning someone off flags their places; handing over clears it', async () => {
+  const p0 = (await U.dora.c('GET', `/api/docs/${docId}/people`)).body.people;
+  const m = p0.find(x => x.username === 'mona');
+  assert.equal((await A('PUT', `/api/admin/users/${U.mona.id}`, { active: false })).status, 200);
+  let m2 = (await U.dora.c('GET', `/api/docs/${docId}/people`)).body.people.find(x => x.id === m.id);
+  assert.equal(m2.flag, 'Their account was turned off'); assert.equal(m2.active, false);
+  assert.ok((await notes('dora')).some(x => /Mona Manager’s account was turned off: hand their approver on “Training Guide” to someone else/.test(x.title)));
+  assert.equal((await U.dora.c('PUT', `/api/doc-people/${m.id}`, { user_id: U.otto.id })).status, 200);
+  m2 = (await U.dora.c('GET', `/api/docs/${docId}/people`)).body.people.find(x => x.id === m.id);
+  assert.equal(m2.flag, null); assert.equal(m2.username, 'otto');
+  assert.match((await notes('otto'))[0].title, /taking over/);
+  assert.equal((await get(U.otto.c)).body.can.approve, true);
+  await A('PUT', `/api/admin/users/${U.mona.id}`, { active: true });
+  // leaving the department flags too (a document role still works, but approvers should look)
+  await U.dora.c('POST', `/api/docs/${docId}/people`, { role: 'editor', user_id: U.ella.id });
+  await A('PUT', `/api/admin/depts/${trn}/members/${U.ella.id}`, { role: null });
+  const e = (await U.dora.c('GET', `/api/docs/${docId}/people`)).body.people.find(x => x.username === 'ella');
+  assert.equal(e.flag, 'They’re no longer in TRN');
+  assert.equal((await get(U.ella.c)).body.can.edit, true, 'nothing is taken away silently');
+  await A('PUT', `/api/admin/depts/${trn}/members/${U.ella.id}`, { role: 'editor' });
+  assert.equal((await U.dora.c('GET', `/api/docs/${docId}/people`)).body.people.find(x => x.username === 'ella').flag, null, 'back in the department, the flag clears');
+});

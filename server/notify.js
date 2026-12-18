@@ -169,6 +169,27 @@ async function deptMembers(deptId, minRole, exact) {
   return (await db('memberships').join('users', 'users.id', 'memberships.user_id').where({ 'memberships.dept_id': deptId, 'users.active': true })
     .whereIn('memberships.role', roles).select('users.id')).map(r => r.id);
 }
+// Everyone with at least this role on one document (RM-21): the department's people, plus the
+// document's own editors and approvers (people and groups), plus anyone delegated to approve it.
+// exact: only that role (for "back to the editors" notices).
+async function docMembers(doc, minRole, exact) {
+  const { live, running, covers, rankIn } = require('./access');
+  const ids = new Set(await deptMembers(doc.dept_id, minRole, exact));
+  const want = exact ? [minRole] : ['editor', 'approver'].filter(r => RANK[r] >= RANK[minRole]);
+  const rows = (await db('doc_people').where({ doc_id: doc.id }).whereIn('role', want)).filter(r => live(r));
+  rows.filter(r => r.user_id).forEach(r => ids.add(r.user_id));
+  const gids = rows.filter(r => r.group_id).map(r => r.group_id);
+  if (gids.length) (await db('group_members').whereIn('group_id', gids).select('user_id')).forEach(r => ids.add(r.user_id));
+  // group department roles
+  const gr = await db('group_roles').where({ dept_id: doc.dept_id }).whereIn('role', exact ? [minRole] : Object.keys(RANK).filter(r => RANK[r] >= RANK[minRole]));
+  if (gr.length) (await db('group_members').whereIn('group_id', gr.map(g => g.group_id)).select('user_id')).forEach(r => ids.add(r.user_id));
+  if (minRole === 'approver') {
+    const ds = (await db('delegations').whereNull('ended_at')).filter(d => running(d) && covers(d, doc) && ids.has(d.approver_id));
+    for (const d of ds) { const c = await makeCtx(await db('users').where({ id: d.delegate_id }).first()); if (rankIn(c, doc.dept_id) >= 1) ids.add(d.delegate_id); }
+  }
+  if (!ids.size) return [];
+  return (await db('users').whereIn('id', [...ids]).where({ active: true }).select('id')).map(r => r.id);
+}
 // People following a document who can still read it.
 async function followersOf(doc) {
   const ids = (await db('follows').where({ doc_id: doc.id }).select('user_id')).map(r => r.user_id);
@@ -225,7 +246,7 @@ async function reminders() {
   for (const r of memos) {
     let m; try { m = JSON.parse(r.data); } catch (e) { continue; }
     if (m.state) continue;
-    const who = () => deptMembers(r.dept_id, 'approver');
+    const who = () => docMembers({ id: r.doc_id, dept_id: r.dept_id }, 'approver');
     const base = { cat: 'memos', link: `#doc-${r.doc_id}`, doc_id: r.doc_id };
     if (m.review && m.review <= t) await once(`memo-rev:${r.id}:${m.review}`, async () => notify(await who(), { ...base, kind: 'memo.review', title: `Memo ${m.no} on “${r.title}” is due for its yearly review: adopt, extend or rescind it` }));
     if (m.expires && m.expires >= t && m.expires <= addDays(t, 7)) await once(`memo-exp:${r.id}:${m.expires}`, async () => notify(await who(), { ...base, kind: 'memo.expiring', title: `Memo ${m.no} on “${r.title}” expires ${m.expires}` }));
@@ -243,8 +264,8 @@ async function reminders() {
     if (!start) continue;
     const due = addMonths(start.effective_on || String(start.published_at).slice(0, 10), d.review_months);
     const base = { cat: 'drafts', link: `#doc-${d.id}`, doc_id: d.id };
-    if (due >= t && due <= addDays(t, 30)) await once(`doc-due:${d.id}:${due}`, async () => notify(await deptMembers(d.dept_id, 'approver'), { ...base, kind: 'doc.review_due', title: `“${d.title}” is due for its full review by ${due}` }));
-    if (due < t) await once(`doc-late:${d.id}:${due}`, async () => notify(await deptMembers(d.dept_id, 'approver'), { ...base, kind: 'doc.review_overdue', title: `“${d.title}” was due for its full review on ${due}` }));
+    if (due >= t && due <= addDays(t, 30)) await once(`doc-due:${d.id}:${due}`, async () => notify(await docMembers(d, 'approver'), { ...base, kind: 'doc.review_due', title: `“${d.title}” is due for its full review by ${due}` }));
+    if (due < t) await once(`doc-late:${d.id}:${due}`, async () => notify(await docMembers(d, 'approver'), { ...base, kind: 'doc.review_overdue', title: `“${d.title}” was due for its full review on ${due}` }));
   }
   // Versions published with a later effective date: tell followers when they take effect.
   const vs = await db('doc_versions').join('docs', 'docs.id', 'doc_versions.doc_id').whereNull('docs.deleted_at').where('doc_versions.effective_on', '<=', t).andWhere('doc_versions.published_at', '<', t + 'T00:00:00')
@@ -263,4 +284,4 @@ function startScheduler() {
 }
 
 module.exports = { CATS, notify, flushMail, sendDigests, reminders, tick, startScheduler, prefsOf, validEmail, mailSettings, getSetting, putSetting, sendMail,
-  setTestTransport, noteOrigin, siteUrl, makeToken, checkToken, useToken, deptMembers, followersOf, deciders };
+  setTestTransport, noteOrigin, siteUrl, makeToken, checkToken, useToken, deptMembers, docMembers, followersOf, deciders, once };
