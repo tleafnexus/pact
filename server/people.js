@@ -478,6 +478,251 @@ module.exports = function mount(app, H) {
     }
   };
 
+  /* ================= RM-21.8 managing many departments ================= */
+  // Departments this person administers (all of them for a site admin).
+  const adminIds = req => H.adminDepts(req);
+  const mustAnyAdmin = async req => { const ids = await adminIds(req); if (!ids.length) fail(403, 'Admins only.'); return ids; };
+
+  /* ----- PACT groups -----
+     A group (such as "Shift supervisors") belongs to one department, or to the whole site if a site
+     admin makes it. It can hold a department role (viewer, editor or approver) and document roles
+     and shares, so many people get them in one step. ad_group records the AD group it stands for,
+     ready for county single sign-on (RM-02) to keep the members in step. */
+  async function groupOut(g) {
+    const mem = await db('group_members').join('users', 'users.id', 'group_members.user_id').where({ group_id: g.id }).orderBy('users.name').select('users.id', 'users.name', 'users.username', 'users.active');
+    const roles = await db('group_roles').join('departments', 'departments.id', 'group_roles.dept_id').where({ group_id: g.id }).select('group_roles.dept_id', 'group_roles.role', 'departments.code');
+    const docs = await db('doc_people').join('docs', 'docs.id', 'doc_people.doc_id').where({ group_id: g.id }).whereNull('docs.deleted_at').select('doc_people.role', 'docs.id', 'docs.title');
+    const dp = g.dept_id ? await db('departments').where({ id: g.dept_id }).first() : null;
+    return { id: g.id, name: g.name, dept_id: g.dept_id, dept_code: dp ? dp.code : null, ad_group: g.ad_group, members: mem.map(m => ({ ...m, active: !!m.active })), roles, docs };
+  }
+  async function groupFor(req, gid, write) {
+    const g = await db('pact_groups').where({ id: Number(gid) }).first();
+    if (!g) fail(404, 'Group not found.');
+    if (write && !(req.user.is_admin || (g.dept_id && (await adminIds(req)).includes(g.dept_id)))) fail(403, g.dept_id ? 'Only that department’s admins can change this group.' : 'Only site admins can change a site-wide group.');
+    return g;
+  }
+  app.get('/api/groups', wrap(async (req, res) => {
+    need(req);
+    // for a document's People panel: the groups its managers can use (its department's and site-wide)
+    if (req.query.doc) {
+      const { doc } = await managed(req, req.query.doc);
+      const gs = await db('pact_groups').where(q => q.where({ dept_id: doc.dept_id }).orWhereNull('dept_id')).orderBy('name');
+      const n = {}; if (gs.length) (await db('group_members').whereIn('group_id', gs.map(g => g.id))).forEach(m => { n[m.group_id] = (n[m.group_id] || 0) + 1; });
+      return res.json(gs.map(g => ({ id: g.id, name: g.name, size: n[g.id] || 0, site: !g.dept_id })));
+    }
+    const ids = await mustAnyAdmin(req);
+    const gs = await db('pact_groups').where(q => { if (!req.user.is_admin) q.whereIn('dept_id', ids).orWhereNull('dept_id'); }).orderBy('name');
+    res.json(await Promise.all(gs.map(groupOut)));
+  }));
+  app.post('/api/groups', wrap(async (req, res) => {
+    const ids = await mustAnyAdmin(req);
+    const name = str(req.body.name, 120);
+    if (!name) fail(400, 'Name the group.');
+    const deptId = req.body.dept_id ? Number(req.body.dept_id) : null;
+    if (!deptId && !req.user.is_admin) fail(403, 'Only site admins can make site-wide groups. Choose your department.');
+    if (deptId && !ids.includes(deptId)) fail(403, 'You need to be an admin of that department.');
+    if (await db('pact_groups').where({ name, dept_id: deptId }).first()) fail(409, 'There’s already a group with that name.');
+    const [id] = (await db('pact_groups').insert({ name, dept_id: deptId, ad_group: str(req.body.ad_group, 200) || null, created_by: req.user.id, created_at: now() }).returning('id')).map(r => r.id ?? r);
+    await audit(req, deptId, 'group.create', `group:${id}`, { name });
+    res.json({ id });
+  }));
+  app.put('/api/groups/:gid', wrap(async (req, res) => {
+    const g = await groupFor(req, req.params.gid, true);
+    const up = {};
+    if (req.body.name !== undefined) { up.name = str(req.body.name, 120); if (!up.name) fail(400, 'Name the group.'); }
+    if (req.body.ad_group !== undefined) up.ad_group = str(req.body.ad_group, 200) || null;
+    if (Object.keys(up).length) await db('pact_groups').where({ id: g.id }).update(up);
+    const add = [...new Set((req.body.add || []).map(Number).filter(Boolean))], rm = [...new Set((req.body.remove || []).map(Number).filter(Boolean))];
+    const added = [];
+    for (const uid of add) {
+      if (!(await db('users').where({ id: uid, active: true }).first()) || await db('group_members').where({ group_id: g.id, user_id: uid }).first()) continue;
+      await db('group_members').insert({ group_id: g.id, user_id: uid }); added.push(uid);
+    }
+    if (rm.length) await db('group_members').where({ group_id: g.id }).whereIn('user_id', rm).del();
+    if (added.length || rm.length || Object.keys(up).length) await audit(req, g.dept_id, 'group.change', `group:${g.id}`, { ...up, added: added.length || undefined, removed: rm.length || undefined });
+    const name = up.name || g.name;
+    if (added.length) await N.notify(added, { cat: 'access', kind: 'group.member', actor: req.user.id, link: '#home', title: `${req.user.name} added you to the PACT group “${name}”`, body: (await groupOut(g)).roles.map(r => `${r.code}: ${r.role}`).join(', ') || null });
+    if (rm.length) await N.notify(rm, { cat: 'access', kind: 'group.member', actor: req.user.id, link: '#home', title: `${req.user.name} took you out of the PACT group “${name}”` });
+    res.json(await groupOut(await db('pact_groups').where({ id: g.id }).first()));
+  }));
+  app.put('/api/groups/:gid/roles/:did', wrap(async (req, res) => {
+    const g = await groupFor(req, req.params.gid, false), deptId = Number(req.params.did);
+    await H.mustAdmin(req, deptId);
+    if (g.dept_id && g.dept_id !== deptId && !req.user.is_admin) fail(403, 'A department’s group holds roles in its own department only.');
+    const role = req.body.role || null;
+    if (role && !['viewer', 'editor', 'approver'].includes(role)) fail(400, 'A group can be a viewer, editor or approver. Give admin to people one by one.');
+    await db('group_roles').where({ group_id: g.id, dept_id: deptId }).del();
+    if (role) await db('group_roles').insert({ group_id: g.id, dept_id: deptId, role });
+    const dp = await db('departments').where({ id: deptId }).first();
+    await audit(req, deptId, 'group.role', `group:${g.id}`, { group: g.name, role: role || 'none' });
+    const mem = (await db('group_members').where({ group_id: g.id })).map(m => m.user_id);
+    await N.notify(mem, { cat: 'access', kind: 'role.changed', actor: req.user.id, link: '#home', title: role ? `As a member of “${g.name}”, you’re now ${role === 'approver' ? 'an approver' : role === 'editor' ? 'an editor' : 'a viewer'} in ${dp.code}` : `“${g.name}” no longer has a role in ${dp.code}` });
+    res.json({ ok: true });
+  }));
+  app.delete('/api/groups/:gid', wrap(async (req, res) => {
+    const g = await groupFor(req, req.params.gid, true);
+    const docs = await db('doc_people').where({ group_id: g.id }).count({ n: '*' });
+    if (Number(docs[0].n) && !req.body.confirm) fail(409, `This group holds ${docs[0].n} role${Number(docs[0].n) > 1 ? 's' : ''} on documents. Remove those first, or confirm to remove them with the group.`);
+    await db.transaction(async trx => { await trx('doc_people').where({ group_id: g.id }).del(); await trx('group_roles').where({ group_id: g.id }).del(); await trx('group_members').where({ group_id: g.id }).del(); await trx('pact_groups').where({ id: g.id }).del(); });
+    await audit(req, g.dept_id, 'group.delete', `group:${g.id}`, { name: g.name });
+    res.json({ ok: true });
+  }));
+
+  /* ----- who has access ----- */
+  const ROLE_WORD = { viewer: 'Viewer', editor: 'Editor', approver: 'Approver', admin: 'Admin' };
+  // Everything one person holds, limited to the departments the asking admin looks after.
+  async function accessOfPerson(u, scope) {
+    const inScope = id => !scope || scope.includes(id);
+    const deps = Object.fromEntries((await db('departments').select('id', 'code')).map(d => [d.id, d.code]));
+    const out = { user: { id: u.id, name: u.name, username: u.username, email: u.email || '', active: !!u.active, is_admin: !!u.is_admin }, depts: [], docs: [], grants: [], delegations: [], groups: [], chains: [] };
+    (await db('memberships').where({ user_id: u.id })).filter(m => inScope(m.dept_id)).forEach(m => out.depts.push({ dept: deps[m.dept_id], dept_id: m.dept_id, role: m.role, via: 'direct' }));
+    const gm = await db('group_members').join('pact_groups', 'pact_groups.id', 'group_members.group_id').where({ user_id: u.id }).select('pact_groups.*');
+    out.groups = gm.map(g => ({ id: g.id, name: g.name, dept: g.dept_id ? deps[g.dept_id] : null }));
+    if (gm.length) (await db('group_roles').whereIn('group_id', gm.map(g => g.id))).filter(r => inScope(r.dept_id)).forEach(r => out.depts.push({ dept: deps[r.dept_id], dept_id: r.dept_id, role: r.role, via: `group “${gm.find(g => g.id === r.group_id).name}”` }));
+    const rows = await db('doc_people').join('docs', 'docs.id', 'doc_people.doc_id').whereNull('docs.deleted_at')
+      .where(q => { q.where('doc_people.user_id', u.id); if (gm.length) q.orWhereIn('doc_people.group_id', gm.map(g => g.id)); }).select('doc_people.*', 'docs.title', 'docs.dept_id as doc_dept');
+    rows.filter(r => inScope(r.doc_dept)).forEach(r => out.docs.push({ doc_id: r.doc_id, title: r.title, dept: deps[r.doc_dept], role: r.role, label: ROLE_LABEL[r.role], parts: J(r.subs, null) ? J(r.subs, []).length : null,
+      until: r.ends_on, lapsed: !live(r), restricted: !!r.restricted, via: r.group_id ? `group “${(gm.find(g => g.id === r.group_id) || {}).name}”` : 'direct', flag: FLAG_TEXT(r.flag) }));
+    (await db('grants').where({ user_id: u.id, revoked: false })).filter(g => inScope(g.dept_id)).forEach(g => out.grants.push({ dept: deps[g.dept_id], scope: g.scope, until: g.expires_on, lapsed: g.expires_on < today() }));
+    for (const d of await db('delegations').whereNull('ended_at').andWhere('ends_on', '>=', today()).where(q => q.where({ approver_id: u.id }).orWhere({ delegate_id: u.id }))) {
+      const o = await dlgOut(d);
+      if (!scope || (o.dept_id ? scope.includes(o.dept_id) : true)) out.delegations.push(o);
+    }
+    (await db('docs').whereNotNull('chain').whereNull('deleted_at')).filter(d => inScope(d.dept_id) && (J(d.chain, { steps: [] }).steps || []).includes(u.id)).forEach(d => out.chains.push({ doc_id: d.id, title: d.title, step: J(d.chain).steps.indexOf(u.id) + 1, of: J(d.chain).steps.length, mode: J(d.chain).mode }));
+    return out;
+  }
+  // Everyone who can see, edit or approve one document, and why.
+  async function accessOfDoc(doc) {
+    const users = await db('users').where({ active: true }).orderBy('name');
+    const chain = J(doc.chain, null);
+    const out = [];
+    let readersAll = 0;
+    const dp = await db('departments').where({ id: doc.dept_id }).first();
+    for (const u of users) {
+      const ctx = await makeCtx(u), acc = docAccess(ctx, doc);
+      if (!acc.any) continue;
+      const why = [];
+      if (u.is_admin) why.push('site admin');
+      const mem = await db('memberships').where({ user_id: u.id, dept_id: doc.dept_id }).first();
+      if (mem) why.push(`${dp.code} ${mem.role}`);
+      if (ctx.via[doc.dept_id]) why.push(`${dp.code} ${Object.keys(RANK).find(k => RANK[k] === ctx.roles[doc.dept_id])}, through group “${(await db('pact_groups').where({ id: ctx.via[doc.dept_id] }).first() || {}).name}”`);
+      const rows = (await db('doc_people').where({ doc_id: doc.id }).where(q => { q.where({ user_id: u.id }); if (ctx.groups.length) q.orWhereIn('group_id', ctx.groups); })).filter(r => live(r));
+      for (const r of rows) why.push(`${ROLE_LABEL[r.role]} of this document${J(r.subs, null) ? ` (${J(r.subs, []).length} subsection${J(r.subs, []).length > 1 ? 's' : ''})` : ''}${r.ends_on ? ` until ${r.ends_on}` : ''}${r.group_id ? ', through a group' : ''}`);
+      if (!mem && !ctx.via[doc.dept_id] && acc.grant) why.push(`read access to ${dp.code} documents${acc.grant === 'restricted' ? ', with department-only parts' : ''}`);
+      acc.delegatedFor.forEach(d => why.push(`approving for ${d.name} (delegated)`));
+      if (chain && chain.steps.includes(u.id)) why.push(`approval chain, ${chain.mode === 'order' ? `step ${chain.steps.indexOf(u.id) + 1}` : 'any order'}`);
+      if (acc.assignment) why.push('open review');
+      const level = acc.approve ? 'approve' : acc.edit ? 'edit' : 'read';
+      // with an open document, plain readers are everyone: count them instead of listing
+      if (level === 'read' && !why.length && doc.visibility === 'all') { readersAll++; continue; }
+      if (!why.length) why.push(doc.visibility === 'all' ? 'published to everyone' : 'reader');
+      out.push({ id: u.id, name: u.name, username: u.username, level, restricted: acc.seeRestricted && !acc.onlySubs, why });
+    }
+    return { doc: { id: doc.id, title: doc.title, dept: dp.code, visibility: doc.visibility, published: !!doc.published_version }, people: out, everyone_reads: readersAll };
+  }
+  app.get('/api/admin/access', wrap(async (req, res) => {
+    const ids = await mustAnyAdmin(req), scope = req.user.is_admin ? null : ids;
+    if (req.query.user) {
+      const u = await db('users').where({ id: Number(req.query.user) }).first();
+      if (!u) fail(404, 'Person not found.');
+      return res.json(await accessOfPerson(u, scope));
+    }
+    if (req.query.doc) {
+      const doc = await getDoc(req.query.doc);
+      if (scope && !scope.includes(doc.dept_id)) fail(403, 'You can only look at documents in departments you administer.');
+      return res.json(await accessOfDoc(doc));
+    }
+    fail(400, 'Choose a person or a document.');
+  }));
+  // The access list for audits: one row per thing a person holds, for one department (or all).
+  const csvCell = v => { const x = v === null || v === undefined ? '' : String(v); return /[",\n\r]/.test(x) || /^[=+\-@]/.test(x) ? `"${(/^[=+\-@]/.test(x) ? "'" : '') + x.replace(/"/g, '""')}"` : x; };
+  app.get('/api/admin/access.csv', wrap(async (req, res) => {
+    const ids = await mustAnyAdmin(req);
+    const deptId = req.query.dept ? Number(req.query.dept) : null;
+    if (deptId && !ids.includes(deptId)) fail(403, 'You need to be an admin of that department.');
+    if (!deptId && !req.user.is_admin) fail(400, 'Choose a department.');
+    const scope = deptId ? [deptId] : null;
+    const rows = [['Person', 'Username', 'Email', 'Account', 'Department', 'Document', 'Access', 'Parts', 'Through', 'Until', 'Note']];
+    for (const u of await db('users').orderBy('name')) {
+      const a = await accessOfPerson(u, scope), base = [u.name, u.username, u.email || '', u.active ? 'active' : 'turned off'];
+      if (!scope && u.is_admin) rows.push([...base, '(all)', '', 'Site admin', '', '', '', '']);
+      a.depts.forEach(d => rows.push([...base, d.dept, '', ROLE_WORD[d.role] || d.role, '', d.via, '', '']));
+      a.docs.forEach(d => rows.push([...base, d.dept, d.title, d.label + (d.role === 'reader' && d.restricted ? ' (with department-only parts)' : ''), d.parts ? `${d.parts} subsections` : 'whole document', d.via, d.until || '', d.lapsed ? 'ended' : d.flag || '']));
+      a.grants.forEach(g => rows.push([...base, g.dept, '', g.scope === 'restricted' ? 'Read access with department-only parts' : 'Read access', '', 'access request', g.until, g.lapsed ? 'ended' : '']));
+      a.delegations.filter(d => d.approver_id === u.id).forEach(d => rows.push([...base, d.dept_code || '', d.docs.map(x => x.title).join('; '), `Delegated approval to ${d.delegate}`, d.scope === 'all' ? 'all documents' : d.scope === 'dept' ? 'department' : 'chosen documents', '', `${d.starts_on} to ${d.ends_on}`, d.status]));
+      a.delegations.filter(d => d.delegate_id === u.id).forEach(d => rows.push([...base, d.dept_code || '', d.docs.map(x => x.title).join('; '), `Approves for ${d.approver}`, d.scope === 'all' ? 'all documents' : d.scope === 'dept' ? 'department' : 'chosen documents', 'delegation', `${d.starts_on} to ${d.ends_on}`, d.status]));
+      a.chains.forEach(c => rows.push([...base, '', c.title, 'Approval chain', '', c.mode === 'order' ? `step ${c.step} of ${c.of}` : `one of ${c.of}`, '', '']));
+    }
+    const dp = deptId ? await db('departments').where({ id: deptId }).first() : null;
+    await audit(req, deptId, 'access.export', dp ? dp.code : 'all', { rows: rows.length - 1 });
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="PACT access ${dp ? dp.code : 'all'} ${today()}.csv"`);
+    res.send('\ufeff' + rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n');
+  }));
+
+  /* ----- bulk adding people to a department -----
+     Paste "Name, email" lines (or "Name <email>"), or a CSV with name and email columns (username
+     and role optional). People already in PACT are matched by email or username and added to the
+     department; new accounts need a site admin. preview: true shows what would happen first. */
+  function parseList(text) {
+    const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    if (!lines.length) return [];
+    const split = l => { const out = []; let cur = '', q = false; for (const ch of l) { if (ch === '"') q = !q; else if ((ch === ',' || ch === '\t' || ch === ';') && !q) { out.push(cur.trim()); cur = ''; } else cur += ch; } out.push(cur.trim()); return out; };
+    let head = split(lines[0]).map(h => h.toLowerCase());
+    const hasHead = head.includes('email') || head.includes('name');
+    const col = k => head.indexOf(k);
+    return (hasHead ? lines.slice(1) : lines).slice(0, 500).map(l => {
+      const m = /^(.*?)\s*<([^>]+)>\s*$/.exec(l);
+      if (m) return { name: m[1].replace(/^"|"$/g, '').trim(), email: m[2].trim(), line: l };
+      const c = split(l);
+      if (hasHead) return { name: c[col('name')] || '', email: c[col('email')] || '', username: col('username') >= 0 ? c[col('username')] : '', role: col('role') >= 0 ? (c[col('role')] || '').toLowerCase() : '', line: l };
+      const email = c.find(x => /@/.test(x)) || '', name = c.find(x => x && !/@/.test(x)) || '';
+      return { name, email, line: l };
+    });
+  }
+  app.post('/api/admin/depts/:did/bulk', wrap(async (req, res) => {
+    const deptId = Number(req.params.did);
+    await H.mustAdmin(req, deptId);
+    const role = req.body.role || 'viewer';
+    if (!RANK[role]) fail(400, 'Unknown role.');
+    const preview = !!req.body.preview, mail = await N.mailSettings(), welcome = !!req.body.send_welcome && mail.enabled;
+    const list = parseList(req.body.text);
+    if (!list.length) fail(400, 'Paste at least one line: a name and an email address.');
+    const out = [], taken = new Set();
+    const auth = require('./auth');
+    for (const x of list) {
+      const r = { line: x.line, name: x.name, email: (x.email || '').toLowerCase(), role: RANK[x.role] && x.role !== 'admin' ? x.role : role };
+      if (r.email && !N.validEmail(r.email)) { out.push({ ...r, status: 'error', message: 'That email address doesn’t look right.' }); continue; }
+      let u = r.email ? await db('users').whereRaw('lower(email) = ?', [r.email]).first() : null;
+      if (!u && x.username) u = await db('users').where({ username: x.username.toLowerCase() }).first();
+      if (!u && !r.email) { out.push({ ...r, status: 'error', message: 'Give an email address for someone new.' }); continue; }
+      if (u) {
+        const m = await db('memberships').where({ user_id: u.id, dept_id: deptId }).first();
+        if (m) { out.push({ ...r, name: u.name, username: u.username, status: 'already', message: `Already ${m.role}. Change roles in the table.` }); continue; }
+        if (!preview) await H.setDeptRole(Object.assign(Object.create(req), { bulk: true }), deptId, u.id, r.role);
+        out.push({ ...r, name: u.name, username: u.username, status: 'added', message: `Has an account; added as ${r.role}` });
+        continue;
+      }
+      if (!req.user.is_admin) { out.push({ ...r, status: 'error', message: 'Not in PACT yet. A site admin creates new accounts.' }); continue; }
+      if (!r.name) { out.push({ ...r, status: 'error', message: 'Give the person’s name.' }); continue; }
+      let base = (x.username || r.email.split('@')[0]).toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 60) || 'user', un = base, i = 1;
+      while (taken.has(un) || await db('users').where({ username: un }).first()) un = `${base}${++i}`;
+      taken.add(un);
+      if (preview) { out.push({ ...r, username: un, status: 'new', message: `New account; ${welcome ? 'welcome email' : 'temporary password'}; ${r.role}` }); continue; }
+      const pw = require('crypto').randomBytes(welcome ? 24 : 9).toString('base64url');
+      const [id] = (await db('users').insert({ username: un, name: r.name.slice(0, 120), email: r.email, pass_hash: auth.hashPassword(pw), is_admin: false, must_change: !welcome, created_at: now() }).returning('id')).map(z => z.id ?? z);
+      await audit(req, deptId, 'user.create', un, { bulk: true, welcome: welcome || undefined });
+      await H.setDeptRole(Object.assign(Object.create(req), { bulk: true }), deptId, id, r.role);
+      let sent = false;
+      if (welcome) {
+        try { const token = await N.makeToken(id, 'welcome', 24 * 7); await N.sendMail([r.email], 'Your new account', [`Hi ${r.name},`, `${req.user.name} set up a PACT account for you. Your username is ${un}.`, 'Use the button below to choose your password. The link works once and lasts 7 days.'], `#welcome-${token}`); sent = true; } catch (e) { /* falls back to a temporary password below */ }
+      }
+      if (!sent && welcome) { const p2 = require('crypto').randomBytes(9).toString('base64url'); await db('users').where({ id }).update({ pass_hash: auth.hashPassword(p2), must_change: true }); out.push({ ...r, username: un, status: 'created', message: 'Welcome email failed: give them this temporary password', temp_password: p2 }); continue; }
+      out.push({ ...r, username: un, status: 'created', message: sent ? 'Welcome email sent' : 'Give them this temporary password', temp_password: sent ? undefined : pw });
+    }
+    res.json({ preview, results: out });
+  }));
+
   /* ----- flags (RM-21.1 note 6) -----
      A person turned off, or removed from a department, keeps their assignments; they're flagged to
      the approvers to hand to someone else. Nothing is deleted silently. */

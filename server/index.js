@@ -1771,22 +1771,41 @@ app.put('/api/admin/depts/:did', wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
-app.put('/api/admin/depts/:did/members/:uid', wrap(async (req, res) => {
-  const deptId = Number(req.params.did), userId = Number(req.params.uid);
-  await mustAdmin(req, deptId);
-  const role = req.body.role;
+// One person's role in one department (null removes them). Used one at a time and in bulk (RM-21.8).
+async function setDeptRole(req, deptId, userId, role, always) {
   if (role && !RANK[role]) fail(400, 'Unknown role.');
   if (!req.user.is_admin && userId === req.user.id && role !== 'admin') fail(400, 'Ask another admin to change your own role.');
   const was = await db('memberships').where({ user_id: userId, dept_id: deptId }).first();
+  if (!always && (was ? was.role : null) === (role || null)) return false; // bulk: leave unchanged people alone
   await db('memberships').where({ user_id: userId, dept_id: deptId }).del();
   if (role) await db('memberships').insert({ user_id: userId, dept_id: deptId, role });
   if (was && !role) await H.flagPerson(req, userId, null, deptId);
   if (!was && role) await H.unflagPerson(userId, null, deptId);
   const u = await db('users').where({ id: userId }).first();
-  await audit(req, deptId, 'role.change', u ? u.username : `user:${userId}`, { role: role || 'none' });
+  await audit(req, deptId, 'role.change', u ? u.username : `user:${userId}`, { role: role || 'none', bulk: req.bulk || undefined });
   const rdp = await db('departments').where({ id: deptId }).first();
   await N.notify(userId, { cat: 'access', kind: 'role.changed', actor: req.user.id, link: '#home', title: role ? `Your role in ${rdp.code} is now ${role}` : `You were removed from ${rdp.code}` });
+  return true;
+}
+app.put('/api/admin/depts/:did/members/:uid', wrap(async (req, res) => {
+  const deptId = Number(req.params.did), userId = Number(req.params.uid);
+  await mustAdmin(req, deptId);
+  await setDeptRole(req, deptId, userId, req.body.role || null, true);
   res.json({ ok: true });
+}));
+// RM-21.8: the same change for many people at once.
+app.post('/api/admin/depts/:did/members/bulk', wrap(async (req, res) => {
+  const deptId = Number(req.params.did);
+  await mustAdmin(req, deptId);
+  const ids = [...new Set((Array.isArray(req.body.user_ids) ? req.body.user_ids : []).map(Number).filter(Boolean))];
+  if (!ids.length) fail(400, 'Choose at least one person.');
+  const role = req.body.role || null;
+  if (role && !RANK[role]) fail(400, 'Unknown role.');
+  if (!req.user.is_admin && ids.includes(req.user.id) && role !== 'admin') fail(400, 'Leave yourself out: ask another admin to change your own role.');
+  req.bulk = true;
+  let changed = 0;
+  for (const id of ids) if (await db('users').where({ id }).first() && await setDeptRole(req, deptId, id, role)) changed++;
+  res.json({ ok: true, changed });
 }));
 
 app.get('/api/audit', wrap(async (req, res) => {
@@ -1941,7 +1960,7 @@ app.post('/api/admin/mail/test', wrap(async (req, res) => {
 }));
 
 /* ---------------- RM-21 people and access (server/people.js) ---------------- */
-const H = { wrap, need, fail, str, isDate, now, audit, ctxDoc, getDoc, names, docLink, docLinkC, target, versionContent, docDates, addDays, addMonths, reviewsOf, today, cidOf };
+const H = { wrap, need, fail, str, isDate, now, audit, ctxDoc, getDoc, names, docLink, docLinkC, target, versionContent, docDates, addDays, addMonths, reviewsOf, today, cidOf, adminDepts, mustAdmin, setDeptRole, uid };
 require('./people')(app, H);
 
 /* ---------------- errors, static files ---------------- */

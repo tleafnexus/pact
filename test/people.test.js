@@ -479,3 +479,90 @@ test('RM-21.7: each subsection shows its expert and last review; one list per de
   assert.equal(c2.experts.find(x => x.expert === 'Pat Lee').overdue, true);
   assert.equal((await U.sam.c('GET', `/api/depts/${trn}/coverage`)).status, 403);
 });
+
+/* ---------------- RM-21.8 managing many departments ---------------- */
+let gid;
+test('RM-21.8: PACT groups hold a department role or a document role for all their members', async () => {
+  await person('nick', 'Nick Night', ops, 'admin'); // an OPS admin
+  assert.equal((await U.nick.c('POST', '/api/groups', { name: 'Shift supervisors', dept_id: trn })).status, 403, 'not his department');
+  assert.equal((await U.nick.c('POST', '/api/groups', { name: 'Site-wide' })).status, 403, 'site-wide groups are for site admins');
+  const g = await A('POST', '/api/groups', { name: 'Shift supervisors', dept_id: trn, ad_group: 'CN=Dispatch Shift Supervisors,OU=Groups' });
+  assert.equal(g.status, 200); gid = g.body.id;
+  const up = await A('PUT', `/api/groups/${gid}`, { add: [U.sam.id, U.uma.id] });
+  assert.equal(up.status, 200); assert.equal(up.body.members.length, 2);
+  assert.match((await notes('uma'))[0].title, /added you to the PACT group “Shift supervisors”/);
+  assert.equal((await A('PUT', `/api/groups/${gid}/roles/${trn}`, { role: 'admin' })).status, 400, 'no admin through a group');
+  assert.equal((await U.nick.c('PUT', `/api/groups/${gid}/roles/${trn}`, { role: 'editor' })).status, 403);
+  assert.equal((await A('PUT', `/api/groups/${gid}/roles/${trn}`, { role: 'editor' })).status, 200);
+  assert.match((await notes('sam'))[0].title, /As a member of “Shift supervisors”, you’re now an editor in TRN/);
+  let d = (await get(U.sam.c)).body;
+  assert.equal(d.view, 'draft'); assert.equal(d.can.edit, true); assert.equal(d.can.approve, false);
+  // a document role for the group
+  assert.equal((await U.dora.c('GET', `/api/groups?doc=${docId}`)).body[0].name, 'Shift supervisors');
+  const dr = await U.dora.c('POST', `/api/docs/${docId}/people`, { role: 'approver', group_id: gid });
+  assert.equal(dr.status, 200, JSON.stringify(dr.body));
+  assert.ok((await notes('uma')).some(x => /made you an approver of “Training Guide”/.test(x.title)), 'every member hears');
+  assert.equal((await get(U.uma.c)).body.can.approve, true);
+  const p = (await U.dora.c('GET', `/api/docs/${docId}/people`)).body.people.find(x => x.group_id === gid);
+  assert.equal(p.name, 'Shift supervisors'); assert.equal(p.group_size, 2);
+  // leaving the group takes it away
+  await A('PUT', `/api/groups/${gid}`, { remove: [U.uma.id] });
+  assert.equal((await get(U.uma.c)).status, 404);
+  await U.dora.c('DELETE', `/api/doc-people/${p.id}`);
+});
+
+test('RM-21.8: who has access, by person and by document, and the CSV for audits', async () => {
+  assert.equal((await U.ella.c('GET', `/api/admin/access?user=${U.sam.id}`)).status, 403);
+  const s = (await A('GET', `/api/admin/access?user=${U.sam.id}`)).body;
+  assert.deepEqual(s.depts.map(d => [d.dept, d.role, d.via]).sort(), [['OPS', 'viewer', 'direct'], ['TRN', 'editor', 'group “Shift supervisors”']]);
+  assert.deepEqual(s.groups.map(g => g.name), ['Shift supervisors']);
+  // Nick (OPS admin) sees only OPS facts
+  const n = (await U.nick.c('GET', `/api/admin/access?user=${U.sam.id}`)).body;
+  assert.deepEqual(n.depts.map(d => d.dept), ['OPS']);
+  assert.equal((await U.nick.c('GET', `/api/admin/access?doc=${docId}`)).status, 403);
+  const d = (await A('GET', `/api/admin/access?doc=${docId}`)).body;
+  const by = Object.fromEntries(d.people.map(x => [x.username, x]));
+  assert.equal(by.dora.level, 'approve'); assert.ok(by.dora.why.includes('TRN approver'));
+  assert.ok(by.keith.why.some(w => /subject-matter expert of this document \(2 subsections\)/.test(w)));
+  assert.ok(by.sam.why.some(w => /through group “Shift supervisors”/.test(w))); assert.equal(by.sam.level, 'edit');
+  assert.equal(by.otto.level, 'approve'); assert.ok(by.otto.why.includes('approver of this document'));
+  assert.equal(by.uma, undefined, 'her share lapsed and she left the group');
+  const csv = await fetch(`${base}/api/admin/access.csv?dept=${trn}`, { headers: { cookie: (await (async () => { const r = await fetch(`${base}/api/login`, { method: 'POST', headers: { 'X-PACT': '1', 'content-type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: 'longenough1' }) }); return r.headers.get('set-cookie').split(';')[0]; })()) } });
+  assert.match(csv.headers.get('content-type'), /text\/csv/);
+  const text = await csv.text();
+  assert.match(text, /^\ufeff?Person,Username,Email,Account,Department,Document,Access/);
+  assert.match(text, /Keith QA,keith,,active,TRN,Training Guide,subject-matter expert,2 subsections,direct/);
+  assert.match(text, /Sam Sheriff,sam,,active,TRN,,Editor,,group “Shift supervisors”/);
+  assert.ok(!/OPS/.test(text.split('\n').filter(l => l.startsWith('Sam')).join('')), 'only TRN rows');
+  assert.ok((await A('GET', '/api/audit')).body.some(a => a.action === 'access.export'));
+});
+
+test('RM-21.8: bulk adding people to a department, and bulk role changes', async () => {
+  await A('PUT', `/api/admin/users/${U.pete.id}`, { email: 'pete@county.gov' });
+  const text = 'name,email,role\n"Nora New",nora@county.gov,editor\nPete Peer,PETE@county.gov,\nBad Email,not-an-email\n=Evil,evil@county.gov,';
+  const pv = await A('POST', `/api/admin/depts/${ops}/bulk`, { text, role: 'viewer', preview: true });
+  assert.equal(pv.status, 200, JSON.stringify(pv.body));
+  assert.deepEqual(pv.body.results.map(r => r.status), ['new', 'added', 'error', 'new']);
+  assert.equal(pv.body.results[0].username, 'nora'); assert.equal(pv.body.results[0].role, 'editor');
+  assert.equal(await db('users').where({ username: 'nora' }).first(), undefined, 'a preview changes nothing');
+  const go = (await A('POST', `/api/admin/depts/${ops}/bulk`, { text, role: 'viewer' })).body.results;
+  assert.equal(go[0].status, 'created'); assert.ok(go[0].temp_password.length >= 10);
+  const nora = await db('users').where({ username: 'nora' }).first();
+  assert.equal(nora.must_change, 1);
+  assert.equal((await db('memberships').where({ user_id: nora.id, dept_id: ops }).first()).role, 'editor');
+  assert.equal((await db('memberships').where({ user_id: U.pete.id, dept_id: ops }).first()).role, 'viewer', 'matched by email, any case');
+  assert.equal((await A('POST', `/api/admin/depts/${ops}/bulk`, { text: 'Pete Peer, pete@county.gov' })).body.results[0].status, 'already');
+  // a department admin can add people who already have accounts, not create new ones
+  const nk = (await U.nick.c('POST', `/api/admin/depts/${ops}/bulk`, { text: 'Zed Zero, zed@county.gov\nDora Director <dora@x.gov>' })).body.results;
+  assert.equal(nk[0].status, 'error'); assert.match(nk[0].message, /site admin creates new accounts/);
+  // bulk role change
+  const evil = await db('users').where({ email: 'evil@county.gov' }).first();
+  const b = await U.nick.c('POST', `/api/admin/depts/${ops}/members/bulk`, { user_ids: [nora.id, U.pete.id, evil.id], role: 'approver' });
+  assert.equal(b.status, 200); assert.equal(b.body.changed, 3);
+  assert.equal((await db('memberships').where({ user_id: U.pete.id, dept_id: ops }).first()).role, 'approver');
+  assert.match((await notes('pete'))[0].title, /Your role in OPS is now approver/);
+  assert.equal((await U.nick.c('POST', `/api/admin/depts/${trn}/members/bulk`, { user_ids: [nora.id], role: 'viewer' })).status, 403);
+  // a formula in a name can't run in a spreadsheet
+  const csv = await (await fetch(`${base}/api/admin/access.csv?dept=${ops}`, { headers: { cookie: (await (async () => { const r = await fetch(`${base}/api/login`, { method: 'POST', headers: { 'X-PACT': '1', 'content-type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: 'longenough1' }) }); return r.headers.get('set-cookie').split(';')[0]; })()) } })).text();
+  assert.match(csv, /"'=Evil",/);
+});
