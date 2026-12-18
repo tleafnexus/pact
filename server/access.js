@@ -23,8 +23,7 @@
 //    scope, in departments where the delegate is a member. Delegated rights are never passed on.
 const { db } = require('./db');
 
-const RANK = { viewer: 1, editor: 2, approver: 3, admin: 4 };
-const DOC_RANK = { editor: 2, approver: 3 };
+const { ALL } = require('./perms');
 // Today's date in the server's time zone (TZ, e.g. America/Denver in docker-compose.yml), so
 // effective dates change over at local midnight and match the date people see in their browser.
 const today = () => { const t = new Date(), p = n => String(n).padStart(2, '0'); return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`; };
@@ -37,18 +36,37 @@ const running = (d, t = today()) => !d.ended_at && d.starts_on <= t && d.ends_on
 // Does delegation d cover this document?
 const covers = (d, doc) => d.scope === 'all' || (d.scope === 'dept' && d.dept_id === doc.dept_id) || (d.scope === 'docs' && J(d.doc_ids, []).map(Number).includes(doc.id));
 
-// Load a user's roles and grants once per request.
-async function makeCtx(user, opts = {}) {
-  const ctx = { user, roles: {}, via: {}, grants: {}, groups: [], docRoles: {}, shares: {}, experts: {}, delegations: [] };
-  if (!user) return ctx;
-  (await db('memberships').where({ user_id: user.id })).forEach(m => { ctx.roles[m.dept_id] = RANK[m.role] || 0; });
-  ctx.groups = (await db('group_members').where({ user_id: user.id }).select('group_id')).map(r => r.group_id);
-  if (ctx.groups.length) {
-    (await db('group_roles').whereIn('group_id', ctx.groups)).forEach(g => {
-      const r = Math.min(RANK[g.role] || 0, RANK.approver);
-      if (r > (ctx.roles[g.dept_id] || 0)) { ctx.roles[g.dept_id] = r; ctx.via[g.dept_id] = g.group_id; }
-    });
+/* ----- roles (RM-23) -----
+   Roles are rows of permissions. They change rarely, so they're cached and reloaded after any change. */
+let ROLES = null;
+async function roleMap() {
+  if (!ROLES) {
+    const rows = await db('roles').select();
+    ROLES = new Map(rows.map(r => [r.id, { ...r, builtin: !!r.builtin, set: new Set(J(r.perms, [])) }]));
   }
+  return ROLES;
+}
+const rolesChanged = () => { ROLES = null; };
+const presetId = async key => { for (const r of (await roleMap()).values()) if (r.key === key) return r.id; return null; };
+const EMPTY = new Set();
+const addAll = (to, from) => { from.forEach(x => to.add(x)); return to; };
+
+// Load a person's permissions and grants once per request.
+//  perms[deptId]: what their department roles (their own and their groups') give them there.
+//  docPerms[docId]: what their document roles give them on that document.
+async function makeCtx(user, opts = {}) {
+  const ctx = { user, perms: {}, roleIds: {}, via: {}, grants: {}, groups: [], docPerms: {}, docRoleIds: {}, shares: {}, experts: {}, delegations: [] };
+  if (!user) return ctx;
+  const R = await roleMap();
+  const give = (deptId, roleId, groupId) => {
+    const r = R.get(roleId); if (!r) return;
+    addAll(ctx.perms[deptId] = ctx.perms[deptId] || new Set(), r.set);
+    (ctx.roleIds[deptId] = ctx.roleIds[deptId] || []).push(roleId);
+    if (groupId) (ctx.via[deptId] = ctx.via[deptId] || []).push({ role_id: roleId, group_id: groupId });
+  };
+  (await db('member_roles').where({ user_id: user.id })).forEach(m => give(m.dept_id, m.role_id, null));
+  ctx.groups = (await db('group_members').where({ user_id: user.id }).select('group_id')).map(r => r.group_id);
+  if (ctx.groups.length) (await db('group_roles').whereIn('group_id', ctx.groups)).forEach(g => give(g.dept_id, g.role_id, g.group_id));
   (await db('grants').where({ user_id: user.id, revoked: false }).andWhere('expires_on', '>=', today()))
     .forEach(g => { if (ctx.grants[g.dept_id] !== 'restricted') ctx.grants[g.dept_id] = g.scope; });
   const t = today();
@@ -56,8 +74,10 @@ async function makeCtx(user, opts = {}) {
   for (const r of rows) {
     if (!live(r, t)) continue;
     const subs = J(r.subs, null);
-    if (DOC_RANK[r.role]) ctx.docRoles[r.doc_id] = Math.max(ctx.docRoles[r.doc_id] || 0, DOC_RANK[r.role]);
-    else if (r.role === 'reader') {
+    if (r.role === 'role' && R.get(r.role_id)) {
+      addAll(ctx.docPerms[r.doc_id] = ctx.docPerms[r.doc_id] || new Set(), R.get(r.role_id).set);
+      (ctx.docRoleIds[r.doc_id] = ctx.docRoleIds[r.doc_id] || []).push(r.role_id);
+    } else if (r.role === 'reader') {
       const s = ctx.shares[r.doc_id] || { subs: new Set(), whole: false, restricted: false };
       if (subs) subs.forEach(x => s.subs.add(x)); else { s.whole = true; if (r.restricted) s.restricted = true; }
       ctx.shares[r.doc_id] = s;
@@ -76,43 +96,50 @@ async function makeCtx(user, opts = {}) {
   }
   return ctx;
 }
-const rankIn = (ctx, deptId) => (ctx.user && ctx.user.is_admin ? RANK.admin : ctx.roles[deptId] || 0);
+// A person's permissions in a department; site admins hold every department permission.
+const deptPerms = (ctx, deptId) => (ctx.user && ctx.user.is_admin ? ALL : ctx.perms[deptId] || EMPTY);
+const can = (ctx, deptId, perm) => deptPerms(ctx, deptId).has(perm);
+// In the department: holds at least one role there (their own or through a group).
+const isMember = (ctx, deptId) => !!(ctx.user && (ctx.user.is_admin || (ctx.perms[deptId] && ctx.roleIds[deptId] && ctx.roleIds[deptId].length)));
+// Departments where they hold a permission (all of them for a site admin).
+const deptsWith = async (ctx, perm) => (ctx.user && ctx.user.is_admin ? (await db('departments').select('id')).map(d => d.id) : Object.keys(ctx.perms).map(Number).filter(id => ctx.perms[id].has(perm)));
 
 // Everything a user may do with one document.
 function docAccess(ctx, doc) {
-  const deptRank = rankIn(ctx, doc.dept_id), docRank = ctx.docRoles[doc.id] || 0;
-  const rank = Math.max(deptRank, docRank);
-  const member = deptRank >= 1;
-  const grant = deptRank ? null : ctx.grants[doc.dept_id] || null;
+  const D = deptPerms(ctx, doc.dept_id), X = ctx.docPerms[doc.id] || EMPTY;
+  const has = p => D.has(p) || X.has(p);
+  const member = isMember(ctx, doc.dept_id), docRole = X.size > 0;
+  const grant = member ? null : ctx.grants[doc.dept_id] || null;
   const share = ctx.shares[doc.id] || null, expert = ctx.experts[doc.id] || null;
-  const baseRead = member || doc.visibility === 'all' || (!!grant && doc.type === 'sop');
-  const readPublished = !!doc.published_version && (baseRead || docRank > 0 || !!share || !!expert);
+  const baseRead = (member && has('read')) || doc.visibility === 'all' || (!!grant && doc.type === 'sop');
+  const readPublished = !!doc.published_version && (baseRead || docRole || !!share || !!expert);
   // Subsections shown even if department only (explicitly shared or assigned to this person).
   const allowSubs = new Set([...(share ? share.subs : []), ...(expert || [])]);
   // Only the chosen subsections, when a share of some parts is the only way in.
-  const onlySubs = !baseRead && !docRank && share && !share.whole && !expert ? new Set(share.subs) : null;
+  const onlySubs = !baseRead && !docRole && share && !share.whole && !expert ? new Set(share.subs) : null;
   const acc = {
-    rank, member, grant, readPublished, docRank, share: !!share, expert: expert ? [...expert] : null, allowSubs, onlySubs,
-    seeRestricted: member || grant === 'restricted' || docRank > 0 || !!(share && share.whole && share.restricted),
-    readDraft: rank >= RANK.editor,
-    edit: rank >= RANK.editor,
-    approve: rank >= RANK.approver,
-    ownApprove: rank >= RANK.approver,
-    manage: deptRank >= RANK.admin,
+    member, grant, readPublished, docRole, share: !!share, expert: expert ? [...expert] : null, allowSubs, onlySubs,
+    // being given a role on a document is an explicit act, so it shows its department-only parts too
+    seeRestricted: has('read_restricted') || grant === 'restricted' || docRole || !!(share && share.whole && share.restricted),
+    edit: has('edit'), approve: has('approve'), ownApprove: has('approve'), reviews: has('reviews'), suggestions: has('suggestions'),
+    memoWrite: has('memo_write'), memoDecide: has('memo_decide'), settings: has('settings'), header: has('header'), delete: has('delete'),
+    // the document's People panel: People and access, or its own approvers (not delegates)
+    people: has('people') || has('approve'),
+    perms: new Set([...D, ...X]),
     delegatedFor: [],
   };
-  // Delegation (RM-21.9): the delegate gets the approver's approve and publish rights here.
+  acc.readDraft = acc.edit || acc.approve || acc.reviews;
+  // Delegation (RM-21.9): the delegate gets the approver's Approve and publish here, and reads what they approve.
   for (const d of ctx.delegations || []) {
-    if (!covers(d, doc) || deptRank < 1) continue;
+    if (!covers(d, doc) || !member) continue;
     const pa = docAccess(d.pctx, doc);
     if (!pa.approve) continue;
     acc.delegatedFor.push({ id: d.principal.id, name: d.principal.name, delegation: d.id });
-    acc.approve = acc.readDraft = acc.edit = true;
+    acc.approve = acc.readDraft = true;
     acc.seeRestricted = acc.seeRestricted || pa.seeRestricted;
-    acc.rank = Math.max(acc.rank, RANK.approver);
   }
   acc.readPublished = acc.readPublished || (!!doc.published_version && acc.approve);
-  acc.any = acc.readPublished || acc.rank >= RANK.editor;
+  acc.any = acc.readPublished || acc.readDraft;
   return acc;
 }
 
@@ -198,4 +225,4 @@ function filterMemos(memos, hidden) {
     .map(x => x.m);
 }
 
-module.exports = { RANK, DOC_RANK, makeCtx, rankIn, docAccess, actingFor, chainState, chainActor, filterRestricted, visibleTo, filterMemos, today, live, running, covers, J };
+module.exports = { makeCtx, roleMap, rolesChanged, presetId, deptPerms, can, isMember, deptsWith, docAccess, actingFor, chainState, chainActor, filterRestricted, visibleTo, filterMemos, today, live, running, covers, J };

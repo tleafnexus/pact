@@ -359,6 +359,45 @@ const migrations = [
     await k.schema.alterTable('doc_versions', t => { t.text('approvals').nullable(); t.integer('published_for').nullable(); });
     await k.schema.alterTable('assignments', t => { t.integer('expert_id').nullable(); t.integer('on_version').nullable(); });
   },
+  // RM-23 permissions and custom roles. Roles become rows built from permissions (server/perms.js),
+  // and a person can hold several in a department (member_roles). Everyone's current role becomes
+  // the matching built-in role, so nobody's access changes. memberships stays as "is in this
+  // department", with its role column kept as a summary for older reads.
+  async function permissionsAndRoles(k) {
+    const { PRESETS } = require('./perms');
+    await k.schema.createTable('roles', t => {
+      t.increments('id');
+      t.string('key', 30).nullable().unique(); // built-in roles only
+      t.string('name', 80).notNullable();
+      t.text('description').nullable();
+      t.integer('dept_id').nullable().references('departments.id').onDelete('CASCADE'); // null: county-wide
+      t.boolean('builtin').notNullable().defaultTo(false);
+      t.text('perms').notNullable();
+      t.integer('created_by').nullable();
+      t.string('created_at', 30).notNullable();
+      t.string('updated_at', 30).nullable();
+    });
+    await k.schema.createTable('member_roles', t => {
+      t.integer('user_id').notNullable().references('users.id').onDelete('CASCADE');
+      t.integer('dept_id').notNullable().references('departments.id').onDelete('CASCADE');
+      t.integer('role_id').notNullable().references('roles.id');
+      t.integer('added_by').nullable();
+      t.string('added_at', 30).nullable();
+      t.primary(['user_id', 'dept_id', 'role_id']);
+    });
+    const at = new Date().toISOString(), id = {};
+    for (const p of PRESETS) {
+      const [rid] = (await k('roles').insert({ key: p.key, name: p.name, description: p.description, builtin: true, perms: JSON.stringify(p.perms), created_at: at }).returning('id')).map(r => r.id ?? r);
+      id[p.key] = rid;
+    }
+    for (const m of await k('memberships').select()) await k('member_roles').insert({ user_id: m.user_id, dept_id: m.dept_id, role_id: id[m.role] || id.viewer, added_at: at });
+    await k.schema.alterTable('group_roles', t => { t.integer('role_id').nullable(); });
+    for (const g of await k('group_roles').select()) await k('group_roles').where({ group_id: g.group_id, dept_id: g.dept_id }).update({ role_id: id[g.role] || id.viewer });
+    await k.schema.alterTable('doc_people', t => { t.integer('role_id').nullable(); });
+    // a document role is now kind 'role' with any role; the old editor and approver rows map to the presets
+    await k('doc_people').where({ role: 'editor' }).update({ role: 'role', role_id: id.editor });
+    await k('doc_people').where({ role: 'approver' }).update({ role: 'role', role_id: id.approver });
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.

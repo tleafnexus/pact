@@ -3,10 +3,13 @@
 // experts), delegations, expert reviews and coverage, and the admin views. Permission decisions are
 // made in access.js; this file only checks what docAccess() says.
 const { db } = require('./db');
-const { RANK, makeCtx, rankIn, docAccess, today, live, running, covers, J } = require('./access');
+const { makeCtx, docAccess, today, live, running, covers, J, can, isMember, deptPerms, deptsWith, roleMap } = require('./access');
+const { PERMS } = require('./perms');
 const N = require('./notify');
 
-const ROLE_LABEL = { editor: 'editor', approver: 'approver', reader: 'read-only access', expert: 'subject-matter expert' };
+const ROLE_LABEL = { role: 'role', reader: 'read-only access', expert: 'subject-matter expert' };
+// How one assignment reads in a notice: a document role by its role's name (RM-23.7).
+const labelOf = (row, R) => (row.role === 'role' ? ((R && R.get(row.role_id)) || { name: 'role' }).name.toLowerCase() : ROLE_LABEL[row.role]);
 const FLAG_TEXT = f => (!f ? null : f === 'inactive' ? 'Their account was turned off' : f.startsWith('left:') ? `They’re no longer in ${f.slice(5)}` : f);
 
 module.exports = function mount(app, H) {
@@ -18,6 +21,7 @@ module.exports = function mount(app, H) {
     const nm = await names(rows.flatMap(r => [r.user_id, r.added_by]));
     const users = rows.some(r => r.user_id) ? await db('users').whereIn('id', rows.filter(r => r.user_id).map(r => r.user_id)).select('id', 'username', 'active') : [];
     const mem = await db('memberships').where({ dept_id: doc.dept_id }).select('user_id', 'role');
+    const R = await roleMap();
     const gs = rows.some(r => r.group_id) ? await db('pact_groups').whereIn('id', rows.filter(r => r.group_id).map(r => r.group_id)) : [];
     const gsize = {};
     if (gs.length) (await db('group_members').whereIn('group_id', gs.map(g => g.id))).forEach(m => { gsize[m.group_id] = (gsize[m.group_id] || 0) + 1; });
@@ -26,7 +30,7 @@ module.exports = function mount(app, H) {
     const L = rv && rv.content ? require('./changes').labels(rv.content) : null;
     return rows.map(r => {
       const u = users.find(x => x.id === r.user_id), g = gs.find(x => x.id === r.group_id), m = mem.find(x => x.user_id === r.user_id);
-      return { id: r.id, role: r.role, user_id: r.user_id, group_id: r.group_id, name: g ? g.name : nm[r.user_id] || '', username: u ? u.username : null, group_size: g ? gsize[g.id] || 0 : undefined,
+      return { id: r.id, role: r.role, role_id: r.role_id || null, role_name: r.role === 'role' && R.get(r.role_id) ? R.get(r.role_id).name : null, user_id: r.user_id, group_id: r.group_id, name: g ? g.name : nm[r.user_id] || '', username: u ? u.username : null, group_size: g ? gsize[g.id] || 0 : undefined,
         active: u ? !!u.active : true, dept_role: m ? m.role : null, subs: J(r.subs, null), restricted: !!r.restricted, ends_on: r.ends_on, lapsed: !live(r, t),
         cycle_months: r.cycle_months, next_due: r.next_due, note: r.note,
         ...(r.role === 'expert' ? { cycle: cycleOf(r, doc), labels: L ? J(r.subs, []).map(id => (L.get(id) || {}).label).filter(Boolean) : [], last_reviewed: rv ? J(r.subs, []).map(id => rv.map.get(id)).filter(Boolean).sort()[0] || null : null,
@@ -38,7 +42,7 @@ module.exports = function mount(app, H) {
   // Who may manage a document's people: its approvers (their own right, not a delegation) and department admins.
   async function managed(req, id) {
     const x = await ctxDoc(req, id);
-    if (!(x.acc.ownApprove || x.acc.manage)) fail(403, 'Only this document’s approvers and department admins can manage its people.');
+    if (!x.acc.people) fail(403, 'Only this document’s approvers and people with People and access can manage its people.');
     return x;
   }
   H.managed = managed;
@@ -58,10 +62,19 @@ module.exports = function mount(app, H) {
   const partsText = subs => (subs && subs.length ? `${subs.length} subsection${subs.length > 1 ? 's' : ''}` : 'the whole document');
 
   // Validate and normalise an assignment from the People panel.
-  async function cleanRow(doc, b, old) {
-    const role = old ? old.role : b.role;
-    if (!ROLE_LABEL[role]) fail(400, 'Choose editor, approver, read-only access or subject-matter expert.');
+  async function cleanRow(doc, b, old, req, acc) {
+    let role = old ? old.role : b.role;
+    // the old "editor" and "approver" are now the built-in roles of those names
+    if (!old && (role === 'editor' || role === 'approver')) { b = { ...b, role_id: b.role_id || role }; role = 'role'; }
+    if (!ROLE_LABEL[role]) fail(400, 'Choose a role, read-only access or subject-matter expert.');
     const o = {};
+    if (role === 'role' && (!old || b.role_id !== undefined)) {
+      // RM-23.5: nobody gives a role with a permission they don't hold
+      const r = await H.roleFor(String(b.role_id || ''), doc.dept_id);
+      H.within(req, acc.perms, r, 'give');
+      if (old && old.role_id !== r.id) { const was = (await roleMap()).get(old.role_id); if (was) H.within(req, acc.perms, was, 'take away'); }
+      o.role_id = r.id;
+    }
     if (!old || b.user_id !== undefined || b.group_id !== undefined) {
       if (b.group_id) {
         if (role === 'expert') fail(400, 'A subject-matter expert is one person, not a group.');
@@ -79,7 +92,7 @@ module.exports = function mount(app, H) {
       const subs = Array.isArray(b.subs) ? [...new Set(b.subs.map(String))].filter(x => ids.has(x)) : null;
       if (role === 'expert' && !(subs && subs.length)) fail(400, 'Choose the sections or subsections they look after.');
       if (role === 'reader' && Array.isArray(b.subs) && !subs.length) fail(400, 'Choose at least one subsection, or share the whole document.');
-      o.subs = role === 'editor' || role === 'approver' ? null : subs && subs.length ? JSON.stringify(subs) : null;
+      o.subs = role === 'role' ? null : subs && subs.length ? JSON.stringify(subs) : null;
     }
     if (b.ends_on !== undefined) {
       if (b.ends_on && (!isDate(b.ends_on) || b.ends_on < today())) fail(400, 'The end date can’t be in the past.');
@@ -93,7 +106,7 @@ module.exports = function mount(app, H) {
     }
     if (b.next_due !== undefined) { if (b.next_due && !isDate(b.next_due)) fail(400, 'The first review date isn’t a date.'); if (role === 'expert') o.next_due = b.next_due || null; }
     if (b.note !== undefined) o.note = str(b.note, 1000) || null;
-    return o;
+    return { o, role };
   }
 
   app.get('/api/docs/:id/people', wrap(async (req, res) => {
@@ -111,17 +124,17 @@ module.exports = function mount(app, H) {
   };
 
   app.post('/api/docs/:id/people', wrap(async (req, res) => {
-    const { doc } = await managed(req, req.params.id);
-    const o = await cleanRow(doc, { subs: null, ...req.body }, null);
-    const role = req.body.role;
-    const dup = await db('doc_people').where({ doc_id: doc.id, role }).where(q => (o.user_id ? q.where({ user_id: o.user_id }) : q.where({ group_id: o.group_id }))).first();
-    if (dup) fail(409, `They already have ${ROLE_LABEL[role]} on this document. Change that one instead.`);
+    const { doc, acc } = await managed(req, req.params.id);
+    const { o, role } = await cleanRow(doc, { subs: null, ...req.body }, null, req, acc);
+    const R = await roleMap();
+    const dup = await db('doc_people').where({ doc_id: doc.id, role }).modify(q => { if (role === 'role') q.where({ role_id: o.role_id }); }).where(q => (o.user_id ? q.where({ user_id: o.user_id }) : q.where({ group_id: o.group_id }))).first();
+    if (dup) fail(409, `They already have ${role === 'role' ? 'the role “' + R.get(o.role_id).name + '”' : ROLE_LABEL[role]} on this document. Change that one instead.`);
     if (role === 'expert' && !o.next_due) o.next_due = await H.firstDue(doc, J(o.subs, []), o.cycle_months);
     const [id] = (await db('doc_people').insert({ doc_id: doc.id, role, ...o, added_by: req.user.id, added_at: now() }).returning('id')).map(r => r.id ?? r);
     const row = await db('doc_people').where({ id }).first();
-    await audit(req, doc.dept_id, 'people.add', `doc:${doc.id}`, { who: await whoLabel(row), role, parts: J(row.subs, null) ? J(row.subs, []).length : 'all', ends_on: row.ends_on || undefined, restricted: row.restricted || undefined });
+    await audit(req, doc.dept_id, 'people.add', `doc:${doc.id}`, { who: await whoLabel(row), role: role === 'role' ? R.get(row.role_id).name : role, parts: J(row.subs, null) ? J(row.subs, []).length : 'all', ends_on: row.ends_on || undefined, restricted: row.restricted || undefined });
     const what = role === 'reader' ? `read-only access to ${partsText(J(row.subs, null))} of “${doc.title}”${row.ends_on ? ` until ${row.ends_on}` : ''}`
-      : role === 'expert' ? `the subject-matter expert for ${partsText(J(row.subs, null))} of “${doc.title}”` : `${role === 'approver' ? 'an approver' : 'an editor'} of “${doc.title}”`;
+      : role === 'expert' ? `the subject-matter expert for ${partsText(J(row.subs, null))} of “${doc.title}”` : `${H.roleWords(R.get(row.role_id))} of “${doc.title}”`;
     await tell(row, req.user.id, doc, `${req.user.name} made you ${role === 'reader' ? 'a reader with ' + what : what}`, row.note);
     res.json({ id });
   }));
@@ -129,12 +142,15 @@ module.exports = function mount(app, H) {
   app.put('/api/doc-people/:pid', wrap(async (req, res) => {
     const row = await db('doc_people').where({ id: Number(req.params.pid) }).first();
     if (!row) fail(404, 'Not found.');
-    const { doc } = await managed(req, row.doc_id);
-    const o = await cleanRow(doc, req.body, row);
+    const { doc, acc } = await managed(req, row.doc_id);
+    const R = await roleMap();
+    if (row.role === 'role' && R.get(row.role_id)) H.within(req, acc.perms, R.get(row.role_id), 'change');
+    const { o } = await cleanRow(doc, req.body, row, req, acc);
+    const lab = labelOf(row, R);
     const handed = (o.user_id !== undefined && o.user_id !== row.user_id) || (o.group_id !== undefined && o.group_id !== row.group_id);
     if (handed) {
-      const dup = await db('doc_people').where({ doc_id: doc.id, role: row.role }).whereNot({ id: row.id }).where(q => (o.user_id ? q.where({ user_id: o.user_id }) : q.where({ group_id: o.group_id }))).first();
-      if (dup) fail(409, `They already have ${ROLE_LABEL[row.role]} on this document.`);
+      const dup = await db('doc_people').where({ doc_id: doc.id, role: row.role }).whereNot({ id: row.id }).modify(q => { if (row.role === 'role') q.where({ role_id: o.role_id || row.role_id }); }).where(q => (o.user_id ? q.where({ user_id: o.user_id }) : q.where({ group_id: o.group_id }))).first();
+      if (dup) fail(409, `They already have ${row.role === 'role' ? 'that role' : lab} on this document.`);
       o.flag = null; o.flagged_at = null;
     }
     if (row.role === 'expert' && (o.subs !== undefined || o.cycle_months !== undefined) && req.body.next_due === undefined)
@@ -142,21 +158,23 @@ module.exports = function mount(app, H) {
     if (!Object.keys(o).length) return res.json({ ok: true });
     await db('doc_people').where({ id: row.id }).update(o);
     const next = await db('doc_people').where({ id: row.id }).first();
-    await audit(req, doc.dept_id, handed ? 'people.handover' : 'people.change', `doc:${doc.id}`, { from: handed ? await whoLabel(row) : undefined, who: await whoLabel(next), role: row.role, ...o, subs: o.subs !== undefined ? J(o.subs, 'all') : undefined });
+    await audit(req, doc.dept_id, handed ? 'people.handover' : 'people.change', `doc:${doc.id}`, { from: handed ? await whoLabel(row) : undefined, who: await whoLabel(next), role: row.role === 'role' ? labelOf(next, R) : row.role, ...o, role_id: undefined, subs: o.subs !== undefined ? J(o.subs, 'all') : undefined });
     if (handed) {
-      await tell(row, req.user.id, doc, `${req.user.name} handed your ${ROLE_LABEL[row.role]} on “${doc.title}” to someone else`);
-      await tell(next, req.user.id, doc, `${req.user.name} made you ${row.role === 'expert' ? `the subject-matter expert for ${partsText(J(next.subs, null))} of “${doc.title}”, taking over` : `${ROLE_LABEL[row.role] === 'read-only access' ? 'a reader of' : 'the ' + ROLE_LABEL[row.role] + ' of'} “${doc.title}”, taking over`}`, next.note);
-    } else await tell(next, req.user.id, doc, `${req.user.name} changed your ${ROLE_LABEL[row.role]} on “${doc.title}”${next.ends_on && next.ends_on !== row.ends_on ? `: it now ends ${next.ends_on}` : ''}`);
+      await tell(row, req.user.id, doc, `${req.user.name} handed your ${lab} on “${doc.title}” to someone else`);
+      await tell(next, req.user.id, doc, `${req.user.name} made you ${row.role === 'expert' ? `the subject-matter expert for ${partsText(J(next.subs, null))} of “${doc.title}”, taking over` : row.role === 'reader' ? `a reader of “${doc.title}”, taking over` : `${H.roleWords(R.get(next.role_id))} of “${doc.title}”, taking over`}`, next.note);
+    } else await tell(next, req.user.id, doc, `${req.user.name} changed your ${lab} on “${doc.title}”${next.role === 'role' && next.role_id !== row.role_id ? `: you’re now ${H.roleWords(R.get(next.role_id))}` : ''}${next.ends_on && next.ends_on !== row.ends_on ? `: it now ends ${next.ends_on}` : ''}`);
     res.json({ ok: true });
   }));
 
   app.delete('/api/doc-people/:pid', wrap(async (req, res) => {
     const row = await db('doc_people').where({ id: Number(req.params.pid) }).first();
     if (!row) fail(404, 'Not found.');
-    const { doc } = await managed(req, row.doc_id);
+    const { doc, acc } = await managed(req, row.doc_id);
+    const R = await roleMap();
+    if (row.role === 'role' && R.get(row.role_id)) H.within(req, acc.perms, R.get(row.role_id), 'take away');
     await db('doc_people').where({ id: row.id }).del();
-    await audit(req, doc.dept_id, 'people.remove', `doc:${doc.id}`, { who: await whoLabel(row), role: row.role });
-    await tell(row, req.user.id, doc, `${req.user.name} removed your ${ROLE_LABEL[row.role]} on “${doc.title}”`);
+    await audit(req, doc.dept_id, 'people.remove', `doc:${doc.id}`, { who: await whoLabel(row), role: row.role === 'role' ? labelOf(row, R) : row.role });
+    await tell(row, req.user.id, doc, `${req.user.name} removed your ${labelOf(row, R)} on “${doc.title}”`);
     res.json({ ok: true });
   }));
 
@@ -240,7 +258,7 @@ module.exports = function mount(app, H) {
     const all = content.secs.flatMap(x => x.subs);
     if (!all.every(u => recent.some(r => r.sub === u.id) || (u.date && u.date > start))) return false;
     const dates = await H.docDates(doc, doc.published_version);
-    await N.once(`cycle-ready:${doc.id}:${dates.edition}`, async () => N.notify(await N.docMembers(doc, 'approver'), { cat: 'drafts', kind: 'doc.review_ready', doc_id: doc.id, link: docLink(doc.id),
+    await N.once(`cycle-ready:${doc.id}:${dates.edition}`, async () => N.notify(await N.docMembers(doc, 'approve'), { cat: 'drafts', kind: 'doc.review_ready', doc_id: doc.id, link: docLink(doc.id),
       title: `Every subsection of “${doc.title}” has been reviewed since ${start}: it’s ready to be marked as fully reviewed`, body: 'Open History and choose “Mark as fully reviewed”, or publish the draft with “This was a full review” ticked if the reviews led to changes.' }));
     return true;
   };
@@ -261,7 +279,8 @@ module.exports = function mount(app, H) {
     const u = need(req), deptId = Number(req.params.did);
     const dp = await db('departments').where({ id: deptId }).first();
     if (!dp) fail(404, 'Department not found.');
-    if (rankIn(await makeCtx(u), deptId) < RANK.editor) fail(403, 'Editors, approvers and admins of the department can see this.');
+    const P = deptPerms(await makeCtx(u), deptId);
+    if (!['edit', 'approve', 'reviews', 'people'].some(x => P.has(x))) fail(403, 'Editors, approvers and admins of the department can see this.');
     const docs = await db('docs').where({ dept_id: deptId }).whereNull('deleted_at').orderBy('title');
     const t = today(), list = [], gaps = [];
     for (const d0 of docs) {
@@ -338,14 +357,14 @@ module.exports = function mount(app, H) {
   async function dlgDepts(d, pctx) {
     if (d.scope === 'dept') return [d.dept_id];
     if (d.scope === 'docs') return [...new Set((await db('docs').whereIn('id', J(d.doc_ids, [])).select('dept_id')).map(x => x.dept_id))];
-    const ds = (await db('departments').select('id')).map(x => x.id).filter(id => rankIn(pctx, id) >= RANK.approver);
-    const viaDocs = Object.entries(pctx.docRoles).filter(([, r]) => r >= RANK.approver).map(([id]) => Number(id));
+    const ds = (await db('departments').select('id')).map(x => x.id).filter(id => can(pctx, id, 'approve'));
+    const viaDocs = Object.entries(pctx.docPerms).filter(([, r]) => r.has('approve')).map(([id]) => Number(id));
     if (viaDocs.length) (await db('docs').whereIn('id', viaDocs).select('dept_id')).forEach(x => ds.push(x.dept_id));
     return [...new Set(ds)];
   }
   async function adminsOf(deptIds) {
     if (!deptIds.length) return [];
-    return (await db('memberships').join('users', 'users.id', 'memberships.user_id').whereIn('memberships.dept_id', deptIds).where({ 'memberships.role': 'admin', 'users.active': true }).select('users.id')).map(r => r.id);
+    return [...new Set((await Promise.all(deptIds.map(id => N.deptMembers(id, 'people')))).flat())];
   }
   async function dlgTell(d, actor, title, body) {
     const p = await db('users').where({ id: d.approver_id }).first();
@@ -356,8 +375,8 @@ module.exports = function mount(app, H) {
   // admin of every department it reaches.
   async function mayDelegate(req, approverId, depts) {
     if (req.user.id === approverId || req.user.is_admin) return;
-    const mine = (await db('memberships').where({ user_id: req.user.id, role: 'admin' }).select('dept_id')).map(r => r.dept_id);
-    if (!depts.length || !depts.every(id => mine.includes(id))) fail(403, 'Only the approver, or an admin of every department it covers, can set this up.');
+    const mine = await deptsWith(await makeCtx(req.user, { noDelegation: true }), 'people');
+    if (!depts.length || !depts.every(id => mine.includes(id))) fail(403, 'Only the approver, or someone with People and access in every department it covers, can set this up.');
   }
   async function checkDelegation(req, b, old) {
     const approverId = old ? old.approver_id : Number(b.approver_id) || req.user.id;
@@ -370,7 +389,7 @@ module.exports = function mount(app, H) {
     if (scope === 'dept') {
       o.dept_id = old ? old.dept_id : Number(b.dept_id);
       if (!(await db('departments').where({ id: o.dept_id }).first())) fail(400, 'Choose the department.');
-      if (rankIn(pctx, o.dept_id) < RANK.approver) fail(400, `${p.name} isn’t an approver in that department.`);
+      if (!can(pctx, o.dept_id, 'approve')) fail(400, `${p.name} isn’t an approver in that department.`);
     }
     if (scope === 'docs') {
       const ids = old ? J(old.doc_ids, []) : [...new Set((Array.isArray(b.doc_ids) ? b.doc_ids : []).map(Number))];
@@ -387,7 +406,7 @@ module.exports = function mount(app, H) {
     if (dl.id === approverId) fail(400, 'Choose someone else to approve for them.');
     const dctx = await makeCtx(dl, { noDelegation: true });
     // the delegate must be a member (at least) of the department(s): for "all", of at least one
-    const okDepts = depts.filter(id => rankIn(dctx, id) >= 1);
+    const okDepts = depts.filter(id => isMember(dctx, id));
     if (scope === 'all' ? !okDepts.length : okDepts.length < depts.length) fail(400, `${dl.name} must be a member of ${scope === 'all' ? 'at least one of their departments' : 'the department'} to approve there.`);
     o.delegate_id = dl.id;
     o.starts_on = b.starts_on !== undefined ? b.starts_on : old.starts_on;
@@ -403,7 +422,7 @@ module.exports = function mount(app, H) {
     const u = need(req);
     let rows = await db('delegations').where(q => q.where({ approver_id: u.id }).orWhere({ delegate_id: u.id })).orderBy('starts_on', 'desc').limit(100);
     // admins also see delegations in their departments
-    const adminOf = u.is_admin ? null : (await db('memberships').where({ user_id: u.id, role: 'admin' }).select('dept_id')).map(r => r.dept_id);
+    const adminOf = u.is_admin ? null : await deptsWith(await makeCtx(u, { noDelegation: true }), 'people');
     if (u.is_admin || adminOf.length) {
       const more = await db('delegations').whereNull('ended_at').andWhere('ends_on', '>=', today());
       for (const d of more) {
@@ -490,7 +509,9 @@ module.exports = function mount(app, H) {
      ready for county single sign-on (RM-02) to keep the members in step. */
   async function groupOut(g) {
     const mem = await db('group_members').join('users', 'users.id', 'group_members.user_id').where({ group_id: g.id }).orderBy('users.name').select('users.id', 'users.name', 'users.username', 'users.active');
-    const roles = await db('group_roles').join('departments', 'departments.id', 'group_roles.dept_id').where({ group_id: g.id }).select('group_roles.dept_id', 'group_roles.role', 'departments.code');
+    const R = await roleMap();
+    const roles = (await db('group_roles').join('departments', 'departments.id', 'group_roles.dept_id').where({ group_id: g.id }).select('group_roles.dept_id', 'group_roles.role_id', 'departments.code'))
+      .map(r => ({ ...r, role: R.get(r.role_id) ? R.get(r.role_id).name : '' }));
     const docs = await db('doc_people').join('docs', 'docs.id', 'doc_people.doc_id').where({ group_id: g.id }).whereNull('docs.deleted_at').select('doc_people.role', 'docs.id', 'docs.title');
     const dp = g.dept_id ? await db('departments').where({ id: g.dept_id }).first() : null;
     return { id: g.id, name: g.name, dept_id: g.dept_id, dept_code: dp ? dp.code : null, ad_group: g.ad_group, members: mem.map(m => ({ ...m, active: !!m.active })), roles, docs };
@@ -549,14 +570,19 @@ module.exports = function mount(app, H) {
     const g = await groupFor(req, req.params.gid, false), deptId = Number(req.params.did);
     await H.mustAdmin(req, deptId);
     if (g.dept_id && g.dept_id !== deptId && !req.user.is_admin) fail(403, 'A department’s group holds roles in its own department only.');
-    const role = req.body.role || null;
-    if (role && !['viewer', 'editor', 'approver'].includes(role)) fail(400, 'A group can be a viewer, editor or approver. Give admin to people one by one.');
+    // RM-23.7: any role used in the department, built-in or custom, within the giver's own permissions
+    const R = await roleMap(), wanted = req.body.role_id || req.body.role || null;
+    const r = wanted ? await H.roleFor(String(wanted), deptId) : null;
+    const mine = deptPerms(await makeCtx(req.user, { noDelegation: true }), deptId);
+    const had = await db('group_roles').where({ group_id: g.id, dept_id: deptId }).first();
+    if (r) H.within(req, mine, r, 'give');
+    if (had && R.get(had.role_id) && (!r || had.role_id !== r.id)) H.within(req, mine, R.get(had.role_id), 'take away');
     await db('group_roles').where({ group_id: g.id, dept_id: deptId }).del();
-    if (role) await db('group_roles').insert({ group_id: g.id, dept_id: deptId, role });
+    if (r) await db('group_roles').insert({ group_id: g.id, dept_id: deptId, role: r.key || 'custom', role_id: r.id });
     const dp = await db('departments').where({ id: deptId }).first();
-    await audit(req, deptId, 'group.role', `group:${g.id}`, { group: g.name, role: role || 'none' });
+    await audit(req, deptId, 'group.role', `group:${g.id}`, { group: g.name, role: r ? r.name : 'none' });
     const mem = (await db('group_members').where({ group_id: g.id })).map(m => m.user_id);
-    await N.notify(mem, { cat: 'access', kind: 'role.changed', actor: req.user.id, link: '#home', title: role ? `As a member of “${g.name}”, you’re now ${role === 'approver' ? 'an approver' : role === 'editor' ? 'an editor' : 'a viewer'} in ${dp.code}` : `“${g.name}” no longer has a role in ${dp.code}` });
+    await N.notify(mem, { cat: 'access', kind: 'role.changed', actor: req.user.id, link: '#home', title: r ? `As a member of “${g.name}”, you’re now ${H.roleWords(r)} in ${dp.code}` : `“${g.name}” no longer has a role in ${dp.code}` });
     res.json({ ok: true });
   }));
   app.delete('/api/groups/:gid', wrap(async (req, res) => {
@@ -575,19 +601,24 @@ module.exports = function mount(app, H) {
     const inScope = id => !scope || scope.includes(id);
     const deps = Object.fromEntries((await db('departments').select('id', 'code')).map(d => [d.id, d.code]));
     const out = { user: { id: u.id, name: u.name, username: u.username, email: u.email || '', active: !!u.active, is_admin: !!u.is_admin }, depts: [], docs: [], grants: [], delegations: [], groups: [], chains: [] };
-    (await db('memberships').where({ user_id: u.id })).filter(m => inScope(m.dept_id)).forEach(m => out.depts.push({ dept: deps[m.dept_id], dept_id: m.dept_id, role: m.role, via: 'direct' }));
+    const R = await roleMap();
+    const rn = id => (R.get(id) || { name: '' }).name, rp = id => [...((R.get(id) || {}).set || [])];
+    (await db('member_roles').where({ user_id: u.id })).filter(m => inScope(m.dept_id)).forEach(m => out.depts.push({ dept: deps[m.dept_id], dept_id: m.dept_id, role: rn(m.role_id), role_id: m.role_id, perms: rp(m.role_id), via: 'direct' }));
     const gm = await db('group_members').join('pact_groups', 'pact_groups.id', 'group_members.group_id').where({ user_id: u.id }).select('pact_groups.*');
     out.groups = gm.map(g => ({ id: g.id, name: g.name, dept: g.dept_id ? deps[g.dept_id] : null }));
-    if (gm.length) (await db('group_roles').whereIn('group_id', gm.map(g => g.id))).filter(r => inScope(r.dept_id)).forEach(r => out.depts.push({ dept: deps[r.dept_id], dept_id: r.dept_id, role: r.role, via: `group “${gm.find(g => g.id === r.group_id).name}”` }));
+    if (gm.length) (await db('group_roles').whereIn('group_id', gm.map(g => g.id))).filter(r => inScope(r.dept_id)).forEach(r => out.depts.push({ dept: deps[r.dept_id], dept_id: r.dept_id, role: rn(r.role_id), role_id: r.role_id, perms: rp(r.role_id), via: `group “${gm.find(g => g.id === r.group_id).name}”` }));
     const rows = await db('doc_people').join('docs', 'docs.id', 'doc_people.doc_id').whereNull('docs.deleted_at')
       .where(q => { q.where('doc_people.user_id', u.id); if (gm.length) q.orWhereIn('doc_people.group_id', gm.map(g => g.id)); }).select('doc_people.*', 'docs.title', 'docs.dept_id as doc_dept');
-    rows.filter(r => inScope(r.doc_dept)).forEach(r => out.docs.push({ doc_id: r.doc_id, title: r.title, dept: deps[r.doc_dept], role: r.role, label: ROLE_LABEL[r.role], parts: J(r.subs, null) ? J(r.subs, []).length : null,
+    rows.filter(r => inScope(r.doc_dept)).forEach(r => out.docs.push({ doc_id: r.doc_id, title: r.title, dept: deps[r.doc_dept], role: r.role, label: r.role === 'role' ? rn(r.role_id) : ROLE_LABEL[r.role], perms: r.role === 'role' ? rp(r.role_id) : undefined, parts: J(r.subs, null) ? J(r.subs, []).length : null,
       until: r.ends_on, lapsed: !live(r), restricted: !!r.restricted, via: r.group_id ? `group “${(gm.find(g => g.id === r.group_id) || {}).name}”` : 'direct', flag: FLAG_TEXT(r.flag) }));
     (await db('grants').where({ user_id: u.id, revoked: false })).filter(g => inScope(g.dept_id)).forEach(g => out.grants.push({ dept: deps[g.dept_id], scope: g.scope, until: g.expires_on, lapsed: g.expires_on < today() }));
     for (const d of await db('delegations').whereNull('ended_at').andWhere('ends_on', '>=', today()).where(q => q.where({ approver_id: u.id }).orWhere({ delegate_id: u.id }))) {
       const o = await dlgOut(d);
       if (!scope || (o.dept_id ? scope.includes(o.dept_id) : true)) out.delegations.push(o);
     }
+    // RM-23.6: each department permission, and the roles or groups that give it
+    out.perms = {};
+    out.depts.forEach(d => d.perms.forEach(k => { const m = (out.perms[d.dept] = out.perms[d.dept] || {}); (m[k] = m[k] || []).push(d.via === 'direct' ? d.role : `${d.role}, through ${d.via}`); }));
     (await db('docs').whereNotNull('chain').whereNull('deleted_at')).filter(d => inScope(d.dept_id) && (J(d.chain, { steps: [] }).steps || []).includes(u.id)).forEach(d => out.chains.push({ doc_id: d.id, title: d.title, step: J(d.chain).steps.indexOf(u.id) + 1, of: J(d.chain).steps.length, mode: J(d.chain).mode }));
     return out;
   }
@@ -603,20 +634,33 @@ module.exports = function mount(app, H) {
       if (!acc.any) continue;
       const why = [];
       if (u.is_admin) why.push('site admin');
-      const mem = await db('memberships').where({ user_id: u.id, dept_id: doc.dept_id }).first();
-      if (mem) why.push(`${dp.code} ${mem.role}`);
-      if (ctx.via[doc.dept_id]) why.push(`${dp.code} ${Object.keys(RANK).find(k => RANK[k] === ctx.roles[doc.dept_id])}, through group “${(await db('pact_groups').where({ id: ctx.via[doc.dept_id] }).first() || {}).name}”`);
+      const R = await roleMap(), rn = id => (R.get(id) || { name: '' }).name;
+      const own = (await db('member_roles').where({ user_id: u.id, dept_id: doc.dept_id })).map(m => m.role_id);
+      const mem = own.length > 0;
+      const from = {}; // permission -> what gives it
+      const give = (id, src) => { const r = R.get(id); if (r) r.set.forEach(k => (from[k] = from[k] || []).push(src)); };
+      own.forEach(id => { why.push(`${dp.code} ${rn(id)}`); give(id, rn(id)); });
+      for (const v of ctx.via[doc.dept_id] || []) {
+        const g = await db('pact_groups').where({ id: v.group_id }).first();
+        why.push(`${dp.code} ${rn(v.role_id)}, through group “${(g || {}).name}”`); give(v.role_id, `${rn(v.role_id)}, through group “${(g || {}).name}”`);
+      }
       const rows = (await db('doc_people').where({ doc_id: doc.id }).where(q => { q.where({ user_id: u.id }); if (ctx.groups.length) q.orWhereIn('group_id', ctx.groups); })).filter(r => live(r));
-      for (const r of rows) why.push(`${ROLE_LABEL[r.role]} of this document${J(r.subs, null) ? ` (${J(r.subs, []).length} subsection${J(r.subs, []).length > 1 ? 's' : ''})` : ''}${r.ends_on ? ` until ${r.ends_on}` : ''}${r.group_id ? ', through a group' : ''}`);
+      for (const r of rows) {
+        const lab = r.role === 'role' ? `${rn(r.role_id)} of this document` : `${ROLE_LABEL[r.role]} of this document`;
+        why.push(`${lab}${J(r.subs, null) ? ` (${J(r.subs, []).length} subsection${J(r.subs, []).length > 1 ? 's' : ''})` : ''}${r.ends_on ? ` until ${r.ends_on}` : ''}${r.group_id ? ', through a group' : ''}`);
+        if (r.role === 'role') give(r.role_id, `${lab}${r.group_id ? ', through a group' : ''}`);
+        else (from.read = from.read || []).push(lab);
+      }
+      if (u.is_admin) PERMS.forEach(p => (from[p.key] = from[p.key] || []).push('site admin'));
       if (!mem && !ctx.via[doc.dept_id] && acc.grant) why.push(`read access to ${dp.code} documents${acc.grant === 'restricted' ? ', with department-only parts' : ''}`);
-      acc.delegatedFor.forEach(d => why.push(`approving for ${d.name} (delegated)`));
+      acc.delegatedFor.forEach(d => { why.push(`approving for ${d.name} (delegated)`); (from.approve = from.approve || []).push(`delegated by ${d.name}`); });
       if (chain && chain.steps.includes(u.id)) why.push(`approval chain, ${chain.mode === 'order' ? `step ${chain.steps.indexOf(u.id) + 1}` : 'any order'}`);
       if (acc.assignment) why.push('open review');
       const level = acc.approve ? 'approve' : acc.edit ? 'edit' : 'read';
       // with an open document, plain readers are everyone: count them instead of listing
       if (level === 'read' && !why.length && doc.visibility === 'all') { readersAll++; continue; }
       if (!why.length) why.push(doc.visibility === 'all' ? 'published to everyone' : 'reader');
-      out.push({ id: u.id, name: u.name, username: u.username, level, restricted: acc.seeRestricted && !acc.onlySubs, why });
+      out.push({ id: u.id, name: u.name, username: u.username, level, restricted: acc.seeRestricted && !acc.onlySubs, why, perms: PERMS.filter(p => from[p.key]).map(p => ({ perm: p.key, from: from[p.key] })) });
     }
     return { doc: { id: doc.id, title: doc.title, dept: dp.code, visibility: doc.visibility, published: !!doc.published_version }, people: out, everyone_reads: readersAll };
   }
@@ -683,15 +727,18 @@ module.exports = function mount(app, H) {
   app.post('/api/admin/depts/:did/bulk', wrap(async (req, res) => {
     const deptId = Number(req.params.did);
     await H.mustAdmin(req, deptId);
-    const role = req.body.role || 'viewer';
-    if (!RANK[role]) fail(400, 'Unknown role.');
+    // the default role, and any role named on a line, by key, name or id (RM-23)
+    const role = await H.roleFor(String(req.body.role_id || req.body.role || 'viewer'), deptId);
+    const R = await roleMap();
+    const byName = v => { const t = String(v || '').trim().toLowerCase(); return t ? [...R.values()].find(r => (r.builtin || r.dept_id === null || r.dept_id === deptId) && (r.key === t || r.name.toLowerCase() === t)) : null; };
     const preview = !!req.body.preview, mail = await N.mailSettings(), welcome = !!req.body.send_welcome && mail.enabled;
     const list = parseList(req.body.text);
     if (!list.length) fail(400, 'Paste at least one line: a name and an email address.');
     const out = [], taken = new Set();
     const auth = require('./auth');
     for (const x of list) {
-      const r = { line: x.line, name: x.name, email: (x.email || '').toLowerCase(), role: RANK[x.role] && x.role !== 'admin' ? x.role : role };
+      const lr = byName(x.role) || role;
+      const r = { line: x.line, name: x.name, email: (x.email || '').toLowerCase(), role: lr.name, role_id: lr.id };
       if (r.email && !N.validEmail(r.email)) { out.push({ ...r, status: 'error', message: 'That email address doesn’t look right.' }); continue; }
       let u = r.email ? await db('users').whereRaw('lower(email) = ?', [r.email]).first() : null;
       if (!u && x.username) u = await db('users').where({ username: x.username.toLowerCase() }).first();
@@ -699,7 +746,7 @@ module.exports = function mount(app, H) {
       if (u) {
         const m = await db('memberships').where({ user_id: u.id, dept_id: deptId }).first();
         if (m) { out.push({ ...r, name: u.name, username: u.username, status: 'already', message: `Already ${m.role}. Change roles in the table.` }); continue; }
-        if (!preview) await H.setDeptRole(Object.assign(Object.create(req), { bulk: true }), deptId, u.id, r.role);
+        if (!preview) { try { await H.setRoles(Object.assign(Object.create(req), { bulk: true }), deptId, u.id, [r.role_id]); } catch (e) { out.push({ ...r, name: u.name, username: u.username, status: 'error', message: e.message }); continue; } }
         out.push({ ...r, name: u.name, username: u.username, status: 'added', message: `Has an account; added as ${r.role}` });
         continue;
       }
@@ -712,7 +759,7 @@ module.exports = function mount(app, H) {
       const pw = require('crypto').randomBytes(welcome ? 24 : 9).toString('base64url');
       const [id] = (await db('users').insert({ username: un, name: r.name.slice(0, 120), email: r.email, pass_hash: auth.hashPassword(pw), is_admin: false, must_change: !welcome, created_at: now() }).returning('id')).map(z => z.id ?? z);
       await audit(req, deptId, 'user.create', un, { bulk: true, welcome: welcome || undefined });
-      await H.setDeptRole(Object.assign(Object.create(req), { bulk: true }), deptId, id, r.role);
+      await H.setRoles(Object.assign(Object.create(req), { bulk: true }), deptId, id, [r.role_id]);
       let sent = false;
       if (welcome) {
         try { const token = await N.makeToken(id, 'welcome', 24 * 7); await N.sendMail([r.email], 'Your new account', [`Hi ${r.name},`, `${req.user.name} set up a PACT account for you. Your username is ${un}.`, 'Use the button below to choose your password. The link works once and lasts 7 days.'], `#welcome-${token}`); sent = true; } catch (e) { /* falls back to a temporary password below */ }
@@ -730,7 +777,7 @@ module.exports = function mount(app, H) {
     const u = await db('users').where({ id: userId }).first();
     let q = db('doc_people').join('docs', 'docs.id', 'doc_people.doc_id').where('doc_people.user_id', userId).whereNull('docs.deleted_at').whereNull('doc_people.flag');
     if (deptId) q = q.andWhere('docs.dept_id', deptId);
-    const rows = await q.select('doc_people.id', 'doc_people.role', 'docs.id as doc_id', 'docs.title', 'docs.dept_id');
+    const rows = await q.select('doc_people.id', 'doc_people.role', 'doc_people.role_id', 'docs.id as doc_id', 'docs.title', 'docs.dept_id');
     if (deptId) { // a document role or share doesn't need department membership; expert and approver places do need looking at
       const dp = await db('departments').where({ id: deptId }).first();
       const flag = `left:${dp.code}`;
@@ -758,10 +805,11 @@ module.exports = function mount(app, H) {
   };
   async function tellApprovers(req, rows, u, why) {
     const byDoc = {};
-    rows.forEach(r => { (byDoc[r.doc_id] = byDoc[r.doc_id] || { ...r, roles: [] }).roles.push(r.role); });
+    rows.forEach(r => { const b = (byDoc[r.doc_id] = byDoc[r.doc_id] || { ...r, roles: [], role_ids: [] }); b.roles.push(r.role); b.role_ids.push(r.role_id || null); });
     for (const d of Object.values(byDoc)) {
-      const ids = (await N.docMembers({ id: d.doc_id, dept_id: d.dept_id }, 'approver')).filter(id => id !== u.id);
-      const what = [...new Set(d.roles)].map(r => (r === 'chain' ? 'a place in its approval chain' : ROLE_LABEL[r])).join(', ');
+      const ids = (await N.docMembers({ id: d.doc_id, dept_id: d.dept_id }, 'approve')).filter(id => id !== u.id);
+      const R = await roleMap();
+      const what = [...new Set(d.roles.map((r, i) => (r === 'chain' ? 'a place in its approval chain' : labelOf({ role: r, role_id: d.role_ids[i] }, R))))].join(', ');
       await N.notify(ids, { cat: 'access', kind: 'people.flag', actor: req.user.id, doc_id: d.doc_id, link: docLink(d.doc_id, 'people'), title: `${why}: hand their ${what} on “${d.title}” to someone else`, body: 'Open the document’s People panel to choose who takes over.' });
       await audit(req, d.dept_id, 'people.flag', `doc:${d.doc_id}`, { who: u.username, roles: d.roles, why });
     }

@@ -11,7 +11,7 @@
 // address on file and can't be turned off.
 const crypto = require('crypto');
 const { db } = require('./db');
-const { RANK, today, makeCtx, docAccess } = require('./access');
+const { today, makeCtx, docAccess, roleMap } = require('./access');
 
 let nodemailer = null;
 try { nodemailer = require('nodemailer'); } catch (e) { /* email off until installed */ }
@@ -164,28 +164,34 @@ async function sendDigests(d = new Date()) {
 }
 
 /* ---------------- who to tell ---------------- */
-async function deptMembers(deptId, minRole, exact) {
-  const roles = Object.keys(RANK).filter(r => (exact ? RANK[r] === RANK[minRole] : RANK[r] >= RANK[minRole]));
-  return (await db('memberships').join('users', 'users.id', 'memberships.user_id').where({ 'memberships.dept_id': deptId, 'users.active': true })
-    .whereIn('memberships.role', roles).select('users.id')).map(r => r.id);
+// Who decides read-access requests besides People and access: the department's setting.
+const GRANT_PERM = { editor: 'edit', approver: 'approve', admin: 'people' };
+// Active people in a department who hold a permission there (RM-23), through their own roles or a
+// group's. without: leave out those who also hold this one (for "back to the editors" notices).
+async function deptMembers(deptId, perm, without) {
+  const R = await roleMap();
+  const per = new Map();
+  const add = (uid, roleId) => { const r = R.get(roleId); if (r) { const s = per.get(uid) || new Set(); r.set.forEach(x => s.add(x)); per.set(uid, s); } };
+  (await db('member_roles').where({ dept_id: deptId })).forEach(m => add(m.user_id, m.role_id));
+  const gr = await db('group_roles').where({ dept_id: deptId });
+  if (gr.length) (await db('group_members').whereIn('group_id', gr.map(g => g.group_id))).forEach(m => gr.filter(g => g.group_id === m.group_id).forEach(g => add(m.user_id, g.role_id)));
+  const ids = [...per].filter(([, s]) => s.has(perm) && !(without && s.has(without))).map(([id]) => id);
+  if (!ids.length) return [];
+  return (await db('users').whereIn('id', ids).where({ active: true }).select('id')).map(r => r.id);
 }
-// Everyone with at least this role on one document (RM-21): the department's people, plus the
-// document's own editors and approvers (people and groups), plus anyone delegated to approve it.
-// exact: only that role (for "back to the editors" notices).
-async function docMembers(doc, minRole, exact) {
-  const { live, running, covers, rankIn } = require('./access');
-  const ids = new Set(await deptMembers(doc.dept_id, minRole, exact));
-  const want = exact ? [minRole] : ['editor', 'approver'].filter(r => RANK[r] >= RANK[minRole]);
-  const rows = (await db('doc_people').where({ doc_id: doc.id }).whereIn('role', want)).filter(r => live(r));
+// Everyone who holds a permission on one document (RM-21, RM-23): the department's people, people
+// and groups with a role on the document, and, for approve, anyone delegated to approve it.
+async function docMembers(doc, perm, without) {
+  const { live, running, covers, isMember } = require('./access');
+  const R = await roleMap();
+  const ids = new Set(await deptMembers(doc.dept_id, perm, without));
+  const rows = (await db('doc_people').where({ doc_id: doc.id, role: 'role' })).filter(r => live(r) && R.get(r.role_id) && R.get(r.role_id).set.has(perm) && !(without && R.get(r.role_id).set.has(without)));
   rows.filter(r => r.user_id).forEach(r => ids.add(r.user_id));
   const gids = rows.filter(r => r.group_id).map(r => r.group_id);
   if (gids.length) (await db('group_members').whereIn('group_id', gids).select('user_id')).forEach(r => ids.add(r.user_id));
-  // group department roles
-  const gr = await db('group_roles').where({ dept_id: doc.dept_id }).whereIn('role', exact ? [minRole] : Object.keys(RANK).filter(r => RANK[r] >= RANK[minRole]));
-  if (gr.length) (await db('group_members').whereIn('group_id', gr.map(g => g.group_id)).select('user_id')).forEach(r => ids.add(r.user_id));
-  if (minRole === 'approver') {
+  if (perm === 'approve') {
     const ds = (await db('delegations').whereNull('ended_at')).filter(d => running(d) && covers(d, doc) && ids.has(d.approver_id));
-    for (const d of ds) { const c = await makeCtx(await db('users').where({ id: d.delegate_id }).first()); if (rankIn(c, doc.dept_id) >= 1) ids.add(d.delegate_id); }
+    for (const d of ds) { const c = await makeCtx(await db('users').where({ id: d.delegate_id }).first(), { noDelegation: true }); if (isMember(c, doc.dept_id)) ids.add(d.delegate_id); }
   }
   if (!ids.size) return [];
   return (await db('users').whereIn('id', [...ids]).where({ active: true }).select('id')).map(r => r.id);
@@ -203,7 +209,7 @@ async function followersOf(doc) {
 // Approvers who decide read-access requests for a department; site admins if there are none.
 async function deciders(deptId) {
   const d = await db('departments').where({ id: deptId }).first();
-  const ids = await deptMembers(deptId, (d && d.grant_role) || 'approver');
+  const ids = [...new Set([...(await deptMembers(deptId, 'people')), ...(await deptMembers(deptId, GRANT_PERM[(d && d.grant_role) || 'approver']))])];
   return ids.length ? ids : (await db('users').where({ is_admin: true, active: true }).select('id')).map(r => r.id);
 }
 
@@ -246,7 +252,7 @@ async function reminders() {
   for (const r of memos) {
     let m; try { m = JSON.parse(r.data); } catch (e) { continue; }
     if (m.state) continue;
-    const who = () => docMembers({ id: r.doc_id, dept_id: r.dept_id }, 'approver');
+    const who = () => docMembers({ id: r.doc_id, dept_id: r.dept_id }, 'memo_decide');
     const base = { cat: 'memos', link: `#doc-${r.doc_id}`, doc_id: r.doc_id };
     if (m.review && m.review <= t) await once(`memo-rev:${r.id}:${m.review}`, async () => notify(await who(), { ...base, kind: 'memo.review', title: `Memo ${m.no} on “${r.title}” is due for its yearly review: adopt, extend or rescind it` }));
     if (m.expires && m.expires >= t && m.expires <= addDays(t, 7)) await once(`memo-exp:${r.id}:${m.expires}`, async () => notify(await who(), { ...base, kind: 'memo.expiring', title: `Memo ${m.no} on “${r.title}” expires ${m.expires}` }));
@@ -264,8 +270,8 @@ async function reminders() {
     if (!start) continue;
     const due = addMonths(start.effective_on || String(start.published_at).slice(0, 10), d.review_months);
     const base = { cat: 'drafts', link: `#doc-${d.id}`, doc_id: d.id };
-    if (due >= t && due <= addDays(t, 30)) await once(`doc-due:${d.id}:${due}`, async () => notify(await docMembers(d, 'approver'), { ...base, kind: 'doc.review_due', title: `“${d.title}” is due for its full review by ${due}` }));
-    if (due < t) await once(`doc-late:${d.id}:${due}`, async () => notify(await docMembers(d, 'approver'), { ...base, kind: 'doc.review_overdue', title: `“${d.title}” was due for its full review on ${due}` }));
+    if (due >= t && due <= addDays(t, 30)) await once(`doc-due:${d.id}:${due}`, async () => notify(await docMembers(d, 'approve'), { ...base, kind: 'doc.review_due', title: `“${d.title}” is due for its full review by ${due}` }));
+    if (due < t) await once(`doc-late:${d.id}:${due}`, async () => notify(await docMembers(d, 'approve'), { ...base, kind: 'doc.review_overdue', title: `“${d.title}” was due for its full review on ${due}` }));
   }
   // Versions published with a later effective date: tell followers when they take effect.
   const vs = await db('doc_versions').join('docs', 'docs.id', 'doc_versions.doc_id').whereNull('docs.deleted_at').where('doc_versions.effective_on', '<=', t).andWhere('doc_versions.published_at', '<', t + 'T00:00:00')
@@ -284,4 +290,4 @@ function startScheduler() {
 }
 
 module.exports = { CATS, notify, flushMail, sendDigests, reminders, tick, startScheduler, prefsOf, validEmail, mailSettings, getSetting, putSetting, sendMail,
-  setTestTransport, noteOrigin, siteUrl, makeToken, checkToken, useToken, deptMembers, docMembers, followersOf, deciders, once };
+  setTestTransport, noteOrigin, siteUrl, makeToken, checkToken, useToken, deptMembers, docMembers, followersOf, deciders, once, GRANT_PERM };

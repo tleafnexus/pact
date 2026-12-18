@@ -99,7 +99,7 @@ test('RM-21.2: document editors and approvers, on top of department roles', asyn
 test('RM-21.2: a document approver signs off, asks for reviews, decides, sets the header and publishes', async () => {
   const M = U.mona.c;
   const d = (await get(M)).body;
-  assert.equal(d.can.approve, true); assert.equal(d.can.people, true); assert.equal(d.can_header, true); assert.equal(d.can.manage, false);
+  assert.equal(d.can.approve, true); assert.equal(d.can.people, true); assert.equal(d.can_header, true); assert.equal(d.can.delete, false);
   assert.equal((await M('POST', `/api/docs/${docId}/review`, { sub_id: 'u2' })).status, 200);
   assert.equal((await M('PUT', `/api/docs/${docId}/header`, { header: { ...d.content.meta, accent: '#123456' } })).status, 200);
   assert.equal((await M('POST', `/api/docs/${docId}/return`, { note: 'One more' })).status, 200);
@@ -125,7 +125,7 @@ test('RM-21.2: removing a document role takes the access away; it’s all in the
   const p = (await U.dora.c('GET', `/api/docs/${docId}/people`)).body;
   assert.equal(p.people.length, 2);
   const t = p.people.find(x => x.username === 'tina');
-  assert.equal(t.role, 'editor'); assert.equal(t.dept_role, null, 'not in TRN'); assert.equal(t.added_by, 'Dora Director');
+  assert.equal(t.role, 'role'); assert.equal(t.role_name, 'Editor'); assert.equal(t.dept_role, null, 'not in TRN'); assert.equal(t.added_by, 'Dora Director');
   assert.equal((await U.mona.c('DELETE', `/api/doc-people/${t.id}`)).status, 200);
   assert.equal((await get(U.tina.c)).status, 404);
   assert.match((await notes('tina'))[0].title, /Mona Manager removed your editor on “Training Guide”/);
@@ -495,7 +495,7 @@ test('RM-21.8: PACT groups hold a department role or a document role for all the
   const up = await A('PUT', `/api/groups/${gid}`, { add: [U.sam.id, U.uma.id] });
   assert.equal(up.status, 200); assert.equal(up.body.members.length, 2);
   assert.match((await notes('uma'))[0].title, /added you to the PACT group “Shift supervisors”/);
-  assert.equal((await A('PUT', `/api/groups/${gid}/roles/${trn}`, { role: 'admin' })).status, 400, 'no admin through a group');
+  assert.equal((await A('PUT', `/api/groups/${gid}/roles/${trn}`, { role: 'admin' })).status, 200, 'RM-23.7: a group can hold any role');
   assert.equal((await U.nick.c('PUT', `/api/groups/${gid}/roles/${trn}`, { role: 'editor' })).status, 403);
   assert.equal((await A('PUT', `/api/groups/${gid}/roles/${trn}`, { role: 'editor' })).status, 200);
   assert.match((await notes('sam'))[0].title, /As a member of “Shift supervisors”, you’re now an editor in TRN/);
@@ -518,7 +518,7 @@ test('RM-21.8: PACT groups hold a department role or a document role for all the
 test('RM-21.8: who has access, by person and by document, and the CSV for audits', async () => {
   assert.equal((await U.ella.c('GET', `/api/admin/access?user=${U.sam.id}`)).status, 403);
   const s = (await A('GET', `/api/admin/access?user=${U.sam.id}`)).body;
-  assert.deepEqual(s.depts.map(d => [d.dept, d.role, d.via]).sort(), [['OPS', 'viewer', 'direct'], ['TRN', 'editor', 'group “Shift supervisors”']]);
+  assert.deepEqual(s.depts.map(d => [d.dept, d.role, d.via]).sort(), [['OPS', 'Viewer', 'direct'], ['TRN', 'Editor', 'group “Shift supervisors”']]);
   assert.deepEqual(s.groups.map(g => g.name), ['Shift supervisors']);
   // Nick (OPS admin) sees only OPS facts
   const n = (await U.nick.c('GET', `/api/admin/access?user=${U.sam.id}`)).body;
@@ -526,10 +526,12 @@ test('RM-21.8: who has access, by person and by document, and the CSV for audits
   assert.equal((await U.nick.c('GET', `/api/admin/access?doc=${docId}`)).status, 403);
   const d = (await A('GET', `/api/admin/access?doc=${docId}`)).body;
   const by = Object.fromEntries(d.people.map(x => [x.username, x]));
-  assert.equal(by.dora.level, 'approve'); assert.ok(by.dora.why.includes('TRN approver'));
+  assert.equal(by.dora.level, 'approve'); assert.ok(by.dora.why.includes('TRN Approver'));
   assert.ok(by.keith.why.some(w => /subject-matter expert of this document \(2 subsections\)/.test(w)));
+  assert.deepEqual(by.dora.perms.find(p => p.perm === 'approve').from, ['Approver'], 'RM-23.6: each permission and what gives it');
+  assert.ok(by.sam.perms.find(p => p.perm === 'edit').from[0].includes('through group “Shift supervisors”'));
   assert.ok(by.sam.why.some(w => /through group “Shift supervisors”/.test(w))); assert.equal(by.sam.level, 'edit');
-  assert.equal(by.otto.level, 'approve'); assert.ok(by.otto.why.includes('approver of this document'));
+  assert.equal(by.otto.level, 'approve'); assert.ok(by.otto.why.includes('Approver of this document'));
   assert.equal(by.uma, undefined, 'her share lapsed and she left the group');
   const csv = await fetch(`${base}/api/admin/access.csv?dept=${trn}`, { headers: { cookie: (await (async () => { const r = await fetch(`${base}/api/login`, { method: 'POST', headers: { 'X-PACT': '1', 'content-type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: 'longenough1' }) }); return r.headers.get('set-cookie').split(';')[0]; })()) } });
   assert.match(csv.headers.get('content-type'), /text\/csv/);
@@ -547,7 +549,7 @@ test('RM-21.8: bulk adding people to a department, and bulk role changes', async
   const pv = await A('POST', `/api/admin/depts/${ops}/bulk`, { text, role: 'viewer', preview: true });
   assert.equal(pv.status, 200, JSON.stringify(pv.body));
   assert.deepEqual(pv.body.results.map(r => r.status), ['new', 'added', 'error', 'new']);
-  assert.equal(pv.body.results[0].username, 'nora'); assert.equal(pv.body.results[0].role, 'editor');
+  assert.equal(pv.body.results[0].username, 'nora'); assert.equal(pv.body.results[0].role, 'Editor');
   assert.equal(await db('users').where({ username: 'nora' }).first(), undefined, 'a preview changes nothing');
   const go = (await A('POST', `/api/admin/depts/${ops}/bulk`, { text, role: 'viewer' })).body.results;
   assert.equal(go[0].status, 'created'); assert.ok(go[0].temp_password.length >= 10);
