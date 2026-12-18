@@ -181,7 +181,7 @@ test('reviews and suggestions notify the right people', async () => {
 
 test('access requests notify deciders and the requester', async () => {
   await O('POST', '/api/requests', { dept_id: deptId, reason: 'Union rep' });
-  assert.ok((await bell(A)).items.some(x => x.kind === 'access.requested' && x.link === '#admin-requests'));
+  assert.ok((await bell(A)).items.some(x => x.kind === 'access.requested' && x.link === '#admin/people/requests'));
   const r = (await A('GET', '/api/requests')).body[0];
   await A('POST', `/api/requests/${r.id}/decide`, { approve: true, scope: 'published' });
   assert.ok((await bell(O)).items.some(x => x.kind === 'access.approved'));

@@ -66,7 +66,7 @@ function checkContent(c) {
    Layout, organization, document name, accent color, font, logo, approval line, contents, cover,
    back page, page numbers and the change-marking cut-offs: a setting of the document, not part of
    what it says. Changing it publishes nothing and applies at once to every view and printout. */
-const BUILTIN_HEADER = { layout: 'classic', accent: '#285952', font: 'arial', logoMode: 'dept', appr: true, toc: true, cover: true, back: 'auto', pgnum: 'cont', pgOf: false, coverDue: true, chgAll: 50, rwPct: 60 };
+const BUILTIN_HEADER = { layout: 'classic', accent: '#285952', font: 'arial', logoMode: 'dept', appr: true, toc: true, cover: true, back: 'auto', pgnum: 'cont', pgOf: false, coverDue: false, chgAll: 50, rwPct: 60 };
 const DEFAULT_KEYS = Object.keys(BUILTIN_HEADER); // what a department or county default can set
 const TYPE_NAME = { sop: 'SOP', training: 'Training', reference: 'Reference', other: '' };
 function cleanHeader(h) {
@@ -1560,7 +1560,7 @@ app.post('/api/requests', wrap(async (req, res) => {
   await db('access_requests').insert({ user_id: req.user.id, dept_id: deptId, reason, created_at: now() });
   await audit(req, deptId, 'access.request', req.user.username, { reason });
   const dp = await db('departments').where({ id: deptId }).first();
-  await N.notify(await N.deciders(deptId), { cat: 'access', kind: 'access.requested', actor: req.user.id, link: '#admin-requests', title: `${req.user.name} asked for read access to ${dp.code} documents`, body: `Reason: ${reason}` });
+  await N.notify(await N.deciders(deptId), { cat: 'access', kind: 'access.requested', actor: req.user.id, link: '#admin/people/requests', title: `${req.user.name} asked for read access to ${dp.code} documents`, body: `Reason: ${reason}` });
   res.json({ ok: true });
 }));
 
@@ -1854,7 +1854,7 @@ app.put('/api/me/notify', wrap(async (req, res) => {
   if ((up.email !== undefined && u.email && (up.email || '') !== u.email) || (up.personal_email !== undefined && (up.personal_email || '') !== (u.personal_email || '') && (u.personal_email || u.email))) {
     const fresh = { ...u, ...up };
     const old = [u.email, u.personal_email].filter(Boolean).filter(e => ![fresh.email, fresh.personal_email].includes(e));
-    await N.notify(u.id, { cat: 'account', kind: 'account.email', security: true, title: 'The email addresses on your PACT account were changed', body: 'If you didn’t change them, tell an administrator.', link: '#notifications' });
+    await N.notify(u.id, { cat: 'account', kind: 'account.email', security: true, title: 'The email addresses on your PACT account were changed', body: 'If you didn’t change them, tell an administrator.', link: '#account/profile' });
     if (old.length && mail.enabled) N.sendMail(old, 'Email address changed', [`Hi ${u.name},`, 'This address was removed from your PACT account. If you didn’t do this, tell an administrator.'], '').catch(() => {});
   }
   await audit(req, null, 'notify.prefs', u.username);
@@ -1962,7 +1962,7 @@ app.post('/api/admin/mail/test', wrap(async (req, res) => {
 }));
 
 /* ---------------- RM-21 people and access (server/people.js) ---------------- */
-const H = { wrap, need, fail, str, isDate, now, audit, ctxDoc, getDoc, names, docLink, docLinkC, target, versionContent, docDates, addDays, addMonths, reviewsOf, today, cidOf, adminDepts, mustAdmin, setDeptRole, uid };
+const H = { wrap, need, fail, str, isDate, now, audit, ctxDoc, getDoc, names, docLink, docLinkC, target, versionContent, docDates, addDays, addMonths, reviewsOf, today, cidOf, adminDepts, mustAdmin, setDeptRole, uid, B };
 require('./people')(app, H);
 require('./roles')(app, H);
 

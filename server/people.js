@@ -281,6 +281,10 @@ module.exports = function mount(app, H) {
     if (!dp) fail(404, 'Department not found.');
     const P = deptPerms(await makeCtx(u), deptId);
     if (!['edit', 'approve', 'reviews', 'people'].some(x => P.has(x))) fail(403, 'Editors, approvers and admins of the department can see this.');
+    res.json(await H.deptCoverage(dp));
+  }));
+  H.deptCoverage = async dp => {
+    const deptId = dp.id;
     const docs = await db('docs').where({ dept_id: deptId }).whereNull('deleted_at').orderBy('title');
     const t = today(), list = [], gaps = [];
     for (const d0 of docs) {
@@ -301,7 +305,56 @@ module.exports = function mount(app, H) {
       const missing = [...map.keys()].filter(id => !covered.has(id));
       if (missing.length) gaps.push({ doc_id: doc.id, title: doc.title, total: map.size, parts: missing.map(id => ({ label: (L.get(id) || {}).label, title: (L.get(id) || {}).text })) });
     }
-    res.json({ dept: { id: dp.id, code: dp.code, name: dp.name }, experts: list, uncovered: gaps });
+    return { dept: { id: dp.id, code: dp.code, name: dp.name }, experts: list, uncovered: gaps };
+  };
+
+  /* ----- RM-24.1 Needs attention: what's waiting in the departments this person looks after ----- */
+  app.get('/api/admin/attention', wrap(async (req, res) => {
+    const u = need(req), ctx = await makeCtx(u, { noDelegation: true });
+    const depts = await db('departments').orderBy('code');
+    const has = (d, p) => deptPerms(ctx, d.id).has(p);
+    const items = [];
+    const add = (kind, dept, count, text, link) => { if (count) items.push({ kind, dept: dept ? dept.code : null, count, text, link }); };
+    // access requests waiting, where they decide them
+    for (const d of depts) {
+      if (!(has(d, 'people') || has(d, N.GRANT_PERM[d.grant_role || 'approver']))) continue;
+      const n = Number((await db('access_requests').where({ dept_id: d.id, status: 'pending' }).count({ n: '*' }))[0].n);
+      add('requests', d, n, `${n} read-access request${n > 1 ? 's' : ''} waiting`, '#admin/people/requests');
+    }
+    for (const d of depts.filter(x => has(x, 'people'))) {
+      // experts: overdue reviews, and parts nobody looks after
+      const c = await H.deptCoverage(d);
+      const late = c.experts.filter(x => x.overdue).length, gaps = c.uncovered.reduce((t, g) => t + g.parts.length, 0);
+      add('experts', d, late, `${late} subject-matter expert review${late > 1 ? 's are' : ' is'} overdue`, '#admin/documents/experts');
+      add('uncovered', d, gaps, `${gaps} subsection${gaps > 1 ? 's have' : ' has'} no subject-matter expert`, '#admin/documents/experts');
+      // places of people who were turned off or left
+      const fl = await db('doc_people').join('docs', 'docs.id', 'doc_people.doc_id').where('docs.dept_id', d.id).whereNull('docs.deleted_at').whereNotNull('doc_people.flag').select('docs.id', 'docs.title');
+      for (const [id, title] of [...new Map(fl.map(x => [x.id, x.title]))]) add('flags', d, fl.filter(x => x.id === id).length, `“${title}”: places to hand to someone else (people who were turned off or left)`, `#doc-${id}-people`);
+    }
+    const fd = (await db('delegations').whereNull('ended_at').whereNotNull('flag').andWhere('ends_on', '>=', today()));
+    const mine = await deptsWith(ctx, 'people');
+    let nfd = 0;
+    for (const d of fd) { const p = await db('users').where({ id: d.approver_id }).first(); const ds = p ? await dlgDepts(d, await makeCtx(p, { noDelegation: true })) : []; if (u.is_admin || ds.some(id => mine.includes(id))) nfd++; }
+    add('delegations', null, nfd, `${nfd} delegation${nfd > 1 ? 's need' : ' needs'} changing or ending (the approver or delegate was turned off or left)`, '#admin/people/delegations');
+    if (u.is_admin) {
+      const st = await H.B.getState();
+      if (H.B.sqliteFile() && process.env.BACKUP_OFF !== '1') {
+        if (st.last_at && !st.last_ok) add('backup', null, 1, `The last backup failed: ${st.last_error || 'see Backups'}`, '#admin/site/backups');
+        else if (st.last_ok_at && Date.now() - new Date(st.last_ok_at).getTime() > 2 * 864e5) add('backup', null, 1, `No backup has worked since ${st.last_ok_at.slice(0, 10)}`, '#admin/site/backups');
+      }
+      const failed = await db('notifications').where({ mailed: 'failed' }).andWhere('created_at', '>=', new Date(Date.now() - 7 * 864e5).toISOString()).count({ n: '*' });
+      const nf = Number(failed[0].n);
+      add('mail', null, nf, `${nf} email${nf > 1 ? 's' : ''} couldn’t be sent in the last week`, '#admin/site/mail');
+    }
+    res.json({ items });
+  }));
+
+  /* ----- RM-24.4 My access: the "Who has access" view of yourself, read-only ----- */
+  app.get('/api/me/access', wrap(async (req, res) => {
+    const u = need(req);
+    const a = await accessOfPerson(await db('users').where({ id: u.id }).first(), null);
+    const pending = await db('access_requests').join('departments', 'departments.id', 'access_requests.dept_id').where({ user_id: u.id, status: 'pending' }).select('departments.code', 'access_requests.created_at');
+    res.json({ ...a, pending });
   }));
 
   /* ----- approval chain (RM-21.3) -----
@@ -369,7 +422,7 @@ module.exports = function mount(app, H) {
   async function dlgTell(d, actor, title, body) {
     const p = await db('users').where({ id: d.approver_id }).first();
     const admins = await adminsOf(await dlgDepts(d, await makeCtx(p, { noDelegation: true })));
-    await N.notify([d.approver_id, d.delegate_id, ...admins], { cat: 'access', kind: 'delegation', actor, link: '#account-delegation', title, body: body || null });
+    await N.notify([d.approver_id, d.delegate_id, ...admins], { cat: 'access', kind: 'delegation', actor, link: '#account/away', title, body: body || null });
   }
   // May this person set up or change a delegation for that approver? Themselves, a site admin, or an
   // admin of every department it reaches.
@@ -461,7 +514,7 @@ module.exports = function mount(app, H) {
     await audit(req, d.dept_id || null, 'delegation.change', `user:${p.username}`, { delegation: d.id, delegate: dl.username, starts_on: o.starts_on, ends_on: o.ends_on });
     const nd = await db('delegations').where({ id: d.id }).first();
     await dlgTell(nd, req.user.id, `${req.user.name} changed the delegation: ${dl.name} approves for ${p.name} from ${o.starts_on} to ${o.ends_on}`);
-    if (dl.id !== d.delegate_id) await N.notify(d.delegate_id, { cat: 'access', kind: 'delegation', actor: req.user.id, link: '#account-delegation', title: `You no longer approve for ${p.name}` });
+    if (dl.id !== d.delegate_id) await N.notify(d.delegate_id, { cat: 'access', kind: 'delegation', actor: req.user.id, link: '#account/away', title: `You no longer approve for ${p.name}` });
     res.json({ ok: true });
   }));
   // Start and end notices, and the summary for the approver when they're back. Runs with the
@@ -490,7 +543,7 @@ module.exports = function mount(app, H) {
         const docs = acts.length ? Object.fromEntries((await db('docs').whereIn('id', [...new Set(acts.map(a => Number(String(a.target).slice(4))))]).select('id', 'title')).map(x => [x.id, x.title])) : {};
         const lab = { 'doc.publish': 'published', 'review.approve': 'signed off a subsection of', 'chain.approve': 'approved', 'doc.full_review': 'marked as fully reviewed' };
         const lines = acts.map(a => `${String(a.at).slice(0, 10)}: ${lab[a.action]} “${docs[Number(String(a.target).slice(4))] || 'a document'}”`);
-        await N.notify(d.approver_id, { cat: 'access', kind: 'delegation.summary', link: '#account-delegation',
+        await N.notify(d.approver_id, { cat: 'access', kind: 'delegation.summary', link: '#account/away',
           title: acts.length ? `While you were out, ${nm[d.delegate_id]} acted for you ${acts.length} time${acts.length > 1 ? 's' : ''}` : `While you were out, ${nm[d.delegate_id]} didn’t need to approve anything for you`,
           body: lines.length ? lines.slice(0, 60).join('\n') + (lines.length > 60 ? `\n…and ${lines.length - 60} more (see the activity log)` : '') : null });
       });

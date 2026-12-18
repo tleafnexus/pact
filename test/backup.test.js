@@ -91,6 +91,6 @@ test('nightly: runs once a day from the backup hour; tells site admins when back
   await db('settings').where({ key: 'backup' }).update({ value: JSON.stringify({ ...s2, last_ok_at: new Date(Date.now() - 3 * 864e5).toISOString() }) });
   await B.tick(N, late); await B.tick(N, late);
   const bell = (await A('GET', '/api/notifications')).body.items.filter(n => n.kind === 'backup.problem');
-  assert.equal(bell.length, 1); assert.match(bell[0].title, /hasn’t made a backup that worked for more than two days/); assert.equal(bell[0].link, '#admin-backups');
+  assert.equal(bell.length, 1); assert.match(bell[0].title, /hasn’t made a backup that worked for more than two days/); assert.equal(bell[0].link, '#admin/site/backups');
   assert.equal((await V('GET', '/api/notifications')).body.items.filter(n => n.kind === 'backup.problem').length, 0, 'site admins only');
 });

@@ -133,7 +133,7 @@ async function tell(N, key, title) {
   if (await db('sent_keys').where({ key }).first()) return;
   await db('sent_keys').insert({ key, at: now() });
   const admins = (await db('users').where({ is_admin: true, active: true }).select('id')).map(r => r.id);
-  await N.notify(admins, { cat: 'admin', kind: 'backup.problem', title, link: '#admin-backups' });
+  await N.notify(admins, { cat: 'admin', kind: 'backup.problem', title, link: '#admin/site/backups' });
 }
 
 module.exports = { run, list, getState, tick, BACKUP_DIR, COPY_DIR, KEEP_DAYS, HOUR, NAME_RE, AFTER, sqliteFile };

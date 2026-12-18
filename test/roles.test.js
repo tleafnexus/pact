@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const fs = require('fs'); const os = require('os'); const path = require('path');
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'pact-roles-'));
 const { app } = require('../server/index.js');
-const { db, migrate, migrationCount } = require('../server/db.js');
+const { db, migrate, migrationNames } = require('../server/db.js');
 const auth = require('../server/auth.js');
 const N = require('../server/notify.js');
 const { PRESETS } = require('../server/perms.js');
@@ -15,7 +15,7 @@ const now = new Date().toISOString();
 
 // An older PACT: the ladder of roles, a group holding a role, a document approver from RM-21.
 before(async () => {
-  await migrate(migrationCount() - 1);
+  await migrate(migrationNames().indexOf('permissionsAndRoles')); // the database as it was before RM-23
   const [trn] = (await db('departments').insert({ code: 'TRN', name: 'Training', created_at: now }).returning('id')).map(r => r.id ?? r);
   const [ops] = (await db('departments').insert({ code: 'OPS', name: 'Operations', created_at: now }).returning('id')).map(r => r.id ?? r);
   ID.trn = trn; ID.ops = ops;
@@ -32,6 +32,12 @@ before(async () => {
   const [doc] = (await db('docs').insert({ dept_id: trn, title: 'Training Guide', type: 'training', visibility: 'department', draft: JSON.stringify(draft), header: '{}', created_by: ID.adam, created_at: now }).returning('id')).map(r => r.id ?? r);
   ID.doc = doc;
   await db('doc_people').insert({ doc_id: doc, user_id: ID.olga, role: 'approver', added_at: now });
+  // RM-20.2: "Next review due" came on by default; one document had it turned on by a person
+  await db('docs').where({ id: doc }).update({ header: JSON.stringify({ layout: 'classic', coverDue: true }) });
+  const [d2] = (await db('docs').insert({ dept_id: trn, title: 'Chosen', type: 'sop', visibility: 'all', draft: JSON.stringify(draft), header: JSON.stringify({ coverDue: true }), created_by: ID.adam, created_at: now }).returning('id')).map(r => r.id ?? r);
+  ID.doc2 = d2;
+  await db('audit').insert({ at: now, user_id: ID.adam, dept_id: trn, action: 'doc.header', target: `doc:${d2}`, detail: JSON.stringify({ changes: [{ key: 'coverDue', from: false, to: true }] }) });
+  await db('settings').insert({ key: 'header_default', value: JSON.stringify({ accent: '#123456', coverDue: true }), updated_at: now });
   await migrate(); // the upgrade
   server = app.listen(0); base = `http://127.0.0.1:${server.address().port}`;
   N.setTestTransport({ sendMail: async () => ({}) });
@@ -206,4 +212,29 @@ test('RM-23.6: who has access shows each permission and what gives it; access re
   assert.ok((await notes('dora')).some(n => n.kind === 'access.requested'));
   assert.ok((await notes('adam')).some(n => n.kind === 'access.requested'));
   assert.equal((await (await as('ella'))('GET', '/api/requests')).body.length, 0, 'an editor doesn’t decide them');
+});
+
+test('RM-20.2: on upgrade, “Next review due” on the cover is off unless someone turned it on', async () => {
+  assert.equal(JSON.parse((await db('docs').where({ id: ID.doc }).first()).header).coverDue, undefined, 'came on by default: now off');
+  assert.equal(JSON.parse((await db('docs').where({ id: ID.doc2 }).first()).header).coverDue, true, 'turned on by a person: stays');
+  const c = JSON.parse((await db('settings').where({ key: 'header_default' }).first()).value);
+  assert.equal(c.coverDue, undefined); assert.equal(c.accent, '#123456', 'the rest of the county default stays');
+  const r = await (await as('adam'))('POST', '/api/docs', { dept_id: ID.trn, title: 'New one', type: 'sop' });
+  assert.equal(JSON.parse((await db('docs').where({ id: r.body.id }).first()).header).coverDue, false, 'new documents start with it off');
+});
+
+test('RM-24: Needs attention lists what waits in the departments you look after; My access shows your own access', async () => {
+  const items = (await (await as('adam'))('GET', '/api/admin/attention')).body.items;
+  const req = items.find(x => x.kind === 'requests');
+  assert.equal(req.dept, 'TRN'); assert.equal(req.count, 1); assert.equal(req.link, '#admin/people/requests');
+  // a person turned off leaves a place to hand over
+  await db('doc_people').where({ doc_id: ID.doc, user_id: ID.vic }).update({ flag: 'inactive', flagged_at: now });
+  const fl = (await (await as('adam'))('GET', '/api/admin/attention')).body.items.find(x => x.kind === 'flags');
+  assert.equal(fl.link, `#doc-${ID.doc}-people`); assert.match(fl.text, /Training Guide/);
+  assert.ok(!(await (await as('olga'))('GET', '/api/admin/attention')).body.items.length, 'nothing for someone who manages nothing');
+  assert.ok(!(await (await as('admin'))('GET', '/api/admin/attention')).body.items.some(x => x.kind === 'backup'), 'no backup has run in a test, so nothing to report');
+  const me = (await (await as('olga'))('GET', '/api/me/access')).body;
+  assert.deepEqual(me.depts.map(d => [d.dept, d.role]).sort(), [['OPS', 'Office manager'], ['TRN', 'Memo writer']]);
+  assert.deepEqual(me.pending.map(p => p.code), ['TRN']);
+  assert.ok(me.docs.some(d => d.title === 'Training Guide' && d.label === 'Approver'));
 });

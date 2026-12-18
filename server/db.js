@@ -398,6 +398,25 @@ const migrations = [
     await k('doc_people').where({ role: 'editor' }).update({ role: 'role', role_id: id.editor });
     await k('doc_people').where({ role: 'approver' }).update({ role: 'role', role_id: id.approver });
   },
+  // RM-20.2: "Next review due" on the cover is off unless someone turned it on. It came on by default
+  // until now, so it's switched off wherever the header history shows nobody chose it, and taken out of
+  // the county and department default headers.
+  async function nextDueOffByDefault(k) {
+    const J = s => { try { return JSON.parse(s); } catch (e) { return null; } };
+    for (const d of await k('docs').select('id', 'header')) {
+      const h = J(d.header);
+      if (!h || h.coverDue !== true) continue;
+      const chosen = await k('audit').where({ action: 'doc.header', target: `doc:${d.id}` }).andWhere('detail', 'like', '%coverDue%').first();
+      if (!chosen) { delete h.coverDue; await k('docs').where({ id: d.id }).update({ header: JSON.stringify(h) }); }
+    }
+    const c = await k('settings').where({ key: 'header_default' }).first();
+    const ch = c && J(c.value);
+    if (ch && 'coverDue' in ch) { delete ch.coverDue; await k('settings').where({ key: 'header_default' }).update({ value: JSON.stringify(ch) }); }
+    for (const d of await k('departments').whereNotNull('header_default').select('id', 'header_default')) {
+      const h = J(d.header_default);
+      if (h && 'coverDue' in h) { delete h.coverDue; await k('departments').where({ id: d.id }).update({ header_default: JSON.stringify(h) }); }
+    }
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.
@@ -424,4 +443,4 @@ async function migrate(upto) {
   }
 }
 
-module.exports = { db, migrate, DATA_DIR, baselineDate, migrationCount: () => migrations.length };
+module.exports = { db, migrate, DATA_DIR, baselineDate, migrationCount: () => migrations.length, migrationNames: () => migrations.map(f => f.name) };

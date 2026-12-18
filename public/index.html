@@ -50,7 +50,7 @@ details.curw{margin:6px 0 8px;font-size:14px}details.curw summary{cursor:pointer
 button.lnk{border:0;background:none;padding:0;min-height:0;color:#0b6bcb;text-decoration:underline;cursor:pointer;font:inherit}
 .asgsubs{max-height:42vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-top:6px}.asgsec{margin:6px 0 10px}.asgsec>b{display:block;margin-bottom:4px}.rowlab{font-weight:600}
 .warnbox{padding:10px 12px;border-radius:8px;background:#fff6bf;color:#111;border:1px solid #e0cf55;margin:8px 0}
-.mut13{font-size:13px;color:var(--mut)}.rgrid th span{display:inline-block;max-width:84px;white-space:normal;font-size:12px;line-height:1.2}.rgrid td.rc{text-align:center;font-weight:700}.rgrid td:first-child{min-width:230px}.rgrid td:nth-last-child(2){min-width:130px}.permgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px}.covl{font-size:13px;color:var(--mut);flex-basis:100%}.rvn.cov{border-color:#7a9cc6}.h3s{font-size:16px;margin:18px 0 6px}.flagrow td{background:color-mix(in srgb,#fff6bf 35%,transparent)}.chainol{margin:6px 0 10px 20px;padding:0}.chainol li{margin:3px 0}
+.mut13{font-size:13px;color:var(--mut)}.admin2{display:grid;grid-template-columns:200px minmax(0,1fr);gap:28px;max-width:1240px}.aside{position:sticky;top:12px;align-self:start}.aside .ag{margin-bottom:16px}.aside .agl{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:0 0 4px 10px}.aside a{display:block;padding:6px 10px;border-radius:6px;color:var(--ink);text-decoration:none;font-size:15px}.aside a:hover{background:var(--conc)}.aside a[aria-current]{background:var(--ink);color:var(--bg);font-weight:600}.ahead{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:12px}.ahead h2{margin:0;flex:1}a.drow.attn{text-decoration:none;color:inherit}@media (max-width:760px){.admin2{grid-template-columns:1fr}.aside{position:static;display:flex;flex-wrap:wrap;gap:4px 16px}.aside .ag{margin:0}}a.homel{color:inherit;text-decoration:none;border-radius:4px}a.homel[href]:hover{text-decoration:underline}a.homel:focus-visible{outline:2px solid currentColor;outline-offset:2px}.rgrid th span{display:inline-block;max-width:84px;white-space:normal;font-size:12px;line-height:1.2}.rgrid td.rc{text-align:center;font-weight:700}.rgrid td:first-child{min-width:230px}.rgrid td:nth-last-child(2){min-width:130px}.permgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px}.covl{font-size:13px;color:var(--mut);flex-basis:100%}.rvn.cov{border-color:#7a9cc6}.h3s{font-size:16px;margin:18px 0 6px}.flagrow td{background:color-mix(in srgb,#fff6bf 35%,transparent)}.chainol{margin:6px 0 10px 20px;padding:0}.chainol li{margin:3px 0}
 fieldset.repsub{border:1px solid var(--line);border-radius:8px;padding:8px 12px 10px;margin:0 0 12px}fieldset.repsub legend{font-weight:600;padding:0 4px}
 .rep h3{margin:8px 0 4px;font-size:15px}.rep .repsub{border-left:4px solid #8aa;padding:6px 10px;margin:8px 0;background:var(--conc)}.rep .repsub.careful{border-color:#c0392b}.rep .repsub.minor{border-color:#c9a227}.rep .repsub.none{border-color:#3a7d44}
 .rep .rh{display:flex;gap:8px;justify-content:space-between;align-items:center}.rep p{margin:4px 0}.wording{margin-top:6px;padding:6px 10px;border:1px dashed var(--line);border-radius:6px;white-space:pre-wrap}.wording span{display:block;font-size:12px;color:var(--mut);font-weight:600}
@@ -133,7 +133,7 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
 <div id="top">
 <script>try{const t=localStorage.getItem('pact-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <header id="bar">
-  <h1>PACT <small>Policy Approval &amp; Creation Tracker</small></h1>
+  <h1><a class="homel" href="#home" title="Home">PACT</a> <small>Policy Approval &amp; Creation Tracker</small></h1>
   <div class="seg" role="group" aria-label="View">
     <button id="mEdit" aria-pressed="true">Edit</button>
     <button id="mPrev" aria-pressed="false">Preview</button>
@@ -896,7 +896,9 @@ function coverHTML(){
   else if(SRV&&SRV.versionInfo&&!D){const i=SRV.versionInfo;line=`Version ${i.version} · Effective ${fmtDate(day(i.effective_on||i.published_at))}`}
   else if(!SRV)line=m.coverDate||fmtDate(today());
   // Adopted, Last reviewed and Last changed, with the edition and change underneath (RM-11.3).
-  if(D){dates=[['Adopted',D.adopted],['Last reviewed',D.last_reviewed],['Last changed',D.last_changed],...(D.next_due&&m.coverDue!==false?[['Next review due',D.next_due]]:[])]
+  // RM-20: a date shows only when it says something new. Adopted always; Last reviewed when it's another
+  // day; Last changed when there's been a change since the last review. Next review due only if turned on.
+  if(D){dates=[['Adopted',D.adopted],...(D.last_reviewed&&D.last_reviewed!==D.adopted?[['Last reviewed',D.last_reviewed]]:[]),...(D.last_changed&&D.last_changed>(D.last_reviewed||D.adopted)?[['Last changed',D.last_changed]]:[]),...(D.next_due&&m.coverDue===true?[['Next review due',D.next_due]]:[])]
       .map(([k,v])=>`<div><span>${k}</span><b>${esc(fmtDate(v))}</b></div>`).join('');ed=edL(D.edition,D.change_no)+(DV()?' is the newest approved':'')}
   return`<section class="page cover ${m.layout==='modern'?'cmod':''}" id="r-cover" style="--ac:${esc(m.accent||'#0f3a44')}">
     ${logoSrc()?`<img src="${esc(logoSrc())}" alt="">`:''}<div class="c-org">${esc(m.org)}</div><div class="c-title">${esc(title)}</div>${m.coverSub?`<div class="c-sub">${esc(m.coverSub)}</div>`:''}${line?`<div class="c-date">${esc(line)}</div>`:''}
@@ -1151,7 +1153,7 @@ document.querySelectorAll('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.
 
 function drawHead(){
   const m=S.meta;$('#f_org').value=m.org||'';$('#f_doc').value=m.doc||'';$('#f_start').value=m.start||1;$('#f_accent').value=m.accent||'#1d4f7a';$('#f_font').value=m.font||'arial';document.documentElement.style.setProperty('--pf',FONTS[m.font]||FONTS.arial);
-  $('#swatches').innerHTML=BRAND.map(([n,c])=>`<button type="button" class="sw" data-sw="${c}" title="${n} ${c}" aria-label="${n}" style="background:${c}"${(m.accent||'').toLowerCase()===c?' aria-pressed="true"':''}></button>`).join('');$('#f_appr').checked=!!m.appr;$('#f_chg').value=m.chgAll??50;$('#f_rw').value=m.rwPct??60;$('#f_due').checked=m.coverDue!==false;$('#f_toc').checked=m.toc!==false;$('#f_cover').checked=m.cover!==false;$('#f_back').value=backMode();$('#f_pgn').value=m.pgnum||'cont';$('#f_pgof').checked=!!m.pgOf;$('#f_ctitle').value=m.coverTitle||'';$('#f_csub').value=m.coverSub||'';
+  $('#swatches').innerHTML=BRAND.map(([n,c])=>`<button type="button" class="sw" data-sw="${c}" title="${n} ${c}" aria-label="${n}" style="background:${c}"${(m.accent||'').toLowerCase()===c?' aria-pressed="true"':''}></button>`).join('');$('#f_appr').checked=!!m.appr;$('#f_chg').value=m.chgAll??50;$('#f_rw').value=m.rwPct??60;$('#f_due').checked=m.coverDue===true;$('#f_toc').checked=m.toc!==false;$('#f_cover').checked=m.cover!==false;$('#f_back').value=backMode();$('#f_pgn').value=m.pgnum||'cont';$('#f_pgof').checked=!!m.pgOf;$('#f_ctitle').value=m.coverTitle||'';$('#f_csub').value=m.coverSub||'';
   document.querySelectorAll('#lays button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lay===(m.layout||'classic')));
   const lm=logoMode();$('#lmWrap').hidden=!SRV;$('#f_lmode').value=lm;$('#lfWrap').hidden=!!SRV&&lm!=='own';$('#logoRm').hidden=!!SRV;
   // Preview a numbered section's header (the selected one if it's numbered): preamble pages have
@@ -1452,8 +1454,8 @@ function showEditor(){
 function alertBar(t){const n=$('#docbar .snote')||null;if(n){n.textContent=t;n.classList.add('bad')}else console.warn(t)}
 function gen(html,cls){$('#genBody').className='dlg'+(cls?' '+cls:'');$('#genBody').innerHTML=html;$('#ovGen').classList.add('open');$('#genBody').querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$('#ovGen').classList.remove('open'));const f=$('#genBody input,#genBody textarea,#genBody select');if(f)setTimeout(()=>f.focus())}
 const closeGen=()=>$('#ovGen').classList.remove('open');
-const topBar=()=>`<div class="sh-top"><h1>PACT <small>Policy Approval &amp; Creation Tracker</small></h1><span class="sp"></span><button class="thm" data-theme-btn title="Light or dark" aria-label="Light or dark">${themeLabel()}</button>
-  ${ME?`${bellBtn()}<span class="who">${esc(ME.user.name)}</span><button data-go="home">Documents</button>${isAdminAny()?'<button data-go="admin">Admin</button>':canGrantAny()||canLogoAny()?'<button data-go="admin">Department</button>':''}<button data-go="account">Account</button><button data-go="logout">Sign out</button>`:''}</div>`;
+const topBar=()=>`<div class="sh-top"><h1><a class="homel" href="#home" title="Home">PACT</a> <small>Policy Approval &amp; Creation Tracker</small></h1><span class="sp"></span><button class="thm" data-theme-btn title="Light or dark" aria-label="Light or dark">${themeLabel()}</button>
+  ${ME?`${bellBtn()}<span class="who">${esc(ME.user.name)}</span><button data-go="home">Documents</button>${adminSections().length?'<button data-go="admin">Admin</button>':''}<button data-go="account">Account</button><button data-go="logout">Sign out</button>`:''}</div>`;
 document.addEventListener('click',e=>{const b=e.target.closest('#shell [data-go]');if(!b)return;const g=b.dataset.go;
   if(g==='logout')api('POST','/api/logout').finally(()=>{ME=null;location.hash='';route()});else location.hash=g==='home'?'home':g});
 
@@ -1488,29 +1490,14 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#bellPop')){bell
 
 /* ----- notifications page: everything, plus email and choices ----- */
 async function viewNotify(){
-  const [d,p]=await Promise.all([api('GET','/api/notifications?limit=200'),api('GET','/api/me/notify')]);BELL_N=d.unread;
-  const pers=p.allow_personal;
+  const d=await api('GET','/api/notifications?limit=200');BELL_N=d.unread;
   showShell(`${topBar()}<div class="sh-main"><h2>Notifications</h2>
     <div class="row2" style="margin-bottom:8px"><h3 style="margin:0;flex:1">Recent</h3>${d.unread?'<button id="nAll2">Mark all read</button>':''}</div>
     <div class="box" style="padding:0;overflow:hidden">${d.items.length?d.items.map(nItem).join(''):'<div class="nempty">Nothing yet.</div>'}</div>
-    <h3>Email and choices</h3>
-    ${p.mail_on?'':'<p class="reqnote" role="status">Email isn’t set up on this server yet, so notices show here and under the 🔔 only. Your choices are saved for when it is.</p>'}
-    <form class="box form" id="fNot">
-      <label>Work email<input name="email" type="email" value="${esc(p.email)}" placeholder="name@county.gov" autocomplete="email"></label>
-      ${pers?`<label>Personal email (optional)<input name="personal_email" type="email" value="${esc(p.personal_email||'')}" placeholder="For a copy of the notices you choose below"></label>
-        <p class="sub2" style="margin:0">County mail filters sometimes hold email from PACT. A personal address can get a copy of the kinds you tick. Only you and site administrators can see it. Emails only say what happened and link back to PACT; they never include document text.</p>`:'<p class="sub2" style="margin:0">Emails only say what happened and link back to PACT; they never include document text.</p>'}
-      <div class="scroll"><table class="tbl ntbl"><thead><tr><th>Notices about…</th><th>Email too</th><th>In PACT only</th><th>Off</th>${pers?'<th>Copy to personal email</th>':''}</tr></thead><tbody>
-      ${p.cats.map(c=>`<tr><td>${esc(c.label)}${c.fixed?'<br><span style="font-size:13px;color:var(--mut)">Always emailed to every address on file, for your security</span>':''}</td>
-        ${['email','app','off'].map(m=>`<td><input type="radio" name="m_${c.id}" value="${m}" aria-label="${esc(c.label)}: ${m==='email'?'email too':m==='app'?'in PACT only':'off'}"${c.mode===m?' checked':''}${c.fixed?' disabled':''}></td>`).join('')}
-        ${pers?`<td>${c.fixed?'✓':`<input type="checkbox" name="p_${c.id}" aria-label="${esc(c.label)}: copy to personal email"${c.personal?' checked':''}>`}</td>`:''}</tr>`).join('')}</tbody></table></div>
-      <label class="chk"><input type="checkbox" name="digest"${p.digest?' checked':''}> One email a day (each morning) instead of one email per notice. Account notices still come right away.</label>
-      <div class="err" id="eNot"></div><div class="row2"><button class="pri">Save</button><span id="okNot" style="color:var(--mut);font-size:14px"></span></div></form></div>`);
+    <p style="margin-top:14px"><a href="#account/notifications">Email and notice choices →</a></p></div>`);
   $('#shell').querySelectorAll('.nitem').forEach(b=>b.onclick=()=>nOpen(b));
   if($('#nAll2'))$('#nAll2').onclick=async()=>{await api('POST','/api/notifications/read',{all:true});BELL_N=0;viewNotify()};
-  $('#fNot').onsubmit=async e=>{e.preventDefault();const f=e.target,modes={},personal=[];
-    p.cats.forEach(c=>{const r=f.querySelector(`[name=m_${c.id}]:checked`);if(r)modes[c.id]=r.value;if(f[`p_${c.id}`]&&f[`p_${c.id}`].checked)personal.push(c.id)});
-    try{await api('PUT','/api/me/notify',{email:f.email.value,...(pers?{personal_email:f.personal_email.value,personal}:{}),modes,digest:f.digest.checked});ME.user.email=f.email.value;$('#eNot').textContent='';$('#okNot').textContent='Saved.'}
-    catch(x){$('#eNot').textContent=x.message;$('#okNot').textContent=''}};
+
 }
 
 /* ----- password reset and welcome links (no sign-in needed) ----- */
@@ -1553,15 +1540,64 @@ function viewLogin(){
   $('#bForgot').onclick=forgotDialog;
   $('#fLogin').onsubmit=async e=>{e.preventDefault();try{await api('POST','/api/login',Object.fromEntries(new FormData(e.target)));route()}catch(x){$('#eLogin').textContent=x.message}};
 }
-function viewAccount(forced){
-  showShell(`${topBar()}<div class="auth"><h2>${forced?'Choose a new password':'Change your password'}</h2><p class="lede">${forced?'Your administrator set a temporary password. Pick your own to continue.':`Signed in as <b>${esc(ME.user.name)}</b> (username ${esc(ME.user.username)}). ${ME.user.is_admin?'To change your name or username, use Admin → People and roles → Edit.':'If your name changes, ask a site administrator to update it.'}`}</p>
-  <form class="form" id="fPw"><label>Current password<input name="current" type="password" required autocomplete="current-password"></label>
+/* ----- Account (RM-24.4): a side menu. A forced password change shows only the password form (RM-24.5). ----- */
+const ACCOUNT_SECS=()=>[['profile','Profile'],['password','Password'],['notifications','Notifications'],['appearance','Appearance'],...(anyP('approve')?[['away','Away']]:[]),['access','My access']];
+const pwForm=forced=>`<form class="form" id="fPw"><label>Current password<input name="current" type="password" required autocomplete="current-password"></label>
   <label>New password (10 characters or more)<input name="password" type="password" required minlength="10" autocomplete="new-password"></label>
   <label>New password again<input name="again" type="password" required minlength="10" autocomplete="new-password"></label>
-  <div class="err" id="ePw"></div><button class="pri">Save password</button></form>${forced?'':`<p style="margin-top:18px"><button class="linkbtn" data-go="notifications">Notifications and email settings →</button>${anyP('approve')?'<br><button class="linkbtn" data-go="delegation">Approving while you’re away →</button>':''}</p>`}</div>`);
-  $('#fPw').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));
-    if(f.password!==f.again){$('#ePw').textContent='The new passwords don’t match.';return}
-    try{await api('POST','/api/me/password',f);ME.user.must_change=false;location.hash='home';route()}catch(x){$('#ePw').textContent=x.message}};
+  <div class="err" id="ePw"></div><div class="row2"><button class="pri">Save password</button><span id="okPw" class="mut13"></span></div></form>`;
+function wirePw(forced){$('#fPw').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));
+  if(f.password!==f.again){$('#ePw').textContent='The new passwords don’t match.';return}
+  try{await api('POST','/api/me/password',f);ME.user.must_change=false;if(forced){location.hash='home';route()}else{e.target.reset();$('#ePw').textContent='';$('#okPw').textContent='Saved. Other devices signed in to PACT stay signed in until they sign out.'}}catch(x){$('#ePw').textContent=x.message}}}
+async function viewAccount(forced,section){
+  if(forced){showShell(`${topBar()}<div class="auth"><h2>Choose a new password</h2><p class="lede">Your administrator set a temporary password. Pick your own to continue.</p>${pwForm(true)}</div>`);wirePw(true);return}
+  const secs=ACCOUNT_SECS(),sec=secs.find(x=>x[0]===section)?section:'profile';
+  if(location.hash.slice(1)!==`account/${sec}`)history.replaceState(null,'','#account/'+sec);
+  showShell(`${topBar()}<div class="sh-main admin2"><nav class="aside" aria-label="Account"><div class="ag"><div class="agl">Account</div>${secs.map(([k,l])=>`<a href="#account/${k}"${k===sec?' aria-current="page"':''}>${l}</a>`).join('')}</div></nav>
+    <div class="amain"><div class="ahead"><h2>${esc(secs.find(x=>x[0]===sec)[1])}</h2></div><div id="acc">Loading…</div></div></div>`);
+  const el=$('#acc');
+  try{
+  if(sec==='profile'){const p=await api('GET','/api/me/notify'),pers=p.allow_personal;
+    el.innerHTML=`<table class="tbl" style="max-width:640px"><tbody><tr><th>Name</th><td>${esc(ME.user.name)}</td></tr><tr><th>Username</th><td>${esc(ME.user.username)} <span class="mut13">(what you sign in with)</span></td></tr></tbody></table>
+      <p class="mut13">${ME.user.is_admin?'To change your name or username, use Admin → People and roles → Edit.':'If your name changes, or is spelled wrong, ask a site administrator to change it. Approval stamps already published keep the name as it was signed.'}</p>
+      <form class="box form" id="fPr" style="max-width:640px"><label>Work email<input name="email" type="email" value="${esc(p.email)}" placeholder="name@county.gov" autocomplete="email"></label>
+      ${pers?`<label>Personal email (optional)<input name="personal_email" type="email" value="${esc(p.personal_email||'')}" placeholder="For a copy of the notices you choose"></label><p class="sub2" style="margin:0">County mail filters sometimes hold email from PACT. A personal address can get a copy of the kinds of notice you choose under Notifications. Only you and site administrators can see it.</p>`:''}
+      <p class="sub2" style="margin:0">Changing an address sends a security notice to every address on file, the old one included.</p>
+      <div class="err" id="ePr"></div><div class="row2"><button class="pri">Save</button><span id="okPr" class="mut13"></span></div></form>`;
+    $('#fPr').onsubmit=async e=>{e.preventDefault();const f=e.target;try{await api('PUT','/api/me/notify',{email:f.email.value,...(pers?{personal_email:f.personal_email.value}:{})});ME.user.email=f.email.value;$('#ePr').textContent='';$('#okPr').textContent='Saved.'}catch(x){$('#ePr').textContent=x.message;$('#okPr').textContent=''}}}
+  if(sec==='password'){el.innerHTML=`<div style="max-width:440px">${pwForm(false)}</div>`;wirePw(false)}
+  if(sec==='notifications'){const p=await api('GET','/api/me/notify'),pers=p.allow_personal&&!!p.personal_email;
+    el.innerHTML=`${p.mail_on?'':'<p class="reqnote" role="status">Email isn’t set up on this server yet, so notices show under the 🔔 only. Your choices are saved for when it is.</p>'}
+      <p class="lede">Choose how you hear about each kind of notice. Every notice is always under the 🔔. Emails only say what happened and link back to PACT; they never include document text. <a href="#notifications">See all your notices</a>.</p>
+      <form class="box form" id="fNot"><div class="scroll"><table class="tbl ntbl"><thead><tr><th>Notices about…</th><th>Email too</th><th>In PACT only</th><th>Off</th>${pers?'<th>Copy to personal email</th>':''}</tr></thead><tbody>
+      ${p.cats.map(c=>`<tr><td>${esc(c.label)}${c.fixed?'<br><span style="font-size:13px;color:var(--mut)">Always emailed to every address on file, for your security</span>':''}</td>
+        ${['email','app','off'].map(m=>`<td><input type="radio" name="m_${c.id}" value="${m}" aria-label="${esc(c.label)}: ${m==='email'?'email too':m==='app'?'in PACT only':'off'}"${c.mode===m?' checked':''}${c.fixed?' disabled':''}></td>`).join('')}
+        ${pers?`<td>${c.fixed?'✓':`<input type="checkbox" name="p_${c.id}" aria-label="${esc(c.label)}: copy to personal email"${c.personal?' checked':''}>`}</td>`:''}</tr>`).join('')}</tbody></table></div>
+      ${p.allow_personal&&!p.personal_email?'<p class="sub2" style="margin:0">To get a copy at a personal address, add one under Profile.</p>':''}
+      <label class="chk"><input type="checkbox" name="digest"${p.digest?' checked':''}> One email a day (each morning) instead of one email per notice. Account notices still come right away.</label>
+      <div class="err" id="eNot"></div><div class="row2"><button class="pri">Save</button><span id="okNot" class="mut13"></span></div></form>`;
+    $('#fNot').onsubmit=async e=>{e.preventDefault();const f=e.target,modes={},personal=[];
+      p.cats.forEach(c=>{const r=f.querySelector(`[name=m_${c.id}]:checked`);if(r)modes[c.id]=r.value;if(f[`p_${c.id}`]&&f[`p_${c.id}`].checked)personal.push(c.id)});
+      try{await api('PUT','/api/me/notify',{...(pers?{personal}:{}),modes,digest:f.digest.checked});$('#eNot').textContent='';$('#okNot').textContent='Saved.'}catch(x){$('#eNot').textContent=x.message;$('#okNot').textContent=''}}}
+  if(sec==='appearance'){const t=curTheme();
+    el.innerHTML=`<p class="lede">How PACT looks on this and your other devices. The ${esc(themeLabel())} button in the top bar switches it too. Printouts and PDFs are always light.</p>
+      <div class="radios" style="flex-direction:column;align-items:flex-start;gap:10px">${[['','Automatic: follows your device’s setting'],['light','Light'],['dark','Dark']].map(([v,l])=>`<label><input type="radio" name="thm" value="${v}"${t===v?' checked':''}> ${l}</label>`).join('')}</div>`;
+    el.querySelectorAll('[name=thm]').forEach(r=>r.onchange=()=>{setTheme(r.value);viewAccount(false,'appearance')})}
+  if(sec==='away'){el.innerHTML=`<p class="lede">Name someone to approve and publish for you between two dates. They get your Approve and publish for what you choose and those dates only, including your place in any approval chain. Everything they approve shows both names, for example “Pat Lee for ${esc(ME.user.name)}”. You can still approve yourself, and change or end it at any time. You, they and the department’s people managers get a notice when it’s set up, when it starts and when it ends, and you get a summary of what was approved for you.</p><div id="dlg"></div>`;await dlgRender($('#dlg'),false)}
+  if(sec==='access'){const a=await api('GET','/api/me/access');const T=(h,rows)=>rows.length?`<h3 class="h3s">${h}</h3><table class="tbl"><tbody>${rows.join('')}</tbody></table>`:'';
+    const out=ME.depts.filter(d=>!d.member&&!d.grant);
+    el.innerHTML=`<p class="lede">Everything that gives you access in PACT, read-only. To change any of it, ask the department’s people managers.${ME.user.is_admin?' As a site administrator you can do everything in every department.':''}</p>
+      ${T('Your roles',a.depts.map(d=>`<tr><td>${esc(d.dept)}</td><td><b>${esc(d.role)}</b></td><td class="mut13">${d.via==='direct'?'':esc(d.via)}</td></tr>`))}
+      ${Object.keys(a.perms||{}).length?`<h3 class="h3s">What you can do</h3>${Object.entries(a.perms).map(([dc,m])=>`<details class="box"><summary><b>${esc(dc)}</b>: ${Object.keys(m).length} permission${Object.keys(m).length>1?'s':''}</summary><ul>${(ME.perms||[]).filter(p=>m[p.key]).map(p=>`<li>${esc(p.label)} <span class="mut13">(${m[p.key].map(esc).join('; ')})</span></li>`).join('')}</ul></details>`).join('')}`:''}
+      ${T('Groups',a.groups.map(g=>`<tr><td>${esc(g.name)}</td><td class="mut13">${g.dept?esc(g.dept):'Site-wide'}</td></tr>`))}
+      ${T('On documents',a.docs.map(d=>`<tr><td><a href="#doc-${d.doc_id}">${esc(d.title)}</a> <span class="tag">${esc(d.dept)}</span></td><td>${esc(d.label)}${d.parts?` (${d.parts} subsections)`:''}</td><td class="mut13">${d.until?`until ${esc(fmtDate(d.until))}`:''}${d.lapsed?' · ended':''}${d.via==='direct'?'':' · '+esc(d.via)}</td></tr>`))}
+      ${T('Approval chains',a.chains.map(c=>`<tr><td><a href="#doc-${c.doc_id}">${esc(c.title)}</a></td><td>${c.mode==='order'?`Approver ${c.step} of ${c.of}`:`One of ${c.of}`}</td></tr>`))}
+      ${T('Read access to other departments',a.grants.map(g=>`<tr><td>${esc(g.dept)}</td><td>${g.scope==='restricted'?'Published, with department-only parts':'Published documents'}</td><td class="mut13">until ${esc(fmtDate(g.until))}${g.lapsed?' · ended':''}</td></tr>`))}
+      ${T('Delegations',a.delegations.map(d=>`<tr><td>${d.approver_id===ME.user.id?`${esc(d.delegate)} approves for you`:`You approve for ${esc(d.approver)}`}</td><td class="mut13">${esc(fmtDate(d.starts_on))} to ${esc(fmtDate(d.ends_on))} · ${esc(d.status)}</td></tr>`))}
+      ${a.pending.length?`<p class="mut13">Waiting for a decision: read access to ${a.pending.map(x=>esc(x.code)).join(', ')}.</p>`:''}
+      ${out.length?`<h3 class="h3s">Request read access</h3><p class="mut13">To read another department’s department-only documents, for example as a union representative, ask that department.</p><div class="row2">${out.filter(d=>!d.pending).map(d=>`<button data-rq="${d.id}">${esc(d.code)}…</button>`).join('')}</div>`:''}`;
+    el.querySelectorAll('[data-rq]').forEach(b=>b.onclick=()=>requestDialog(ME.depts.find(d=>d.id==b.dataset.rq)))}
+  }catch(x){el.innerHTML=`<p class="err">${esc(x.message)}</p>`}
 }
 
 /* ----- delegation (RM-21.9) ----- */
@@ -1570,10 +1606,6 @@ function dlgTable(L,me){return L.length?`<table class="tbl"><thead><tr><th>Appro
   <td>${x.scope==='all'?'All their documents':x.scope==='dept'?esc(x.dept_code)+' documents':x.docs.map(d=>esc(d.title)).join('<br>')}${x.note?`<br><span class="mut13">${esc(x.note)}</span>`:''}</td>
   <td style="white-space:nowrap">${esc(fmtDate(x.starts_on))} to<br>${esc(fmtDate(x.ends_on))}<br>${dlgState[x.status]}${x.ended_at?`<br><span class="mut13">ended ${esc(fmtDate(day(x.ended_at)))}${x.ended_by?' by '+esc(x.ended_by):''}</span>`:''}</td>
   <td style="white-space:nowrap">${x.status!=='ended'?`<button data-dchg="${x.id}">Change…</button><button data-dend="${x.id}">${x.status==='upcoming'?'Cancel':'End now'}</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="mut13">None.</p>'}
-async function viewDelegation(){
-  showShell(`${topBar()}<div class="sh-main"><h2>Approving while you’re away</h2><p class="lede">Name someone to approve and publish for you between two dates. They get your approve and publish rights for what you choose and those dates only, including your place in any approval chain. Everything they approve shows both names, for example “Pat Lee for ${esc(ME.user.name)}”. You can still approve yourself, and change or end it at any time. You, they and the department admins get a notice when it’s set up, when it starts and when it ends, and you get a summary of what was approved for you.</p><div id="dlg">Loading…</div></div>`);
-  await dlgRender($('#dlg'),false);
-}
 let DOCS=[];
 async function dlgRender(el,admin){let L,people;try{[L,people,DOCS]=await Promise.all([api('GET','/api/delegations'),api('GET','/api/people').catch(()=>[]),api('GET','/api/docs')])}catch(x){el.textContent=x.message;return}
   const me=ME.user.id,mine=L.filter(x=>x.approver_id===me),forMe=L.filter(x=>x.delegate_id===me&&x.approver_id!==me),others=L.filter(x=>x.approver_id!==me&&x.delegate_id!==me);
@@ -1631,15 +1663,18 @@ async function viewHome(){
     <div class="dl">${bin.map(d=>`<div class="drow binrow"><span class="t">${esc(d.title)}</span><span class="tag">${esc(d.dept_code)}</span><span class="row2" style="font-size:13px;color:var(--mut)">Deleted by ${esc(d.deleted_by)} on ${esc(fmtDate(day(d.deleted_at)))}${d.reason?` (${esc(d.reason)})`:''} · removed for good on ${esc(fmtDate(d.purge_on))}</span><span class="sp"></span><button data-restore="${d.id}">Restore</button><button class="bad" data-purge="${d.id}">Delete now…</button></div>`).join('')}</div>`:''}
   </div>`);
   $('#shell').querySelectorAll('[data-restore]').forEach(b=>b.onclick=async()=>{try{await api('POST',`/api/docs/${b.dataset.restore}/restore`);await viewHome()}catch(x){alert2(x)}});
-  $('#shell').querySelectorAll('[data-purge]').forEach(b=>b.onclick=()=>{const d=bin.find(x=>x.id==b.dataset.purge);
+  $('#shell').querySelectorAll('[data-purge]').forEach(b=>b.onclick=()=>purgeDialog(bin.find(x=>x.id==b.dataset.purge),viewHome));
+}
+// Removing a deleted document for good: type its title to confirm. From the home page or Admin → Recycle bin.
+function purgeDialog(d,after){
     gen(`<h2>Delete “${esc(d.title)}” for good?</h2><p class="sub2">It’s removed now instead of on ${esc(fmtDate(d.purge_on))}: the draft, every version, change drafts, memos, reviews, suggestions and uploaded files. This can’t be undone.</p>
       <form class="form" id="fPg"><label>Type the title to confirm<input name="confirm" autocomplete="off" placeholder="${esc(d.title)}"></label><div class="err" id="ePg"></div>
       <div class="dfoot"><button type="button" data-close>Cancel</button><button class="bad" id="pgGo" disabled>Delete for good</button></div></form>`);
     const f=$('#fPg');f.confirm.oninput=()=>$('#pgGo').disabled=f.confirm.value.trim()!==d.title.trim();f.confirm.focus();
-    f.onsubmit=async e=>{e.preventDefault();try{await api('POST',`/api/docs/${d.id}/purge`,{confirm:f.confirm.value});closeGen();viewHome()}catch(x){$('#ePg').textContent=x.message}}});
+    f.onsubmit=async e=>{e.preventDefault();try{await api('POST',`/api/docs/${d.id}/purge`,{confirm:f.confirm.value});closeGen();after()}catch(x){$('#ePg').textContent=x.message}};
   $('#shell').querySelectorAll('[data-doc]').forEach(r=>{r.onclick=()=>location.hash='doc-'+r.dataset.doc;r.onkeydown=e=>{if(e.key==='Enter')r.click()}});
   $('#shell').querySelectorAll('[data-new]').forEach(b=>b.onclick=()=>newDocDialog(+b.dataset.new));
-  if($('#goReq'))$('#goReq').onclick=()=>{adminTab='requests';location.hash='admin'};
+  if($('#goReq'))$('#goReq').onclick=()=>{location.hash='admin/people/requests'};
   $('#shell').querySelectorAll('[data-req]').forEach(b=>b.onclick=()=>requestDialog(ME.depts.find(d=>d.id===+b.dataset.req)));
 }
 /* ---------- Import from Word (.docx) ----------
@@ -1873,7 +1908,7 @@ function requestDialog(d){
 }
 
 /* ----- admin ----- */
-let adminTab='requests';
+let adminTab='attention';
 let covDept=null,roleDept=null;
 // RM-23.3: a custom role: a name, a short description and the permissions it gives. Within your own permissions.
 function roleDialog(r,deptId,dp,P){const mine=new Set(ME.user.is_admin?P.map(p=>p.key):(dp&&dp.perms)||[]),groups=[...new Set(P.map(p=>p.group))];
@@ -1914,18 +1949,44 @@ function bulkAddDialog(mine,site){
       ${r.preview?'<p class="mut13">Nothing has changed yet. Check the list, then add.</p>':r.results.some(x=>x.temp_password)?'<p class="warnbox">Copy the temporary passwords now: they aren’t shown again. Each person picks their own at first sign-in.</p>':''}`;
     if(r.preview){previewed=true;$('#bkGo2').textContent=`Add ${r.results.filter(x=>x.status==='new'||x.status==='added').length}`}else{previewed=false;$('#bkGo2').hidden=true}}catch(x){$('#eBk2').textContent=x.message}};
 }
-async function viewAdmin(){
-  const adm=isAdminAny();
-  if(!adm&&!canGrantAny()&&!canLogoAny()){location.hash='home';return}
-  const site=ME.user.is_admin,mine=ME.depts.filter(d=>hasP(d,'people')),granting=ME.depts.filter(d=>d.can_grant);
-  const tabs=[...(adm||canGrantAny()?[['requests',`Access requests${ME.requests_waiting?` (${ME.requests_waiting})`:''}`],['grants','Read access']]:[]),...(canLogoAny()?[['logos','Logos'],['headers','Default header'],['experts','Subject-matter experts']]:[]),...(adm?[['people','People and roles'],['roles','Roles'],['groups','Groups'],['access','Who has access'],['delegations','Delegations']]:[]),...(site?[['depts','Departments'],['mail','Email'],['backups','Backups']]:[]),...(adm?[['log','Activity log']]:[])];
-  if(!tabs.some(t=>t[0]===adminTab))adminTab=tabs[0][0];
-  showShell(`${topBar()}<div class="sh-main"><h2>${adm?'Admin':'Department'}</h2><p class="lede">${site?'You’re a site administrator.':adm?'You administer '+mine.map(d=>esc(d.code)).join(', ')+'.':'Settings for the departments where you’re an approver.'}</p>
-  <div class="tabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" data-tab="${k}" aria-selected="${k===adminTab}">${l}</button>`).join('')}</div><div id="adm">Loading…</div></div>`);
-  $('#shell').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{adminTab=b.dataset.tab;viewAdmin()});
-  const el=$('#adm');
+/* ----- Admin (RM-24): a grouped side menu, one department picker, and an address per section ----- */
+const ADMIN_GROUPS=[['attention','Needs attention'],['people','People'],['documents','Documents'],['branding','Branding'],['records','Records'],['site','Site']];
+// [group, key, label, shown, per department]
+function adminSections(){if(!ME)return[];const site=ME.user.is_admin,adm=isAdminAny(),grant=canGrantAny(),hdr=canLogoAny(),any=adm||grant||hdr;
+  return[['attention','attention','Needs attention',any,false],
+    ['people','people','People and roles',adm,true],['people','roles','Roles',adm,true],['people','groups','Groups',adm,true],['people','requests',`Access requests${ME.requests_waiting?` (${ME.requests_waiting})`:''}`,adm||grant,true],['people','grants','Read access',adm||grant,true],['people','delegations','Delegations',adm,false],['people','access','Who has access',adm,true],
+    ['documents','experts','Subject-matter experts',any&&ME.depts.some(d=>['edit','approve','reviews','people'].some(p=>hasP(d,p))),true],['documents','bin','Recycle bin',anyP('delete'),true],
+    ['branding','headers','Default header',hdr,true],['branding','logos','Logos',hdr,true],
+    ['records','log','Activity log',adm,true],['records','csv','Access list (CSV)',adm,true],
+    ['site','depts','Departments',site,false],['site','county','County header and logo',site,false],['site','mail','Email',site,false],['site','backups','Backups',site,false]].filter(x=>x[3])}
+const adminHash=k=>{const x=adminSections().find(y=>y[1]===k);return x?`admin/${x[0]}/${x[1]}`:'admin'};
+// RM-24.2: one department picker for every per-department section, remembered between visits.
+let admDept=(()=>{try{const v=localStorage.getItem('pact.admDept');return v==='all'?'all':v?+v:null}catch(e){return null}})();
+const admDepts=()=>ME.user.is_admin?ME.depts:ME.depts.filter(d=>['people','header','delete','edit','approve','reviews'].some(p=>hasP(d,p))||d.can_grant);
+async function viewAdmin(section){
+  if(section)adminTab=section;
+  try{ME=await api('GET','/api/me')}catch(x){}
+  const secs=adminSections();
+  if(!secs.length){location.hash='home';return}
+  if(!secs.some(t=>t[1]===adminTab))adminTab=secs[0][1];
+  const cur=secs.find(t=>t[1]===adminTab);
+  if(location.hash.slice(1)!==adminHash(adminTab))history.replaceState(null,'','#'+adminHash(adminTab));
+  const adm=isAdminAny(),site=ME.user.is_admin,pd=admDepts();
+  if(admDept!=='all'&&!pd.some(d=>d.id===admDept))admDept=pd[0]?pd[0].id:'all';
+  if(admDept==='all'&&!site&&pd.length)admDept=pd[0].id;
+  const D=admDept==='all'?null:admDept,Dd=pd.find(d=>d.id===D)||null;
+  // departments this section covers: the picked one, or every one they look after with "All departments"
+  const scope=list=>D?list.filter(d=>d.id===D):list;
+  const mine=scope(ME.depts.filter(d=>hasP(d,'people'))),granting=ME.depts.filter(d=>d.can_grant);
+  showShell(`${topBar()}<div class="sh-main admin2"><nav class="aside" aria-label="Admin sections">${ADMIN_GROUPS.map(([g,l])=>{const it=secs.filter(x=>x[0]===g);return it.length?`<div class="ag"><div class="agl">${l}</div>${it.map(x=>`<a href="#admin/${x[0]}/${x[1]}"${x[1]===adminTab?' aria-current="page"':''}>${esc(g==='attention'?'Overview':x[2])}</a>`).join('')}</div>`:''}).join('')}</nav>
+    <div class="amain"><div class="ahead"><h2>${esc(cur[0]==='attention'?'Needs attention':cur[2])}</h2>${cur[4]&&pd.length>1||cur[4]&&site?`<label class="dep">Department <select id="admD">${site?`<option value="all"${admDept==='all'?' selected':''}>All departments</option>`:''}${pd.map(d=>`<option value="${d.id}"${d.id===D?' selected':''}>${esc(d.code)} · ${esc(d.name)}</option>`).join('')}</select></label>`:cur[4]&&Dd?`<span class="tag">${esc(Dd.code)}</span>`:''}</div>
+    <div id="adm">Loading…</div></div></div>`);
+  if($('#admD'))$('#admD').onchange=e=>{admDept=e.target.value==='all'?'all':+e.target.value;try{localStorage.setItem('pact.admDept',String(admDept))}catch(x){}viewAdmin()};
+  let el=$('#adm');
   try{
-  if(adminTab==='requests'){const rq=await api('GET','/api/requests');
+  if(adminTab==='attention'){const L=(await api('GET','/api/admin/attention')).items;
+    el.innerHTML=L.length?`<div class="dl">${L.map(x=>`<a class="drow attn" href="${esc(x.link)}"><span class="t">${esc(x.text)}</span>${x.dept?`<span class="tag">${esc(x.dept)}</span>`:''}<span class="row2"><span class="tag warn">${x.count}</span></span></a>`).join('')}</div>`:'<p class="lede">Nothing needs attention. 🎉</p>';}
+  if(adminTab==='requests'){const rq=(await api('GET','/api/requests')).filter(r=>!D||r.dept_id===D);
     const who={editor:'People and access, plus anyone who can edit',approver:'People and access, plus anyone who can approve',admin:'Only People and access'};
     const setting=mine.length?`<div class="box"><b>Who can decide these requests</b><p style="margin:4px 0 8px;font-size:14px;color:var(--mut)">They can approve or deny read access and change or remove it later. Everything they decide is in the activity log.</p>
       ${mine.map(d=>`<label class="dep" style="margin-right:16px">${esc(d.code)} <select data-gr-role="${d.id}">${Object.entries(who).map(([k,l])=>`<option value="${k}"${d.grant_role===k?' selected':''}>${l}</option>`).join('')}</select></label>`).join('')}<span class="err" id="eGR"></span></div>`:'';
@@ -1935,29 +1996,28 @@ async function viewAdmin(){
     el.querySelectorAll('[data-gr-role]').forEach(x=>x.onchange=async()=>{try{await api('PUT',`/api/admin/depts/${x.dataset.grRole}`,{grant_role:x.value});ME=await api('GET','/api/me')}catch(er){$('#eGR').textContent=er.message}});
     el.querySelectorAll('[data-ok],[data-no]').forEach(b=>b.onclick=async()=>{const id=b.dataset.ok||b.dataset.no;
       await api('POST',`/api/requests/${id}/decide`,{approve:!!b.dataset.ok,scope:el.querySelector(`[data-scope="${id}"]`).value,expires_on:el.querySelector(`[data-exp="${id}"]`).value});ME=await api('GET','/api/me');viewAdmin()})}
-  if(adminTab==='experts'){const ds=ME.depts.filter(d=>['edit','approve','reviews','people'].some(p=>hasP(d,p)));if(!ds.some(d=>d.id===covDept))covDept=ds[0]&&ds[0].id;
+  if(adminTab==='experts'){const ds=ME.depts.filter(d=>['edit','approve','reviews','people'].some(p=>hasP(d,p)));covDept=D&&ds.some(d=>d.id===D)?D:null;
+    if(!covDept){el.innerHTML=`<p class="lede">${D?'You don’t work on documents in this department.':'Pick a department above to see its subject-matter experts.'}</p>`}else{
     const C=await api('GET',`/api/depts/${covDept}/coverage`),T=todayISO();
-    el.innerHTML=`${ds.length>1?`<label class="dep">Department <select id="covD">${ds.map(d=>`<option value="${d.id}"${d.id===covDept?' selected':''}>${esc(d.code)} · ${esc(d.name)}</option>`).join('')}</select></label>`:''}
-      <p class="lede">Every permanent subject-matter expert in ${esc(C.dept.code)}, and the parts of published documents nobody looks after. Add or change experts on each document’s People panel.</p>
+    el.innerHTML=`<p class="lede">Every permanent subject-matter expert in ${esc(C.dept.code)}, and the parts of published documents nobody looks after. Add or change experts on each document’s People panel.</p>
       ${C.experts.length?`<table class="tbl"><thead><tr><th>Document</th><th>Expert</th><th>Looks after</th><th>Last reviewed</th><th>Next due</th><th></th></tr></thead><tbody>${C.experts.map(x=>`<tr${x.overdue||x.flag?' class="flagrow"':''}><td><a href="#doc-${x.doc_id}-people">${esc(x.title)}</a></td><td>${esc(x.expert)}${x.flag?`<br><span class="tag warn">${esc(x.flag)}</span>`:''}</td><td>${esc(x.labels.join(', '))}<br><span class="mut13">every ${esc(cycLab(x.cycle).toLowerCase())}</span></td>
         <td>${x.last_reviewed?esc(fmtDate(x.last_reviewed)):'—'}</td><td>${x.next_due?esc(fmtDate(x.next_due)):'—'}</td><td>${x.overdue?'<span class="tag warn">Overdue</span>':x.review?(x.review.status==='submitted'?'<span class="tag good">Report in</span>':'<span class="tag">Review open</span>'):x.due?'<span class="tag warn">Due</span>':''}</td></tr>`).join('')}</tbody></table>`:'<p class="mut13">No subject-matter experts yet.</p>'}
       <h3 class="h3s">Nobody looks after</h3>${C.uncovered.length?C.uncovered.map(g=>`<details class="box"><summary><b>${esc(g.title)}</b>: ${g.parts.length} of ${g.total} subsection${g.total>1?'s':''} <a href="#doc-${g.doc_id}-people" style="margin-left:8px">People…</a></summary><p class="mut13">${g.parts.map(p=>esc(p.label)+(p.title?' '+esc(p.title):'')).join(' · ')}</p></details>`).join(''):'<p class="mut13">Every part of every published document has an expert.</p>'}`;
-    if($('#covD'))$('#covD').onchange=e=>{covDept=+e.target.value;viewAdmin()}}
-  if(adminTab==='roles'){if(roleDept===null||(roleDept&&!mine.some(d=>d.id===roleDept))||(roleDept===0&&!site))roleDept=mine[0]?mine[0].id:0;
-    const L=await api('GET',roleDept?`/api/roles?dept=${roleDept}`:'/api/roles'),dp=mine.find(d=>d.id===roleDept),P=L.perms;
+}}
+  if(adminTab==='roles'){roleDept=D&&ME.depts.some(d=>d.id===D)?D:0;if(!roleDept&&!site){el.innerHTML='<p class="lede">Pick a department above.</p>'}else{
+    const L=await api('GET',roleDept?`/api/roles?dept=${roleDept}`:'/api/roles'),dp=ME.depts.find(d=>d.id===roleDept),P=L.perms;
     const short={read:'Read',read_restricted:'Dept-only parts',edit:'Edit',suggestions:'Suggestions',reviews:'Reviews',approve:'Approve and publish',memo_write:'Write memos',memo_decide:'Decide memos',settings:'Document settings',header:'Header and logo',people:'People and access',delete:'Delete and restore'};
-    el.innerHTML=`<div class="row2" style="align-items:end"><label class="dep">Roles in <select id="rlD">${mine.map(d=>`<option value="${d.id}"${d.id===roleDept?' selected':''}>${esc(d.code)} · ${esc(d.name)}</option>`).join('')}${site?`<option value="0"${roleDept===0?' selected':''}>County-wide roles only</option>`:''}</select></label><span class="sp"></span>
+    el.innerHTML=`<div class="row2" style="align-items:end">${roleDept?'':'<b>County-wide roles</b>'}<span class="sp"></span>
       ${site||dp&&hasP(dp,'people')?`<button class="pri" id="rlNew">New ${roleDept?esc(dp.code)+' ':'county-wide '}role…</button>`:''}</div>
       <p class="lede">A role is a set of permissions. The five built-in roles can’t be changed. ${site?'County-wide roles can be used in every department; ':''}${roleDept?`a ${esc(dp.code)} role is used only in ${esc(dp.code)}. `:''}A person can hold several roles, and can do everything they allow.</p>
       <div class="scroll"><table class="tbl rgrid"><thead><tr><th>Role</th>${P.map(p=>`<th title="${esc(p.label)}"><span>${esc(short[p.key]||p.key)}</span></th>`).join('')}<th>Held by</th><th></th></tr></thead><tbody>
       ${L.roles.map(r=>`<tr><td><b>${esc(r.name)}</b> ${r.builtin?'':`<span class="tag">${r.scope==='county'?'County':'Custom'}</span>`}${r.description?`<br><span class="mut13">${esc(r.description)}</span>`:''}</td>${P.map(p=>`<td class="rc">${r.perms.includes(p.key)?'✓':''}</td>`).join('')}
         <td class="mut13">${r.holders.length?r.holders.map(h=>esc(h.name)+(h.group_id?' (group)':'')).join(', '):roleDept?'Nobody':''}${r.doc_roles?`<br>${r.doc_roles} document role${r.doc_roles>1?'s':''}`:''}</td>
         <td style="white-space:nowrap">${r.can_edit?`<button data-rle="${r.id}">Change…</button><button data-rld="${r.id}">Delete</button>`:''}</td></tr>`).join('')}</tbody></table></div><div class="err" id="eRl"></div>`;
-    $('#rlD').onchange=e=>{roleDept=+e.target.value;viewAdmin()};
     if($('#rlNew'))$('#rlNew').onclick=()=>roleDialog(null,roleDept,dp,P);
     el.querySelectorAll('[data-rle]').forEach(b=>b.onclick=()=>roleDialog(L.roles.find(r=>r.id==b.dataset.rle),roleDept,dp,P));
-    el.querySelectorAll('[data-rld]').forEach(b=>b.onclick=async()=>{if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Click to confirm';return}try{await api('DELETE',`/api/roles/${b.dataset.rld}`);viewAdmin()}catch(x){$('#eRl').textContent=x.message}})}
-  if(adminTab==='groups'){const gs=await api('GET','/api/groups'),us=await api('GET','/api/admin/users'),RB=await rolesBy(mine);
+    el.querySelectorAll('[data-rld]').forEach(b=>b.onclick=async()=>{if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Click to confirm';return}try{await api('DELETE',`/api/roles/${b.dataset.rld}`);viewAdmin()}catch(x){$('#eRl').textContent=x.message}})}}
+  if(adminTab==='groups'){const gs=(await api('GET','/api/groups')).filter(g=>!D||!g.dept_id||g.dept_id===D),us=await api('GET','/api/admin/users'),RB=await rolesBy(mine);
     el.innerHTML=`<p class="lede">A group gives many people a role in one step: in a department (any of its roles), or on a document from its People panel. Members get a notice when they join or leave. The AD group name is kept for county single sign-on, which will keep members in step later.</p>
       <div class="box"><b>New group</b><form class="form row2" id="fGr" style="align-items:end;margin-top:8px"><label>Name<input name="name" required maxlength="120" placeholder="Shift supervisors"></label>
         <label>Belongs to<select name="dept">${mine.map(d=>`<option value="${d.id}">${esc(d.code)}</option>`).join('')}${site?'<option value="">Site-wide</option>':''}</select></label>
@@ -1976,12 +2036,11 @@ async function viewAdmin(){
     el.querySelectorAll('[data-gx]').forEach(x=>x.onclick=async()=>{const [g,u]=x.dataset.gx.split(':');try{await api('PUT',`/api/groups/${g}`,{remove:[+u]});again(g)}catch(er){gerr(g,er)}});
     el.querySelectorAll('[data-gad]').forEach(x=>x.onchange=async()=>{try{await api('PUT',`/api/groups/${x.dataset.gad}`,{ad_group:x.value})}catch(er){gerr(x.dataset.gad,er)}});
     el.querySelectorAll('[data-gdel]').forEach(x=>x.onclick=async()=>{if(!x.dataset.armed){x.dataset.armed=1;x.textContent='Click to confirm';return}try{await api('DELETE',`/api/groups/${x.dataset.gdel}`,{confirm:true});viewAdmin()}catch(er){gerr(x.dataset.gdel,er)}})}
-  if(adminTab==='access'){const [us,docs]=await Promise.all([api('GET','/api/admin/users'),api('GET','/api/docs')]);const dl=docs.filter(d=>site||mine.some(m=>m.id===d.dept_id));
+  if(adminTab==='access'){const [us,docs]=await Promise.all([api('GET','/api/admin/users'),api('GET','/api/docs')]);const dl=docs.filter(d=>(site&&!D)||mine.some(m=>m.id===d.dept_id));
     el.innerHTML=`<p class="lede">Everything a person holds, or everyone who can see, edit or approve a document and why${site?'':', in the departments you administer'}.</p>
       <div class="row2" style="align-items:end"><label>A person<select id="axU"><option value="">Choose…</option>${us.map(u=>`<option value="${u.id}">${esc(u.name)} (${esc(u.username)})</option>`).join('')}</select></label>
         <label>Or a document<select id="axD"><option value="">Choose…</option>${dl.map(d=>`<option value="${d.id}">${esc(d.title)} · ${esc(d.dept_code)}</option>`).join('')}</select></label>
-        <span class="sp"></span><label class="dep">Access list for audits <select id="axC">${mine.map(d=>`<option value="${d.id}">${esc(d.code)}</option>`).join('')}${site?'<option value="">Every department</option>':''}</select></label><button id="axCsv">Download CSV</button></div><div id="axOut" style="margin-top:12px"></div>`;
-    $('#axCsv').onclick=()=>{const a=document.createElement('a');a.href=`/api/admin/access.csv${$('#axC').value?'?dept='+$('#axC').value:''}`;a.download='';document.body.appendChild(a);a.click();a.remove()};
+        </div><p class="mut13">For the access list as a CSV, for audits, see Records → Access list.</p><div id="axOut" style="margin-top:12px"></div>`;
     const T=(h,rows)=>rows.length?`<h3 class="h3s">${h}</h3><table class="tbl"><tbody>${rows.join('')}</tbody></table>`:'';
     $('#axU').onchange=async e=>{$('#axD').value='';if(!e.target.value)return;const a=await api('GET',`/api/admin/access?user=${e.target.value}`);
       $('#axOut').innerHTML=`<h3 class="h3s">${esc(a.user.name)}${a.user.is_admin?' <span class="tag">Site admin</span>':''}${a.user.active?'':' <span class="tag warn">Account off</span>'}</h3>
@@ -1998,19 +2057,26 @@ async function viewAdmin(){
         ${['approve','edit','read'].map(k=>T(lv[k],a.people.filter(p=>p.level===k).map(p=>`<tr><td>${esc(p.name)} <span class="mut13">${esc(p.username)}</span></td><td>${p.why.map(esc).join('<br>')}${(p.perms||[]).length?`<details><summary class="mut13">${p.perms.length} permission${p.perms.length>1?'s':''}</summary><span class="mut13">${p.perms.map(x=>`${esc(((ME.perms||[]).find(q=>q.key===x.perm)||{label:x.perm}).label)}: ${x.from.map(esc).join('; ')}`).join('<br>')}</span></details>`:''}</td><td class="mut13">${p.restricted?'sees department-only parts':''}</td></tr>`))).join('')}`};
   }
   if(adminTab==='delegations'){el.innerHTML='';await dlgRender(el,true)}
-  if(adminTab==='logos'){
-    const ld=ME.depts.filter(d=>hasP(d,'header')),cv=ME.county_logo_v;
+  if(adminTab==='bin'){const L=(await api('GET','/api/recycle')).filter(x=>!Dd||x.dept_code===Dd.code);
+    el.innerHTML=`<p class="lede">Deleted documents stay here for 30 days. Restoring one brings back everything in it; after 30 days it’s removed for good.</p>${L.length?`<table class="tbl"><thead><tr><th>Document</th><th>Deleted</th><th>Removed for good on</th><th></th></tr></thead><tbody>${L.map(x=>`<tr><td><b>${esc(x.title)}</b> <span class="tag">${esc(x.dept_code)}</span>${x.reason?`<br><span class="mut13">${esc(x.reason)}</span>`:''}</td><td>${esc(fmtDate(day(x.deleted_at)))}${x.deleted_by?' by '+esc(x.deleted_by):''}</td><td>${esc(fmtDate(x.purge_on))}</td><td style="white-space:nowrap"><button data-rst="${x.id}">Restore</button><button data-prg="${x.id}">Remove for good</button></td></tr>`).join('')}</tbody></table>`:'<p class="mut13">The recycle bin is empty.</p>'}<div class="err" id="eBin"></div>`;
+    el.querySelectorAll('[data-rst]').forEach(b=>b.onclick=async()=>{try{await api('POST',`/api/docs/${b.dataset.rst}/restore`,{});viewAdmin()}catch(x){$('#eBin').textContent=x.message}});
+    el.querySelectorAll('[data-prg]').forEach(b=>b.onclick=()=>purgeDialog(L.find(y=>y.id==b.dataset.prg),()=>viewAdmin()))}
+  if(adminTab==='csv'){el.innerHTML=`<p class="lede">The access list for audits: one row per thing each person holds in ${Dd?esc(Dd.code):'every department'}: their roles (and through which group), document roles, read-only shares, subject-matter expert places, read access, delegations and approval chains, with end dates. Downloading it is noted in the activity log.</p>
+      <button class="pri" id="axCsv">Download CSV${Dd?' for '+esc(Dd.code):''}</button>`;
+    $('#axCsv').onclick=()=>{const a=document.createElement('a');a.href=`/api/admin/access.csv${D?'?dept='+D:''}`;a.download='';document.body.appendChild(a);a.click();a.remove()}}
+  if(adminTab==='logos'||adminTab==='county'){const county=adminTab==='county';if(county)el.innerHTML='<div id="cnLg"></div><div id="cnHd"></div>';const root=el;if(county)el=$('#cnLg');
+    const ld=county?[]:scope(ME.depts.filter(d=>hasP(d,'header'))),cv=ME.county_logo_v;
     const pic=src=>src?`<img class="lgpv" src="${esc(src)}" alt="">`:'<div class="lgpv none">No logo</div>';
     el.innerHTML=`<p class="lede">Every document shows its department’s logo in its headers and on its cover. A department without its own logo uses the county logo. (A document can still be set to its own logo, or none, in its Header template.)</p>
-      ${site?`<div class="box lgrow"><div>${pic(cv?`/api/logo/county?v=${encodeURIComponent(cv)}`:'')}</div><div><b>County logo</b> (the default for every department)<p class="lgtx">${cv?'Used by every department that doesn’t have its own.':'None yet. Upload the county logo so departments without their own show it.'}</p>
+      ${site&&county?`<div class="box lgrow"><div>${pic(cv?`/api/logo/county?v=${encodeURIComponent(cv)}`:'')}</div><div><b>County logo</b> (the default for every department)<p class="lgtx">${cv?'Used by every department that doesn’t have its own.':'None yet. Upload the county logo so departments without their own show it.'}</p>
         <div class="row2"><label class="btnlike">Upload…<input type="file" accept="image/png,image/jpeg,image/webp" data-lg-up="county" hidden></label>${cv?'<button data-lg-rm="county">Remove</button>':''}</div></div></div>`:''}
       ${ld.map(d=>`<div class="box lgrow"><div>${pic(deptLogoURL(d.id))}</div><div><b>${esc(d.code)} · ${esc(d.name)}</b><p class="lgtx">${d.logo_v?'Uses its own logo.':cv?'Uses the county logo.':'No logo yet: upload one here, or the county logo once a site admin adds it.'}</p>
         <div class="row2"><label class="btnlike">Upload department logo…<input type="file" accept="image/png,image/jpeg,image/webp" data-lg-up="${d.id}" hidden></label>${d.logo_v?`<button data-lg-rm="${d.id}">Use the county logo instead</button>`:''}</div></div></div>`).join('')}
       <div class="err" id="eLg"></div>`;
     const put=(k,logo)=>api('PUT',k==='county'?'/api/site/logo':`/api/depts/${k}/logo`,{logo});
     el.querySelectorAll('[data-lg-up]').forEach(x=>x.onchange=async()=>{const f=x.files[0];if(!f)return;try{await put(x.dataset.lgUp,await readLogo(f));ME=await api('GET','/api/me');viewAdmin()}catch(er){$('#eLg').textContent=er.message}});
-    el.querySelectorAll('[data-lg-rm]').forEach(x=>x.onclick=async()=>{try{await put(x.dataset.lgRm,null);ME=await api('GET','/api/me');viewAdmin()}catch(er){$('#eLg').textContent=er.message}})}
-  if(adminTab==='grants'){const gs=await api('GET','/api/grants');
+    el.querySelectorAll('[data-lg-rm]').forEach(x=>x.onclick=async()=>{try{await put(x.dataset.lgRm,null);ME=await api('GET','/api/me');viewAdmin()}catch(er){$('#eLg').textContent=er.message}});if(county)el=$('#cnHd')}
+  if(adminTab==='grants'){const gs=(await api('GET','/api/grants')).filter(g=>!D||g.dept_id===D);
     el.innerHTML=gs.length?`<table class="tbl"><thead><tr><th>Person</th><th>Dept</th><th>Can see</th><th>Until</th><th>Reason</th><th></th></tr></thead><tbody>${gs.map(g=>`<tr><td>${esc(g.user_name)}</td><td>${esc(g.dept_code)}</td>
       <td><select data-gs="${g.id}"><option value="published"${g.scope==='published'?' selected':''}>Published documents</option><option value="restricted"${g.scope==='restricted'?' selected':''}>Plus department-only parts</option></select></td>
       <td><input type="date" data-ge="${g.id}" value="${esc(g.expires_on)}">${g.expired?' <span class="tag warn">Expired</span>':''}</td><td>${esc(g.reason||'')}</td><td><button data-gr="${g.id}">Remove</button></td></tr>`).join('')}</tbody></table>`:'<p class="lede">Nobody outside the department has read access.</p>';
@@ -2058,12 +2124,12 @@ async function viewAdmin(){
       <table class="tbl"><thead><tr><th>Code</th><th>Name</th></tr></thead><tbody>${ME.depts.map(d=>`<tr><td>${esc(d.code)}</td><td>${esc(d.name)}</td></tr>`).join('')}</tbody></table>`;
     $('#fDept').onsubmit=async e=>{e.preventDefault();try{await api('POST','/api/admin/depts',Object.fromEntries(new FormData(e.target)));ME=await api('GET','/api/me');viewAdmin()}catch(x){$('#eDept').textContent=x.message}}}
   // RM-14.5 / 14.6: default headers for new documents, and applying a department's to its documents.
-  if(adminTab==='headers'){const H=await api('GET','/api/header-default');
+  if(adminTab==='headers'||adminTab==='county'){const H=await api('GET','/api/header-default'),county=adminTab==='county';
     const eff=d=>({...H.builtin,...H.county,...(d?d.header:{})});
     const row=(label,h,key,can)=>`<tr><td><b>${esc(label)}</b></td><td>${esc({classic:'Classic',modern:'Modern band',minimal:'Minimal'}[h.layout]||h.layout)} · <span class="sw" style="display:inline-block;width:14px;height:14px;vertical-align:-2px;background:${esc(h.accent)}"></span> ${esc(h.accent)} · ${esc(h.font==='calibri'?'Calibri':h.font==='source'?'Source Sans':'Arial')} · ${h.logoMode==='none'?'no logo':'logo'} · page numbers ${esc({cont:'continuous',sec:'by section',none:'off'}[h.pgnum]||'')}</td>
       <td style="white-space:nowrap">${can?`<button data-hdef="${key}">Change…</button>`:''}${key!=='county'?`<button data-happly="${key}">Apply to documents…</button>`:''}</td></tr>`;
     el.innerHTML=`<p class="lede">Every new document starts from its department’s default header, or the county’s where a department hasn’t set one: layout, accent color, page font, logo, approval line, contents, cover, back page, page numbers and change-marking cut-offs. The organization comes from the department’s name and the document name from its type. Changing a default doesn’t change existing documents; use “Apply to documents” for that.</p>
-      <table class="tbl"><thead><tr><th></th><th>Default header</th><th></th></tr></thead><tbody>${row('County default',eff(null),'county',H.can_county)}${H.depts.map(d=>row(`${d.code}: ${d.name}`,eff(d),d.id,true)).join('')}</tbody></table>`;
+      <table class="tbl"><thead><tr><th></th><th>Default header</th><th></th></tr></thead><tbody>${county?row('County default',eff(null),'county',H.can_county):H.depts.filter(d=>!D||d.id===D).map(d=>row(`${d.code}: ${d.name}`,eff(d),d.id,true)).join('')}</tbody></table>`;
     const form=(key)=>{const d=key==='county'?null:H.depts.find(x=>x.id==key),h=key==='county'?{...H.builtin,...H.county}:eff(d);
       const sel=(n,opts,label)=>`<label>${label}<select name="${n}">${opts.map(([v,l])=>`<option value="${v}"${String(h[n])===String(v)?' selected':''}>${l}</option>`).join('')}</select></label>`;
       const chk=(n,label)=>`<label class="chk"><input type="checkbox" name="${n}"${h[n]?' checked':''}> ${label}</label>`;
@@ -2079,7 +2145,7 @@ async function viewAdmin(){
         ${chk('appr','Approval line')}${chk('toc','Table of contents')}${chk('cover','Cover page')}${chk('pgOf','“of N” in page numbers')}${chk('coverDue','Next review due on the cover')}
         <div class="err" id="eHd" style="grid-column:1/-1"></div><div class="dfoot" style="grid-column:1/-1"><button type="button" data-close>Cancel</button><button class="pri">Save default</button></div></form>`);
       $('#fHd').onsubmit=async e=>{e.preventDefault();const f=e.target,o={};['layout','accent','font','logoMode','back','pgnum'].forEach(k=>o[k]=f[k].value);['chgAll','rwPct'].forEach(k=>o[k]=Number(f[k].value));['appr','toc','cover','pgOf','coverDue'].forEach(k=>o[k]=f[k].checked);
-        try{await api('PUT',key==='county'?'/api/header-default':`/api/depts/${key}/header-default`,{header:o});closeGen();adminTab='headers';viewAdmin()}catch(x){$('#eHd').textContent=x.message}}};
+        try{await api('PUT',key==='county'?'/api/header-default':`/api/depts/${key}/header-default`,{header:o});closeGen();viewAdmin()}catch(x){$('#eHd').textContent=x.message}}};
     const apply=async key=>{let r;try{r=await api('POST',`/api/depts/${key}/header-default/apply`,{preview:true})}catch(x){alert2(x);return}
       const ch=r.docs.filter(x=>x.changes.length),v=x=>x===null||x===undefined||x===''?'(none)':x===true?'on':x===false?'off':String(x);
       gen(`<h2>Apply the default header</h2><p class="sub2">${ch.length?`${ch.length} of ${r.docs.length} documents would change. Tick the ones to change. Each change is applied straight away, logged in its header history, and publishes no new version.`:'Every document already matches this department’s default.'}</p>
@@ -2120,7 +2186,7 @@ async function viewAdmin(){
       try{await api('PUT','/api/admin/mail',{enabled:f.enabled.checked,host:f.host.value,port:f.port.value,security:f.security.value,user:f.user.value,pass:f.pass.value||undefined,from:f.from.value,site_url:f.site_url.value,allow_personal:f.allow_personal.checked});
         $('#eMail').textContent='';$('#okMail').textContent='Saved.';if(f.pass.value){f.pass.value='';f.pass.placeholder='Saved. Leave blank to keep it'}}catch(x){$('#okMail').textContent='';$('#eMail').textContent=x.message}};
     $('#mTest').onclick=async()=>{const r=$('#mRes');r.textContent='Sending…';r.style.color='';try{const x=await api('POST','/api/admin/mail/test',{to:$('#mTo').value});r.textContent=`Sent to ${x.to}. Check that inbox (and junk).`}catch(x){r.textContent=x.message;r.style.color='#b3261e'}}}
-  if(adminTab==='log'){const lg=await api('GET','/api/audit');
+  if(adminTab==='log'){const lg=(await api('GET','/api/audit')).filter(a=>!Dd||a.dept_code===Dd.code||(!a.dept_code&&site));
     el.innerHTML=`<div class="scroll"><table class="tbl"><thead><tr><th>When</th><th>Who</th><th>Dept</th><th>What</th><th>Details</th></tr></thead><tbody>${lg.map(a=>`<tr><td style="white-space:nowrap">${esc(new Date(a.at).toLocaleString())}</td><td>${esc(a.user_name||'')}</td><td>${esc(a.dept_code||'')}</td><td>${esc(a.action)}</td><td style="font-size:13px;color:var(--mut)">${esc(a.target||'')} ${esc(a.detail||'')}</td></tr>`).join('')}</tbody></table></div>`}
   }catch(x){el.innerHTML=`<p class="err">${esc(x.message)}</p>`}
 }
@@ -2924,12 +2990,13 @@ async function route(){
       if(m[2]){history.replaceState(null,'','#doc-'+m[1]+(cid?'-c'+cid:''));if(m[2]==='reviews'&&SRV.can.assign)await loadAsg();const b=$(m[2]==='report'||m[2]==='expert'?'#dbMyRev':m[2]==='people'?'#dbPeople':'#dbRev');if(b)b.click()}
       return}
     await flushSave();SRV=null;$('#docbar').classList.remove('on');
-    if(h==='admin')return viewAdmin();
-    if(h==='admin-requests'){adminTab='requests';history.replaceState(null,'','#admin');return viewAdmin()}
-    if(h==='admin-backups'){adminTab='backups';history.replaceState(null,'','#admin');return viewAdmin()}
+    // RM-24.3: #admin/<group>/<section>; older links still work
+    const am=/^admin(?:\/[a-z]+\/([a-z]+)|-(requests|backups))?$/.exec(h);
+    if(am)return viewAdmin(am[1]||am[2]||null);
     if(h==='notifications')return viewNotify();
-    if(h==='account')return viewAccount(false);
-    if(h==='delegation'||h==='account-delegation'){if(h!=='delegation')history.replaceState(null,'','#delegation');return viewDelegation()}
+    // RM-24.4: #account/<section>; older links still work
+    const ac=/^account(?:\/([a-z]+)|-(delegation))?$|^(delegation)$/.exec(h);
+    if(ac)return viewAccount(false,ac[1]||(ac[2]||ac[3]?'away':'profile'));
     ME=await api('GET','/api/me');return viewHome();
   }catch(x){showShell(`${topBar()}<div class="sh-main"><h2>PACT can’t reach its server</h2><p class="lede">${esc(x.message)}</p><button onclick="location.reload()">Try again</button></div>`)}
 }
@@ -2939,7 +3006,7 @@ window.srvBar=srvBar;
   // the Claude viewer) it falls back to the single-browser version.
   let server=false;
   if(location.protocol.startsWith('http')){try{const r=await fetch('/api/setup',{credentials:'same-origin'});server=r.ok&&(r.headers.get('content-type')||'').includes('json')}catch(e){}}
-  if(!server){loadLocal();loadCollapse();renderAll();$('#status').textContent='Saved in this browser';return}
+  if(!server){document.querySelectorAll('.homel').forEach(a=>a.removeAttribute('href'));loadLocal();loadCollapse();renderAll();$('#status').textContent='Saved in this browser';return}
   window.addEventListener('hashchange',route);route();
 })();
 
