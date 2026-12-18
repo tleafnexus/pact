@@ -87,6 +87,15 @@ async function makeCtx(user, opts = {}) {
       ctx.experts[r.doc_id] = s;
     }
   }
+  // RM-28: viewing as someone from a department admin's seat shows only what they hold in the admin's
+  // departments; what comes only from another department is left out.
+  const scope = user.__scope;
+  if (scope) {
+    for (const k of ['perms', 'roleIds', 'via', 'grants']) for (const d of Object.keys(ctx[k])) if (!scope.has(Number(d))) delete ctx[k][d];
+    const ids = [...new Set([...Object.keys(ctx.docPerms), ...Object.keys(ctx.shares), ...Object.keys(ctx.experts)].map(Number))];
+    const out = ids.length ? (await db('docs').whereIn('id', ids).select('id', 'dept_id')).filter(d => !scope.has(d.dept_id)).map(d => d.id) : [];
+    for (const id of out) { delete ctx.docPerms[id]; delete ctx.docRoleIds[id]; delete ctx.shares[id]; delete ctx.experts[id]; }
+  }
   if (!opts.noDelegation) {
     const ds = (await db('delegations').where({ delegate_id: user.id }).whereNull('ended_at')).filter(d => running(d, t));
     for (const d of ds) {

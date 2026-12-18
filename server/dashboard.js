@@ -51,7 +51,7 @@ module.exports = function mount(app, H) {
 
   app.get('/api/dashboard', wrap(async (req, res) => {
     const u = need(req);
-    const since = await visit(u, !!req.query.peek);
+    const since = await visit(u, !!req.query.peek || !!req.viewAs); // RM-28: viewing as someone isn't their visit
     const { ctx, docs } = await myDocs(u);
     const T = today(), soon = addDays(T, 30), cards = [];
     const byId = new Map(docs.map(x => [x.doc.id, x]));

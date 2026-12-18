@@ -6,6 +6,7 @@ const express = require('express');
 const multer = require('multer');
 const { db, migrate, DATA_DIR, baselineDate } = require('./db');
 const auth = require('./auth');
+const VA = require('./viewas');
 const { makeCtx, docAccess, deptPerms, can, isMember, deptsWith, roleMap, filterRestricted, visibleTo, filterMemos, today, actingFor, chainState, chainActor } = require('./access');
 const { summary, PERMS } = require('./perms');
 const changes = require('./changes');
@@ -28,6 +29,7 @@ app.use((req, res, next) => {
 });
 app.use('/api', express.json({ limit: '15mb' }));
 app.use('/api', auth.loadUser);
+app.use('/api', VA.layer);
 app.use('/api', (req, res, next) => { N.noteOrigin(req); next(); });
 // Requests that change data must carry this header. Browsers won't send a custom header
 // cross-site without CORS approval, which blocks cross-site request forgery.
@@ -47,7 +49,10 @@ const isDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const addDays = (d, n) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
 
 async function audit(req, deptId, action, target, detail) {
-  await db('audit').insert({ at: now(), user_id: req.user ? req.user.id : null, dept_id: deptId || null, action, target: target || null, detail: detail ? JSON.stringify(detail).slice(0, 4000) : null });
+  // RM-28: while viewing as someone, it's the admin who did it
+  const who = req.realUser || req.user;
+  if (req.viewAs) detail = { ...(detail || {}), viewing_as: req.viewAs.name };
+  await db('audit').insert({ at: now(), user_id: who ? who.id : null, dept_id: deptId || null, action, target: target || null, detail: detail ? JSON.stringify(detail).slice(0, 4000) : null });
 }
 const publicUser = u => ({ id: u.id, username: u.username, name: u.name, is_admin: !!u.is_admin, must_change: !!u.must_change, theme: u.theme || null, email: u.email || '' });
 const docLink = (id, what) => `#doc-${id}${what ? '-' + what : ''}`;
@@ -285,7 +290,17 @@ app.post('/api/login', wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
-app.post('/api/logout', wrap(async (req, res) => { await auth.endSession(req, res); res.json({ ok: true }); }));
+app.post('/api/logout', wrap(async (req, res) => { if (req.viewAs) await VA.end({ id: req.viewAs.id, admin_id: req.realUser.id, user_id: req.viewAs.user_id }, 'signed out'); await auth.endSession(req, res); res.json({ ok: true }); }));
+
+// RM-28: while a department admin views as someone, how many documents that person can open only
+// because of another department (left out of what the admin sees).
+async function outsideCount(req, ctx) {
+  if (!req.viewAs || !req.viewAs.scoped) return 0;
+  const { __scope, ...plain } = req.user;
+  const full = await makeCtx(plain);
+  const docs = await db('docs').whereNull('deleted_at').select('id', 'dept_id', 'visibility', 'type', 'published_version');
+  return docs.filter(d => docAccess(full, d).any && !docAccess(ctx, d).any).length;
+}
 
 app.get('/api/me', wrap(async (req, res) => {
   const u = need(req);
@@ -306,6 +321,7 @@ app.get('/api/me', wrap(async (req, res) => {
       logo_v: d.has_logo ? d.logo_at : null }; }),
     requests_waiting: waiting.length, perms: PERMS,
     county_logo_v: county && county.value ? county.updated_at : null,
+    view_as: req.viewAs ? { ...req.viewAs, outside: await outsideCount(req, ctx) } : null,
   });
 }));
 
@@ -1827,6 +1843,12 @@ app.get('/api/notifications', wrap(async (req, res) => {
   if (req.query.count) return res.json({ unread });
   const rows = await db('notifications').where({ user_id: u.id }).orderBy('id', 'desc').limit(Math.min(Number(req.query.limit) || 50, 200))
     .select('id', 'cat', 'kind', 'title', 'body', 'link', 'created_at', 'read_at');
+  // RM-28: a department admin viewing as someone doesn't see notices about other departments' documents
+  if (req.user.__scope) {
+    const ids = [...new Set(rows.map(r => (/^#doc-(\d+)/.exec(r.link || '') || [])[1]).filter(Boolean).map(Number))];
+    const out = new Set(ids.length ? (await db('docs').whereIn('id', ids).select('id', 'dept_id')).filter(d => !req.user.__scope.has(d.dept_id)).map(d => d.id) : []);
+    rows.forEach(r => { const m = /^#doc-(\d+)/.exec(r.link || ''); if (m && out.has(Number(m[1]))) Object.assign(r, { title: 'Outside your departments', body: '', link: null, outside: true }); });
+  }
   res.json({ unread, items: rows });
 }));
 app.post('/api/notifications/read', wrap(async (req, res) => {
@@ -1968,6 +1990,7 @@ require('./dashboard')(app, H);
 require('./people')(app, H);
 require('./roles')(app, H);
 require('./theme')(app, H);
+VA.mount(app, H);
 
 /* ---------------- errors, static files ---------------- */
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));

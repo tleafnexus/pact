@@ -80,4 +80,7 @@ function noteFail(key) {
 }
 function clearFails(key) { fails.delete(key); }
 
-module.exports = { hashPassword, checkPassword, passwordProblem, startSession, endSession, loadUser, loginBlocked, noteFail, clearFails };
+// The session token from the cookie (RM-28 ties a "view as" to it).
+const sessionToken = req => parseCookies(req.headers.cookie)[COOKIE] || null;
+
+module.exports = { sessionToken, hashPassword, checkPassword, passwordProblem, startSession, endSession, loadUser, loginBlocked, noteFail, clearFails };

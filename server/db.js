@@ -428,6 +428,22 @@ const migrations = [
       t.primary(['user_id', 'doc_id']);
     });
   },
+  // RM-28 view as: who viewed PACT as whom, why, and when it started and ended. Tied to the admin's
+  // session; scope is the departments it was limited to (null for a site admin).
+  async function viewAs(k) {
+    await k.schema.createTable('view_as', t => {
+      t.increments('id');
+      t.string('session_token', 80).notNullable().index();
+      t.integer('admin_id').notNullable().references('users.id').onDelete('CASCADE');
+      t.integer('user_id').notNullable().references('users.id').onDelete('CASCADE');
+      t.string('reason', 200).notNullable();
+      t.text('scope').nullable();
+      t.string('started_at', 30).notNullable();
+      t.string('expires_at', 30).notNullable();
+      t.string('ended_at', 30).nullable();
+      t.string('ended_how', 30).nullable();
+    });
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.

@@ -354,7 +354,8 @@ module.exports = function mount(app, H) {
   /* ----- RM-24.4 My access: the "Who has access" view of yourself, read-only ----- */
   app.get('/api/me/access', wrap(async (req, res) => {
     const u = need(req);
-    const a = await accessOfPerson(await db('users').where({ id: u.id }).first(), null);
+    const a = await accessOfPerson(await db('users').where({ id: u.id }).first(), u.__scope ? [...u.__scope] : null);
+    a.viewed_as = H.viewedAs ? await H.viewedAs(u.id) : [];
     const pending = await db('access_requests').join('departments', 'departments.id', 'access_requests.dept_id').where({ user_id: u.id, status: 'pending' }).select('departments.code', 'access_requests.created_at');
     res.json({ ...a, pending });
   }));
