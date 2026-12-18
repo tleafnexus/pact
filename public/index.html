@@ -2352,7 +2352,7 @@ function srvBar(){
     ${v!=='change'&&(c.changes||SRV.changes.length)?`<button id="dbChg" title="Update a few subsections on their own, without waiting for the rest of the draft">Change drafts${SRV.changes.length?` (${SRV.changes.length})`:''}</button>`:''}
     ${v==='change'&&c.member&&['editing','submitted'].includes(ds)?'<button id="dbChgMore" title="Rename or cancel this change draft">…</button>':''}
     ${(dv||A&&A.expert)&&A?`<button class="pri" id="dbMyRev">${A.status==='submitted'?'Your report (sent)':A.expert?'Your review':'Write your report'}</button>`:''}
-    ${c.member||d.published_version?'<button id="dbHist">History</button>':''}${c.people?'<button id="dbPeople" title="Who works on this document, besides the department’s roles">People</button>':''}${c.approve?'<button id="dbSet">Settings</button>':''}
+    ${c.member||d.published_version?'<button id="dbHist">History</button>':''}${c.people?'<button id="dbPeople" title="Who works on this document, besides the department’s roles">People</button>':''}${c.settings?'<button id="dbSet">Settings</button>':''}
     <button id="dbFollow" aria-pressed="${!!SRV.following}" title="${SRV.following?'You hear when a new version is published or a memo changes it. Click to stop.':'Hear when a new version is published or a memo changes this document'}">${SRV.following?'★ Following':'☆ Follow'}</button>${bellBtn()}
     ${note?`<div class="snote">${note}</div>`:''}${FLASH?`<div class="snote">${FLASH}</div>`:''}`;
   const on=(id,f)=>{const b=el.querySelector(id);if(b)b.onclick=f};

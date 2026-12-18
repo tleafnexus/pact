@@ -260,6 +260,10 @@ test('RM-21.9: the delegate signs off and publishes; both names are recorded eve
   assert.equal((await edit(U.ella.c, c => { subOf(c, 'u5').blocks[0].text = 'Check twelve calls a month.'; })).status, 200);
   let d = (await get(P)).body;
   assert.equal(d.can.approve, true); assert.equal(d.can.people, false, 'delegates approve; they don’t manage people');
+  assert.equal(d.can_header, false); assert.equal(d.can.settings, false);
+  assert.equal((await P('PUT', `/api/docs/${docId}/header`, { header: { ...d.content.meta, accent: '#000000' } })).status, 403, 'the header stays with the document’s own approvers');
+  assert.equal((await P('PUT', `/api/docs/${docId}/settings`, { title: 'Renamed' })).status, 403);
+  assert.equal((await P('PUT', `/api/docs/${docId}/chain`, { steps: [] })).status, 403);
   assert.equal((await P('POST', `/api/docs/${docId}/review`, { sub_id: 'u5' })).status, 200);
   d = (await get(P)).body;
   assert.equal(d.review.find(x => x.id === 'u5').approved_by, 'Pat Lee for Dora Director');

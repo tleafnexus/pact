@@ -428,13 +428,13 @@ app.get('/api/docs/:id', wrap(async (req, res) => {
       updated_at: acc.readDraft ? doc.updated_at : undefined, updated_by: acc.readDraft ? nm[doc.updated_by] || null : undefined,
       baseline_fixable: acc.approve && view === 'draft' ? await baselineFixable(doc) : undefined },
     view, version, versionInfo, rev: view === 'draft' ? doc.draft_rev : view === 'change' ? change.rev : null, base, review, assignment, change, conflicts,
-    can: { edit: acc.edit && (view === 'draft' ? doc.draft_state === 'editing' : view === 'change' ? change.state === 'editing' : false), approve: acc.approve, manage: acc.manage, readDraft: acc.readDraft, memos: acc.edit, decide: acc.approve, member: acc.member,
+    can: { edit: acc.edit && (view === 'draft' ? doc.draft_state === 'editing' : view === 'change' ? change.state === 'editing' : false), approve: acc.approve, manage: acc.manage, settings: acc.ownApprove || acc.manage, readDraft: acc.readDraft, memos: acc.edit, decide: acc.approve, member: acc.member,
       assign: acc.approve && (view === 'draft' || (view === 'change' && SUB_STATE[change.state])), changes: acc.edit && !!doc.latest_version, people: acc.ownApprove || acc.manage, acting_for: !acc.ownApprove && acc.delegatedFor.length ? acc.delegatedFor[0].name : null },
     dates: await docDates(doc, view === 'draft' || view === 'change' ? doc.latest_version : version),
     changes: acc.member ? await openChanges(doc) : undefined,
     review_months: doc.review_months, adopted_on: acc.approve ? doc.adopted_on : undefined,
     filtered, content: withHeader(doc, content), memos, chain,
-    can_header: acc.approve || acc.manage,
+    can_header: acc.ownApprove || acc.manage,
     shared: acc.onlySubs ? 'parts' : acc.share && !acc.member && !acc.docRank ? 'whole' : null,
     coverage: acc.edit && !acc.assignment ? await H.coverage(doc) : undefined,
     following: !!(await db('follows').where({ doc_id: doc.id, user_id: req.user.id }).first()),
@@ -464,7 +464,8 @@ app.put('/api/docs/:id/draft', wrap(async (req, res) => {
 
 app.put('/api/docs/:id/settings', wrap(async (req, res) => {
   const { doc, acc } = await ctxDoc(req, req.params.id);
-  if (!acc.approve) fail(403, 'Only approvers and department admins can change document settings.');
+  // A delegate (RM-21.9) approves and publishes; settings stay with the document's own approvers.
+  if (!acc.ownApprove && !acc.manage) fail(403, 'Only approvers and department admins can change document settings.');
   const up = {};
   if (req.body.title !== undefined) up.title = str(req.body.title) || doc.title;
   if (['all', 'department'].includes(req.body.visibility)) up.visibility = req.body.visibility;
@@ -1183,7 +1184,7 @@ app.post('/api/suggestions/:sid/decide', wrap(async (req, res) => {
 // Approvers and department admins change it at any time, even while a draft is with approvers.
 app.put('/api/docs/:id/header', wrap(async (req, res) => {
   const { doc, acc } = await ctxDoc(req, req.params.id);
-  if (!acc.approve && !acc.manage) fail(403, 'Only approvers and department admins can change the header.');
+  if (!acc.ownApprove && !acc.manage) fail(403, 'Only approvers and department admins can change the header.');
   const next = cleanHeader(req.body.header), prev = headerOf(doc) || {};
   const diff = headerDiff(prev, next);
   if (!Object.keys(diff).length) return res.json({ ok: true, changed: 0 });
