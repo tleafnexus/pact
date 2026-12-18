@@ -50,7 +50,7 @@ details.curw{margin:6px 0 8px;font-size:14px}details.curw summary{cursor:pointer
 button.lnk{border:0;background:none;padding:0;min-height:0;color:#0b6bcb;text-decoration:underline;cursor:pointer;font:inherit}
 .asgsubs{max-height:42vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-top:6px}.asgsec{margin:6px 0 10px}.asgsec>b{display:block;margin-bottom:4px}.rowlab{font-weight:600}
 .warnbox{padding:10px 12px;border-radius:8px;background:#fff6bf;color:#111;border:1px solid #e0cf55;margin:8px 0}
-.mut13{font-size:13px;color:var(--mut)}.h3s{font-size:16px;margin:18px 0 6px}.flagrow td{background:color-mix(in srgb,#fff6bf 35%,transparent)}.chainol{margin:6px 0 10px 20px;padding:0}.chainol li{margin:3px 0}
+.mut13{font-size:13px;color:var(--mut)}.covl{font-size:13px;color:var(--mut);flex-basis:100%}.rvn.cov{border-color:#7a9cc6}.h3s{font-size:16px;margin:18px 0 6px}.flagrow td{background:color-mix(in srgb,#fff6bf 35%,transparent)}.chainol{margin:6px 0 10px 20px;padding:0}.chainol li{margin:3px 0}
 fieldset.repsub{border:1px solid var(--line);border-radius:8px;padding:8px 12px 10px;margin:0 0 12px}fieldset.repsub legend{font-weight:600;padding:0 4px}
 .rep h3{margin:8px 0 4px;font-size:15px}.rep .repsub{border-left:4px solid #8aa;padding:6px 10px;margin:8px 0;background:var(--conc)}.rep .repsub.careful{border-color:#c0392b}.rep .repsub.minor{border-color:#c9a227}.rep .repsub.none{border-color:#3a7d44}
 .rep .rh{display:flex;gap:8px;justify-content:space-between;align-items:center}.rep p{margin:4px 0}.wording{margin-top:6px;padding:6px 10px;border:1px dashed var(--line);border-radius:6px;white-space:pre-wrap}.wording span{display:block;font-size:12px;color:var(--mut);font-weight:600}
@@ -730,7 +730,7 @@ function renderMain(){refMap();
       <div class="subhead"><button class="tog" data-act="ctog" data-id="${u.id}" aria-expanded="${!EC.has(u.id)}" aria-label="${EC.has(u.id)?'Expand':'Collapse'} subsection" title="${EC.has(u.id)?'Show':'Hide'} this subsection's text">${EC.has(u.id)?'▸':'▾'}</button><span class="grip" draggable="true" data-k="sub" data-id="${u.id}">⠿</span><span class="num">${subNum(si,ui)}</span>
         <input class="ttl" data-f="title" data-id="${u.id}" value="${esc(u.title)}" placeholder="Subsection title" aria-label="Subsection title">
         ${tools(u.id,`${SRV?`<button data-act="reason" data-id="${u.id}" title="Say why this subsection changed">Reason</button>`:''}${baseIdx()?`<button data-act="cmp" data-id="${u.id}" aria-pressed="${CS.has(u.id)}" title="Show the approved text beside each paragraph while you edit">${CS.has(u.id)?'Hide compare':'Compare'}</button>`:''}<button data-act="copy" data-id="${u.id}" title="Copy as plain text">Copy text</button>`)}
-        <div class="meta">${SRV&&SRV.doc.latest_version?`<span>${u.by?`Approved by ${esc(u.by)}, ${esc(fmtDate(u.date))}`:'Not approved yet'}. Filled in when an approver publishes a change to this subsection.</span>`
+        <div class="meta">${covLine(u.id)}${SRV&&SRV.doc.latest_version?`<span>${u.by?`Approved by ${esc(u.by)}, ${esc(fmtDate(u.date))}`:'Not approved yet'}. Filled in when an approver publishes a change to this subsection.</span>`
           :`<label>Approved by <input data-f="by" data-id="${u.id}" value="${esc(u.by)}" placeholder="Name"></label><label>Date <input type="date" data-f="date" data-id="${u.id}" value="${esc(u.date)}"></label>`}
           <label class="dep" title="Only this department can read it. Others see a numbered placeholder."><input type="checkbox" data-f="restricted" data-id="${u.id}"${u.restricted||s.restricted?' checked':''}${s.restricted?' disabled':''}> Department only${s.restricted?' (whole section is)':''}</label></div>
         ${SRV?`<label class="reason" id="rs-${u.id}"${u.note?'':' hidden'}>Reason for this change (optional; shown in the summary of changes)<input data-f="note" data-id="${u.id}" value="${esc(u.note||'')}" maxlength="300" placeholder="Leave blank if it speaks for itself"></label>`:''}
@@ -1019,7 +1019,7 @@ function renderPreview(){refMap();setTimeout(toTopPaint,0);
   const refLine=r=>[`<i>${esc(r.title)}</i>`,esc(r.by),esc(r.ver),r.url?(webURL(r.url)?`<a href="${esc(webURL(r.url))}" target="_blank" rel="noopener noreferrer">${esc(r.url)}</a>`:esc(r.url)):''].filter(Boolean).join('. ');
   const wc=S.refs.length?`<section class="page wc" id="r-wc"><h2>Works cited</h2><p>Numbers match the bracketed citations in the text.</p><ol>${cited.map(r=>`<li id="wc-${esc(r.key)}"><b>[${CI.order.indexOf(r.key)+1}]</b><div>${refLine(r)}<div class="u">Cited in ${CI.used[r.key].join(', ')}</div></div></li>`).join('')}</ol>${rest.length?`<p style="margin-top:16px">Also referenced</p><ol>${rest.map(r=>`<li><b>·</b><div>${refLine(r)}</div></li>`).join('')}</ol>`:''}</section>`:'';
   $('#pages').innerHTML=(f==='all'?coverHTML()+summaryHTML()+tocHTML():'')+S.secs.map((s,si)=>f!=='all'&&f!==s.id?'':s.subs.map((u,ui)=>u.placeholder?`<section class="page phd" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<b>${subNum(si,ui)||'Preamble'}</b> Restricted to ${esc(SRV?SRV.doc.dept_code:'department')} staff.</section>`
-    :`<section class="page" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<button class="cp" data-act="copy" data-id="${u.id}">Copy text</button>${(r=>r?signoff(r):'')(DV()&&SRV.review&&SRV.review.find(x=>x.id===u.id))}${rvNotes(u.id)}${s.restricted||u.restricted?'<div class="deptonly">Department only</div>':''}${header(si,s,ui,u)}${f==='all'&&S.meta.toc!==false?'<div class="tocl"><a href="#r-toc">Contents</a></div>':''}${(rw=>rw?`<div class="rwnote">${esc(rw)}</div><div class="rwbody">${(RWON=1,bodyHTML(si,ui,u))}</div>${(RWON=0,'')}`:bodyHTML(si,ui,u))(rwNote(u))}</section>`).join('')).join('')+(f==='all'?wc+backHTML():'');
+    :`<section class="page" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<button class="cp" data-act="copy" data-id="${u.id}">Copy text</button>${(r=>r?signoff(r):'')(DV()&&SRV.review&&SRV.review.find(x=>x.id===u.id))}${rvNotes(u.id)}${(c=>c?`<div class="rvn cov">${c}</div>`:'')(covLine(u.id))}${s.restricted||u.restricted?'<div class="deptonly">Department only</div>':''}${header(si,s,ui,u)}${f==='all'&&S.meta.toc!==false?'<div class="tocl"><a href="#r-toc">Contents</a></div>':''}${(rw=>rw?`<div class="rwnote">${esc(rw)}</div><div class="rwbody">${(RWON=1,bodyHTML(si,ui,u))}</div>${(RWON=0,'')}`:bodyHTML(si,ui,u))(rwNote(u))}</section>`).join('')).join('')+(f==='all'?wc+backHTML():'');
 }
 function plain(id){
   const L=locate(id),s=L.owner,si=S.secs.indexOf(s),ui=L.i,u=L.n;let pn=0;
@@ -1870,11 +1870,12 @@ function requestDialog(d){
 
 /* ----- admin ----- */
 let adminTab='requests';
+let covDept=null;
 async function viewAdmin(){
   const adm=isAdminAny();
   if(!adm&&!canGrantAny()&&!canLogoAny()){location.hash='home';return}
   const site=ME.user.is_admin,mine=ME.depts.filter(d=>site||d.role==='admin'),granting=ME.depts.filter(d=>d.can_grant);
-  const tabs=[...(adm||canGrantAny()?[['requests',`Access requests${ME.requests_waiting?` (${ME.requests_waiting})`:''}`],['grants','Read access']]:[]),...(canLogoAny()?[['logos','Logos'],['headers','Default header']]:[]),...(adm?[['people','People and roles'],['delegations','Delegations']]:[]),...(site?[['depts','Departments'],['mail','Email'],['backups','Backups']]:[]),...(adm?[['log','Activity log']]:[])];
+  const tabs=[...(adm||canGrantAny()?[['requests',`Access requests${ME.requests_waiting?` (${ME.requests_waiting})`:''}`],['grants','Read access']]:[]),...(canLogoAny()?[['logos','Logos'],['headers','Default header'],['experts','Subject-matter experts']]:[]),...(adm?[['people','People and roles'],['delegations','Delegations']]:[]),...(site?[['depts','Departments'],['mail','Email'],['backups','Backups']]:[]),...(adm?[['log','Activity log']]:[])];
   if(!tabs.some(t=>t[0]===adminTab))adminTab=tabs[0][0];
   showShell(`${topBar()}<div class="sh-main"><h2>${adm?'Admin':'Department'}</h2><p class="lede">${site?'You’re a site administrator.':adm?'You administer '+mine.map(d=>esc(d.code)).join(', ')+'.':'Settings for the departments where you’re an approver.'}</p>
   <div class="tabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" data-tab="${k}" aria-selected="${k===adminTab}">${l}</button>`).join('')}</div><div id="adm">Loading…</div></div>`);
@@ -1891,6 +1892,14 @@ async function viewAdmin(){
     el.querySelectorAll('[data-gr-role]').forEach(x=>x.onchange=async()=>{try{await api('PUT',`/api/admin/depts/${x.dataset.grRole}`,{grant_role:x.value});ME=await api('GET','/api/me')}catch(er){$('#eGR').textContent=er.message}});
     el.querySelectorAll('[data-ok],[data-no]').forEach(b=>b.onclick=async()=>{const id=b.dataset.ok||b.dataset.no;
       await api('POST',`/api/requests/${id}/decide`,{approve:!!b.dataset.ok,scope:el.querySelector(`[data-scope="${id}"]`).value,expires_on:el.querySelector(`[data-exp="${id}"]`).value});ME=await api('GET','/api/me');viewAdmin()})}
+  if(adminTab==='experts'){const ds=ME.depts.filter(d=>site||d.rank>=2);if(!ds.some(d=>d.id===covDept))covDept=ds[0]&&ds[0].id;
+    const C=await api('GET',`/api/depts/${covDept}/coverage`),T=todayISO();
+    el.innerHTML=`${ds.length>1?`<label class="dep">Department <select id="covD">${ds.map(d=>`<option value="${d.id}"${d.id===covDept?' selected':''}>${esc(d.code)} · ${esc(d.name)}</option>`).join('')}</select></label>`:''}
+      <p class="lede">Every permanent subject-matter expert in ${esc(C.dept.code)}, and the parts of published documents nobody looks after. Add or change experts on each document’s People panel.</p>
+      ${C.experts.length?`<table class="tbl"><thead><tr><th>Document</th><th>Expert</th><th>Looks after</th><th>Last reviewed</th><th>Next due</th><th></th></tr></thead><tbody>${C.experts.map(x=>`<tr${x.overdue||x.flag?' class="flagrow"':''}><td><a href="#doc-${x.doc_id}-people">${esc(x.title)}</a></td><td>${esc(x.expert)}${x.flag?`<br><span class="tag warn">${esc(x.flag)}</span>`:''}</td><td>${esc(x.labels.join(', '))}<br><span class="mut13">every ${esc(cycLab(x.cycle).toLowerCase())}</span></td>
+        <td>${x.last_reviewed?esc(fmtDate(x.last_reviewed)):'—'}</td><td>${x.next_due?esc(fmtDate(x.next_due)):'—'}</td><td>${x.overdue?'<span class="tag warn">Overdue</span>':x.review?(x.review.status==='submitted'?'<span class="tag good">Report in</span>':'<span class="tag">Review open</span>'):x.due?'<span class="tag warn">Due</span>':''}</td></tr>`).join('')}</tbody></table>`:'<p class="mut13">No subject-matter experts yet.</p>'}
+      <h3 class="h3s">Nobody looks after</h3>${C.uncovered.length?C.uncovered.map(g=>`<details class="box"><summary><b>${esc(g.title)}</b>: ${g.parts.length} of ${g.total} subsection${g.total>1?'s':''} <a href="#doc-${g.doc_id}-people" style="margin-left:8px">People…</a></summary><p class="mut13">${g.parts.map(p=>esc(p.label)+(p.title?' '+esc(p.title):'')).join(' · ')}</p></details>`).join(''):'<p class="mut13">Every part of every published document has an expert.</p>'}`;
+    if($('#covD'))$('#covD').onchange=e=>{covDept=+e.target.value;viewAdmin()}}
   if(adminTab==='delegations'){el.innerHTML='';await dlgRender(el,true)}
   if(adminTab==='logos'){
     const ld=ME.depts.filter(d=>site||d.rank>=3),cv=ME.county_logo_v;
@@ -2022,7 +2031,7 @@ async function openDoc(id,opt={}){if(!SRV||SRV.doc.id!==id)FLASH=null;
   const q=opt.version?`?version=${opt.version}`:opt.view==='published'?'?view=published':opt.change?`?change=${opt.change}`:'';
   let d;try{d=await api('GET',`/api/docs/${id}${q}`)}catch(x){showShell(`${topBar()}<div class="sh-main"><h2>Can’t open that document</h2><p class="lede">${esc(x.message)}</p><button data-go="home">Back to documents</button></div>`);return}
   SRV={doc:d.doc,view:d.view,version:d.version,versionInfo:d.versionInfo,rev:d.rev,can:d.can,filtered:d.filtered,base:d.base,review:d.review||[],assignment:d.assignment||null,asg:[],following:!!d.following,
-    change:d.change||null,conflicts:d.conflicts||[],can_header:!!d.can_header,suggestions:d.suggestions||[],can_suggest:!!d.can_suggest,dates:d.dates||null,changes:d.changes||[],review_months:d.review_months,adopted_on:d.adopted_on,chain:d.chain||null,shared:d.shared||null};
+    change:d.change||null,conflicts:d.conflicts||[],can_header:!!d.can_header,suggestions:d.suggestions||[],can_suggest:!!d.can_suggest,dates:d.dates||null,changes:d.changes||[],review_months:d.review_months,adopted_on:d.adopted_on,chain:d.chain||null,shared:d.shared||null,coverage:d.coverage||null};
   document.body.classList.toggle('chgmode',d.view==='change');
   SRV.baseSig=d.base?new Map(d.base.secs.flatMap(s=>s.subs.map(u=>[u.id,JSON.stringify([u.title,u.blocks,!!u.restricted])]))):null;
   S=norm(d.content);S.memos=d.memos||[];sel=S.secs[0]?.id;loadCollapse();hist=[];fut=[];blocked=false;dirty=false;snooze=false;
@@ -2359,6 +2368,9 @@ function subLbl(id){const n=numMap()[id];return n?(n.lab===n.t?esc(n.t):`${esc(n
 async function loadAsg(){try{SRV.asg=await api('GET',`/api/docs/${SRV.doc.id}/assignments${CQ()}`);srvBar();if(mode==='prev')renderPreview()}catch(e){}}
 const asgState=a=>a.status==='submitted'?'<span class="tag good">Report in</span>':a.due_on&&a.due_on<todayISO()?'<span class="tag warn">Overdue</span>':'<span class="tag">Waiting</span>';
 // Notes beside a subsection in the draft preview: reviewers' ratings for approvers, a marker for the reviewer.
+// RM-21.7: who looks after a subsection, and when it was last reviewed (editors and approvers).
+function covLine(id){const C=SRV&&SRV.coverage;if(!C)return'';const c=C[id];if(!c)return'';
+  return`<span class="covl">Subject-matter expert: ${c.experts.length?esc(c.experts.join(', ')):'<i>nobody</i>'}${c.reviewed?` · last reviewed ${esc(fmtDate(c.reviewed))}`:''}</span>`}
 function rvNotes(id){if(!DV()&&!(SRV&&SRV.assignment&&SRV.assignment.expert))return'';
   if(SRV.assignment)return SRV.assignment.subs.includes(id)?'<div class="rvn mine">You’re asked to review this subsection.</div>':'';
   const hits=SRV.asg.filter(a=>a.report&&a.report.notes&&a.report.notes[id]&&(a.report.notes[id].rating||a.report.notes[id].text||a.report.notes[id].wording||(a.report.notes[id].sugg||[]).length));

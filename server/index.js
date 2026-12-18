@@ -436,6 +436,7 @@ app.get('/api/docs/:id', wrap(async (req, res) => {
     filtered, content: withHeader(doc, content), memos, chain,
     can_header: acc.approve || acc.manage,
     shared: acc.onlySubs ? 'parts' : acc.share && !acc.member && !acc.docRank ? 'whole' : null,
+    coverage: acc.edit && !acc.assignment ? await H.coverage(doc) : undefined,
     following: !!(await db('follows').where({ doc_id: doc.id, user_id: req.user.id }).first()),
     suggestions: await suggestionsFor(req, doc, acc, view),
     can_suggest: !!doc.published_version && (acc.readPublished || acc.member),

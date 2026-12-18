@@ -457,3 +457,25 @@ test('RM-21.6: “Reviewed: no changes needed”, and the approver hears when th
   const log = (await A('GET', '/api/audit')).body.map(x => x.action);
   assert.ok(log.includes('expert.review.open') && log.includes('expert.review.report') && log.includes('expert.review.no_changes'));
 });
+
+/* ---------------- RM-21.7 expert coverage ---------------- */
+test('RM-21.7: each subsection shows its expert and last review; one list per department, with the gaps', async () => {
+  const d = (await get(U.ella.c)).body;
+  assert.deepEqual(d.coverage.u5.experts, ['Keith QA']); assert.equal(d.coverage.u5.reviewed, dayPlus(0));
+  assert.deepEqual(d.coverage.u1.experts, ['Pat Lee']);
+  assert.equal((await get(U.sam.c)).body.coverage, undefined, 'not for readers');
+  const c = (await U.ella.c('GET', `/api/depts/${trn}/coverage`)).body;
+  assert.equal(c.experts.length, 2);
+  const k = c.experts.find(x => x.expert === 'Keith QA');
+  assert.deepEqual(k.labels, ['2.1', '2.2']); assert.equal(k.cycle, 6); assert.equal(k.overdue, false);
+  assert.equal(c.uncovered.length, 0, 'everything is covered');
+  // take Pat off 1.3: it shows as a gap; an overdue review shows as overdue
+  const pid = (await U.dora.c('GET', `/api/docs/${docId}/people`)).body.people.find(x => x.role === 'expert' && x.username === 'pat').id;
+  await U.dora.c('PUT', `/api/doc-people/${pid}`, { subs: ['u1', 'u2'], next_due: dayPlus(0) });
+  await peopleTick();
+  await db('assignments').whereNotNull('expert_id').where({ status: 'open' }).update({ due_on: dayPlus(-1) });
+  const c2 = (await U.ella.c('GET', `/api/depts/${trn}/coverage`)).body;
+  assert.deepEqual(c2.uncovered[0].parts.map(x => x.label), ['1.3']);
+  assert.equal(c2.experts.find(x => x.expert === 'Pat Lee').overdue, true);
+  assert.equal((await U.sam.c('GET', `/api/depts/${trn}/coverage`)).status, 403);
+});

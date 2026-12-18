@@ -245,6 +245,46 @@ module.exports = function mount(app, H) {
     return true;
   };
 
+  /* ----- expert coverage (RM-21.7) ----- */
+  // Per subsection: who looks after it, and when it was last reviewed. For editors and approvers.
+  H.coverage = async doc => {
+    const rows = (await db('doc_people').where({ doc_id: doc.id, role: 'expert' })).filter(r => r.user_id);
+    const nm = await names(rows.map(r => r.user_id));
+    const { map } = await H.subReviewed(doc);
+    const out = {};
+    map.forEach((d, id) => { out[id] = { experts: [], reviewed: d }; });
+    rows.forEach(r => J(r.subs, []).forEach(id => { (out[id] = out[id] || { experts: [], reviewed: null }).experts.push(nm[r.user_id] || ''); }));
+    return out;
+  };
+  // One list per department: every permanent assignment, and the parts nobody covers.
+  app.get('/api/depts/:did/coverage', wrap(async (req, res) => {
+    const u = need(req), deptId = Number(req.params.did);
+    const dp = await db('departments').where({ id: deptId }).first();
+    if (!dp) fail(404, 'Department not found.');
+    if (rankIn(await makeCtx(u), deptId) < RANK.editor) fail(403, 'Editors, approvers and admins of the department can see this.');
+    const docs = await db('docs').where({ dept_id: deptId }).whereNull('deleted_at').orderBy('title');
+    const t = today(), list = [], gaps = [];
+    for (const d0 of docs) {
+      const doc = await getDoc(d0.id);
+      if (!doc.published_version) continue;
+      const { map, content } = await H.subReviewed(doc);
+      const L = require('./changes').labels(content);
+      const rows = await db('doc_people').where({ doc_id: doc.id, role: 'expert' });
+      const nm = await names(rows.map(r => r.user_id));
+      const covered = new Set();
+      for (const r of rows) {
+        const subs = J(r.subs, []).filter(id => map.has(id));
+        subs.forEach(id => covered.add(id));
+        const open = await db('assignments').where({ expert_id: r.id }).whereIn('status', ['open', 'submitted']).first();
+        list.push({ doc_id: doc.id, title: doc.title, id: r.id, expert: nm[r.user_id] || '', labels: subs.map(id => (L.get(id) || {}).label), last_reviewed: subs.map(id => map.get(id)).filter(Boolean).sort()[0] || null,
+          next_due: r.next_due, overdue: !!(open && open.status === 'open' && open.due_on && open.due_on < t), due: !!(r.next_due && r.next_due <= t), review: open ? { status: open.status, due_on: open.due_on } : null, flag: FLAG_TEXT(r.flag), cycle: cycleOf(r, doc) });
+      }
+      const missing = [...map.keys()].filter(id => !covered.has(id));
+      if (missing.length) gaps.push({ doc_id: doc.id, title: doc.title, total: map.size, parts: missing.map(id => ({ label: (L.get(id) || {}).label, title: (L.get(id) || {}).text })) });
+    }
+    res.json({ dept: { id: dp.id, code: dp.code, name: dp.name }, experts: list, uncovered: gaps });
+  }));
+
   /* ----- approval chain (RM-21.3) -----
      steps: the approvers who must all approve, in order or in any order. They must already be
      approvers of the document (in the department or on the People panel). Changing the chain clears
