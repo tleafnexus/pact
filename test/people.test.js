@@ -366,3 +366,37 @@ test('RM-21.4: sharing a department-only document read-only, whole or in parts, 
   const log = (await A('GET', '/api/audit')).body.filter(a => a.action.startsWith('people.') && /sam|uma/.test(a.detail)).map(a => a.action);
   assert.deepEqual(log.reverse(), ['people.add', 'people.change', 'people.add', 'people.remove']);
 });
+
+/* ---------------- RM-21.5 subject-matter experts ---------------- */
+const monthsPlus = (d, n) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCMonth(t.getUTCMonth() + n); const x = t.toISOString().slice(0, 10); return x < dayPlus(0) ? dayPlus(0) : x; }; // never in the past
+let kx;
+test('RM-21.5: making someone the subject-matter expert for chosen parts, with a cycle', async () => {
+  await person('keith', 'Keith QA', trn, 'editor');
+  const D = U.dora.c;
+  assert.match((await D('POST', `/api/docs/${docId}/people`, { role: 'expert', user_id: U.keith.id })).body.error, /Choose the sections or subsections/);
+  const r = await D('POST', `/api/docs/${docId}/people`, { role: 'expert', user_id: U.keith.id, subs: ['u4', 'u5'], cycle_months: 6, note: 'QA, and working with BCSO, BCFR and AAS' });
+  assert.equal(r.status, 200, JSON.stringify(r.body)); kx = r.body.id;
+  assert.match((await notes('keith'))[0].title, /made you the subject-matter expert for 2 subsections of “Training Guide”/);
+  const k = (await D('GET', `/api/docs/${docId}/people`)).body.people.find(x => x.id === kx);
+  assert.deepEqual(k.labels, ['2.1', '2.2']); assert.equal(k.cycle, 6);
+  assert.equal(k.next_due, monthsPlus(k.last_reviewed, 6), 'first review a cycle after the parts were last reviewed');
+  assert.equal(k.overdue, false);
+  // the document's cycle by default
+  const r2 = await D('POST', `/api/docs/${docId}/people`, { role: 'expert', user_id: U.sam.id, subs: ['u3'] });
+  assert.equal(r2.status, 200);
+  const sm = (await D('GET', `/api/docs/${docId}/people`)).body.people.find(x => x.id === r2.body.id);
+  assert.equal(sm.cycle, 24, 'the document’s cycle (set to 2 years earlier)');
+  // an expert from outside the department can read the published text, including their department-only part
+  const d = (await get(U.sam.c)).body;
+  assert.equal(d.view, 'published'); assert.equal(subOf(d.content, 'u3').blocks[0].text, 'Pay grades.');
+  // changing the cycle moves the next review; handing over keeps it
+  assert.equal((await D('PUT', `/api/doc-people/${r2.body.id}`, { cycle_months: 12 })).status, 200);
+  const sm2 = (await D('GET', `/api/docs/${docId}/people`)).body.people.find(x => x.id === r2.body.id);
+  assert.equal(sm2.next_due, monthsPlus(sm2.last_reviewed, 12));
+  assert.equal((await D('PUT', `/api/doc-people/${r2.body.id}`, { user_id: U.pete.id })).status, 200);
+  const pp = (await D('GET', `/api/docs/${docId}/people`)).body.people.find(x => x.id === r2.body.id);
+  assert.equal(pp.username, 'pete'); assert.equal(pp.next_due, sm2.next_due);
+  // ending it
+  assert.equal((await D('DELETE', `/api/doc-people/${r2.body.id}`)).status, 200);
+  assert.match((await notes('pete'))[0].title, /removed your subject-matter expert on “Training Guide”/);
+});

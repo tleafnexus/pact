@@ -22,11 +22,15 @@ module.exports = function mount(app, H) {
     const gsize = {};
     if (gs.length) (await db('group_members').whereIn('group_id', gs.map(g => g.id))).forEach(m => { gsize[m.group_id] = (gsize[m.group_id] || 0) + 1; });
     const t = today();
+    const rv = rows.some(r => r.role === 'expert') ? await H.subReviewed(doc) : null;
+    const L = rv && rv.content ? require('./changes').labels(rv.content) : null;
     return rows.map(r => {
       const u = users.find(x => x.id === r.user_id), g = gs.find(x => x.id === r.group_id), m = mem.find(x => x.user_id === r.user_id);
       return { id: r.id, role: r.role, user_id: r.user_id, group_id: r.group_id, name: g ? g.name : nm[r.user_id] || '', username: u ? u.username : null, group_size: g ? gsize[g.id] || 0 : undefined,
         active: u ? !!u.active : true, dept_role: m ? m.role : null, subs: J(r.subs, null), restricted: !!r.restricted, ends_on: r.ends_on, lapsed: !live(r, t),
-        cycle_months: r.cycle_months, next_due: r.next_due, note: r.note, added_by: nm[r.added_by] || '', added_at: r.added_at, flag: FLAG_TEXT(r.flag), flagged_at: r.flagged_at };
+        cycle_months: r.cycle_months, next_due: r.next_due, note: r.note,
+        ...(r.role === 'expert' ? { cycle: cycleOf(r, doc), labels: L ? J(r.subs, []).map(id => (L.get(id) || {}).label).filter(Boolean) : [], last_reviewed: rv ? J(r.subs, []).map(id => rv.map.get(id)).filter(Boolean).sort()[0] || null : null,
+          overdue: !!(r.next_due && r.next_due < t) } : {}), added_by: nm[r.added_by] || '', added_at: r.added_at, flag: FLAG_TEXT(r.flag), flagged_at: r.flagged_at };
     });
   }
   H.peopleOf = peopleOf;
@@ -133,6 +137,8 @@ module.exports = function mount(app, H) {
       if (dup) fail(409, `They already have ${ROLE_LABEL[row.role]} on this document.`);
       o.flag = null; o.flagged_at = null;
     }
+    if (row.role === 'expert' && (o.subs !== undefined || o.cycle_months !== undefined) && req.body.next_due === undefined)
+      o.next_due = await H.firstDue(doc, J(o.subs !== undefined ? o.subs : row.subs, []), o.cycle_months !== undefined ? o.cycle_months : row.cycle_months);
     if (!Object.keys(o).length) return res.json({ ok: true });
     await db('doc_people').where({ id: row.id }).update(o);
     const next = await db('doc_people').where({ id: row.id }).first();
@@ -153,6 +159,33 @@ module.exports = function mount(app, H) {
     await tell(row, req.user.id, doc, `${req.user.name} removed your ${ROLE_LABEL[row.role]} on “${doc.title}”`);
     res.json({ ok: true });
   }));
+
+  /* ----- subject-matter experts (RM-21.5 to 21.7) ----- */
+  // When each subsection of the published text was last reviewed: the start of the current edition
+  // (a full review covers everything), its own approval date if later, or an expert's review if later.
+  H.subReviewed = async doc => {
+    if (!doc.published_version) return { start: null, map: new Map(), content: null };
+    const dates = await H.docDates(doc, doc.published_version);
+    const start = dates ? dates.last_reviewed : null;
+    const content = JSON.parse((await db('doc_versions').where({ doc_id: doc.id, version: doc.published_version }).first()).content);
+    const sr = await db('sub_reviews').where({ doc_id: doc.id });
+    const map = new Map();
+    content.secs.forEach(sec => sec.subs.forEach(u => {
+      let d = start || '';
+      if (u.date && u.date > d) d = u.date;
+      sr.filter(r => r.sub === u.id).forEach(r => { if (r.reviewed_on > d) d = r.reviewed_on; });
+      map.set(u.id, d || null);
+    }));
+    return { start, map, content, sr };
+  };
+  const cycleOf = (row, doc) => row.cycle_months || doc.review_months || 12;
+  // The first review for a new expert: a cycle after their parts were last reviewed, or today if that's past.
+  H.firstDue = async (doc, subs, cycle) => {
+    const { map } = await H.subReviewed(doc);
+    const ds = subs.map(id => map.get(id)).filter(Boolean).sort();
+    const due = ds.length ? H.addMonths(ds[0], cycle || doc.review_months || 12) : today();
+    return due < today() ? today() : due;
+  };
 
   /* ----- approval chain (RM-21.3) -----
      steps: the approvers who must all approve, in order or in any order. They must already be

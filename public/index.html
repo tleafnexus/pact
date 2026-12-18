@@ -2518,6 +2518,7 @@ function renderRevDash(){const L=SRV.asg,ch=changedSet(),N=numMap();
 async function assignDialog(pre){let people;try{people=await api('GET','/api/people')}catch(x){alert2(x);return}
   const d=SRV.doc,taken=new Set(SRV.asg.map(a=>a.reviewer_id)),changed=changedSet(),preset=new Set(pre||[]);
   gen(`<h2>Ask someone to review</h2><form class="form" id="fAsg">
+    ${SRV.can.people&&!CV()?`<div class="radios"><span style="color:var(--mut)">How often</span><label><input type="radio" name="kind" value="once" checked> One time: this draft, with a due date</label><label><input type="radio" name="kind" value="perm"> Permanent: make them the subject-matter expert for these parts</label></div>`:''}
     <label>Reviewer<select name="who" required><option value="">Choose a person…</option>${people.filter(p=>!taken.has(p.id)).map(p=>`<option value="${p.id}">${esc(p.name)} (${esc(p.username)})${p.depts.length?' · '+p.depts.map(x=>esc(x.code)).join(', '):''}</option>`).join('')}</select></label>
     <div><div class="rowlab">Subsections to review <button type="button" class="lnk" id="asgChg">Pick the changed ones</button> · <button type="button" class="lnk" id="asgNone">Clear</button></div>
       <div class="asgsubs">${S.secs.map((sec,si)=>`<div class="asgsec"><label class="chk"><input type="checkbox" data-secall="${sec.id}"> <b>${esc(secLab(si))}${sec.title?' · '+esc(sec.title):''}</b></label>${sec.subs.map(u=>`<label class="chk"><input type="checkbox" name="sub" value="${u.id}"${preset.has(u.id)?' checked':''}> <span>${subLbl(u.id)}${changed.has(u.id)?' <span class="cchip">Changed</span>':''}${u.restricted||sec.restricted?' <span class="dchip">Dept</span>':''}</span></label>`).join('')}</div>`).join('')}</div></div>
@@ -2531,9 +2532,11 @@ async function assignDialog(pre){let people;try{people=await api('GET','/api/peo
   f.querySelectorAll('[data-secall]').forEach(c=>c.onchange=()=>c.closest('.asgsec').querySelectorAll('[name=sub]').forEach(b=>b.checked=c.checked));
   $('#asgChg').onclick=()=>boxes().forEach(b=>b.checked=changed.has(b.value));$('#asgNone').onclick=()=>boxes().forEach(b=>b.checked=false);
   let warned=false;
-  f.who.onchange=()=>{warned=false;$('#asgOut').hidden=true;$('#asgGo').textContent='Ask for review'};
+  f.who.onchange=()=>{warned=false;$('#asgOut').hidden=true;$('#asgGo').textContent=f.kind&&f.kind.value==='perm'?'Make them the expert':'Ask for review'};
+  if(f.kind)f.querySelectorAll('[name=kind]').forEach(r=>r.onchange=()=>{const pm=f.kind.value==='perm';f.due.closest('label').hidden=pm;if(f.incsg)f.incsg.closest('label').hidden=pm;$('#asgGo').textContent=pm?'Make them the expert':'Ask for review'});
   f.onsubmit=async e=>{e.preventDefault();const p=people.find(x=>x.id==f.who.value),subs=boxes().filter(b=>b.checked).map(b=>b.value);
     if(!p){$('#eAsg').textContent='Choose who should review.';return}if(!subs.length){$('#eAsg').textContent='Choose at least one subsection.';return}
+    if(f.kind&&f.kind.value==='perm'){try{PPL={people};await api('POST',`/api/docs/${d.id}/people`,{role:'expert',user_id:p.id,subs,note:f.note.value});PPL=null;closeGen();$('#ovRev').classList.remove('open');barNote(`${esc(p.name)} is now the subject-matter expert for ${subs.length} subsection${subs.length>1?'s':''}. Change their review cycle on the People panel.`)}catch(x){PPL=null;$('#eAsg').textContent=x.message}return}
     if(!warned&&!p.depts.some(x=>x.id===d.dept_id)){warned=true;$('#eAsg').textContent='';
       $('#asgOut').innerHTML=`<div class="warnbox"><b>${esc(p.name)} isn’t in ${esc(d.dept_code)}.</b> While this review is open, they’ll be able to read this draft and its marked changes, including any department-only subsections you picked for them. That access ends when the draft is published or you withdraw the review. Anything they can already read stays as it is. They can’t change the draft.</div>`;
       $('#asgOut').hidden=false;$('#asgGo').textContent='Ask for review anyway';return}
@@ -2639,7 +2642,7 @@ function pplRow(x,acts){return`<tr${x.flag?' class="flagrow"':''}><td><b>${esc(x
 async function peopleDialog(tab){let P,people;try{[P,people]=await Promise.all([api('GET',`/api/docs/${SRV.doc.id}/people`),api('GET','/api/people')])}catch(x){alert2(x);return}
   PPL={P,people};const d=SRV.doc,roles=P.people.filter(x=>x.role==='editor'||x.role==='approver');
   const flagged=P.people.filter(x=>x.flag).length;
-  const shares=P.people.filter(x=>x.role==='reader');
+  const shares=P.people.filter(x=>x.role==='reader'),experts=P.people.filter(x=>x.role==='expert');
   gen(`<h2>People: ${esc(d.title)}</h2><p class="sub2">Everyone in ${esc(d.dept_code)} keeps their department role. People added here get a role on this document only, on top of whatever they already have; nothing here takes access away.${flagged?` <b>${flagged} place${flagged>1?'s need':' needs'} handing to someone else.</b>`:''}</p>
     <h3 class="h3s">Editors and approvers of this document</h3>
     ${roles.length?`<table class="tbl"><thead><tr><th>Person</th><th>Role</th><th>Added</th><th></th></tr></thead><tbody>${roles.map(x=>pplRow(x,`<td>${roleLab[x.role]}${x.note?`<br><span class="mut13">${esc(x.note)}</span>`:''}</td><td class="mut13">${esc(x.added_by)}<br>${esc(fmtDate(day(x.added_at)))}</td>
@@ -2648,6 +2651,12 @@ async function peopleDialog(tab){let P,people;try{[P,people]=await Promise.all([
       <label>As<select name="role"><option value="editor">Editor</option><option value="approver">Approver</option></select></label>
       <label style="flex:1">Note for them (optional)<input name="note" maxlength="300" placeholder="For example: you own this guide"></label><button class="pri">Add</button></form>
     <div id="pplWarn"></div><div class="err" id="ePpl"></div>
+    <h3 class="h3s">Subject-matter experts</h3>
+    <p class="mut13" style="margin:0 0 6px">People responsible for keeping chosen parts current. When their parts come due, PACT asks them to review the published text and report back, and reminds them.</p>
+    ${experts.length?`<table class="tbl"><thead><tr><th>Person</th><th>Looks after</th><th>Every</th><th>Last reviewed</th><th>Next review</th><th></th></tr></thead><tbody>${experts.map(x=>pplRow(x,`<td>${esc(x.labels.join(', '))||partsLbl(x.subs||[])}${x.note?`<br><span class="mut13">${esc(x.note)}</span>`:''}</td><td>${cycLab(x.cycle)}${x.cycle_months?'':' <span class="mut13">(document’s)</span>'}</td>
+      <td>${x.last_reviewed?esc(fmtDate(x.last_reviewed)):'—'}</td><td>${x.next_due?esc(fmtDate(x.next_due)):'—'}${x.overdue?' <span class="tag warn">Due</span>':''}</td>
+      <td style="white-space:nowrap"><button data-exchg="${x.id}">Change…</button><button data-hand="${x.id}">${x.flag?'Hand to…':'Hand over…'}</button><button data-rm="${x.id}">End</button></td>`)).join('')}</tbody></table>`:''}
+    <p><button id="exAdd">Add a subject-matter expert…</button></p>
     <h3 class="h3s">Shared read-only</h3>
     <p class="mut13" style="margin:0 0 6px">Give people outside ${esc(d.dept_code)} read-only access to the published text of this document, or to chosen subsections, until an end date if you like. They never see drafts.</p>
     ${shares.length?`<table class="tbl"><thead><tr><th>Person</th><th>Can read</th><th>Until</th><th></th></tr></thead><tbody>${shares.map(x=>pplRow(x,`<td>${x.subs?partsLbl(x.subs):'The whole document'}${!x.subs?(x.restricted?', including department-only parts':', except department-only parts'):''}</td>
@@ -2684,6 +2693,23 @@ function chainEditor(P,people){const d=SRV.doc;let steps=P.chain?P.chain.steps.m
 function subPicker(preset){const pre=new Set(preset||[]);return`<div class="asgsubs">${S.secs.map((sec,si)=>`<div class="asgsec"><label class="chk"><input type="checkbox" data-secall="${sec.id}"${sec.subs.length&&sec.subs.every(u=>pre.has(u.id))?' checked':''}> <b>${esc(secLab(si))}${sec.title?' · '+esc(sec.title):''}</b></label>${sec.subs.map(u=>`<label class="chk"><input type="checkbox" name="sub" value="${u.id}"${pre.has(u.id)?' checked':''}> <span>${subLbl(u.id)}${u.restricted||sec.restricted?' <span class="dchip">Dept</span>':''}</span></label>`).join('')}</div>`).join('')}</div>`}
 function wirePicker(f){f.querySelectorAll('[data-secall]').forEach(c=>c.onchange=()=>c.closest('.asgsec').querySelectorAll('[name=sub]').forEach(b=>b.checked=c.checked));return()=>[...f.querySelectorAll('[name=sub]:checked')].map(b=>b.value)}
 function partsLbl(ids){const L=ids.map(id=>{const n=numMap()[id];return n?n.lab:null}).filter(Boolean);return L.length>4?`${L.length} subsections (${esc(L.slice(0,4).join(', '))}…)`:esc(L.join(', '))||`${ids.length} subsection${ids.length>1?'s':''}`}
+const CYCLES=[[3,'3 months'],[6,'6 months'],[12,'year'],[24,'2 years'],[36,'3 years'],[60,'5 years']];
+const cycLab=m=>{const c=CYCLES.find(x=>x[0]===m);return c?(m===12?'Year':c[1]):m+' months'};
+// RM-21.5: a permanent review assignment. Also reached from "Ask someone to review" (Permanent).
+function expertDialog(x,pre){const d=SRV.doc,people=PPL?PPL.people:[];
+  gen(`<h2>${x?'Change the subject-matter expert':'Add a subject-matter expert'}</h2><p class="sub2">${x?esc(x.name)+' looks':'They look'} after the parts below. Every cycle, PACT opens a review of those parts of the published text, with a due date and reminders. They can report back with the usual review report, or answer “Reviewed: no changes needed”. It stays until you end it or hand it to someone else.</p>
+    <form class="form" id="fEx">${x?'':`<label>Person<select name="who" required><option value="">Choose…</option>${people.map(personOpt).join('')}</select></label>`}
+    <div><div class="rowlab">Parts they look after</div>${subPicker(x?x.subs:pre)}</div>
+    <div class="row2"><label>Review every<select name="cyc"><option value="">The document’s cycle (${cycLab(SRV.review_months||12).toLowerCase()})</option>${CYCLES.map(([v,l])=>`<option value="${v}"${x&&x.cycle_months===v?' selected':''}>${l}</option>`).join('')}</select></label>
+      <label>First review opens on (optional)<input type="date" name="due" min="${todayISO()}" value="${esc(x&&x.next_due||'')}"></label></div>
+    <p class="mut13" style="margin:0">Leave the date blank and PACT works it out: one cycle after the parts were last reviewed, or today if that has passed.</p>
+    <label>Note for them (optional)<input name="note" maxlength="300" value="${esc(x&&x.note||'')}" placeholder="For example: QA, and working with BCSO, BCFR and AAS"></label>
+    <div class="err" id="eEx"></div><div class="dfoot"><button type="button" id="exBack">${PPL?'Back':'Cancel'}</button><button class="pri">${x?'Save':'Add'}</button></div></form>`,'xl');
+  const f=$('#fEx'),picked=wirePicker(f);$('#exBack').onclick=()=>PPL?peopleDialog():closeGen();
+  f.onsubmit=async e=>{e.preventDefault();const subs=picked();if(!subs.length){$('#eEx').textContent='Choose at least one part.';return}
+    const body={subs,cycle_months:f.cyc.value?+f.cyc.value:null,note:f.note.value};if(!x||f.due.value!==(x.next_due||''))body.next_due=f.due.value||(x?undefined:null);
+    try{if(x)await api('PUT',`/api/doc-people/${x.id}`,body);else await api('POST',`/api/docs/${d.id}/people`,{role:'expert',user_id:+f.who.value,...body});PPL?peopleDialog():(closeGen(),barNote('Subject-matter expert added. Their first review opens when their parts come due.'))}catch(er){$('#eEx').textContent=er.message}};
+}
 function shareDialog(x){const d=SRV.doc,people=PPL.people;
   gen(`<h2>${x?'Change read-only access':'Share read-only'}</h2><p class="sub2">${x?esc(x.name):'They'} can read the published version of ${esc(d.title)}${x?'':', and get a notice. They can’t see drafts or change anything'}. Everything is in the activity log.</p>
     <form class="form" id="fSh">${x?'':`<label>Person<select name="who" required><option value="">Choose…</option>${people.map(personOpt).join('')}</select></label>`}
@@ -2700,6 +2726,8 @@ function shareDialog(x){const d=SRV.doc,people=PPL.people;
 }
 function pplWire(P,people){const el=$('#genBody');
   if($('#shAdd'))$('#shAdd').onclick=()=>shareDialog(null);
+  if($('#exAdd'))$('#exAdd').onclick=()=>expertDialog(null);
+  el.querySelectorAll('[data-exchg]').forEach(b=>b.onclick=()=>expertDialog(P.people.find(y=>y.id==b.dataset.exchg)));
   el.querySelectorAll('[data-shchg]').forEach(b=>b.onclick=()=>shareDialog(P.people.find(y=>y.id==b.dataset.shchg)));
   el.querySelectorAll('[data-rm]').forEach(b=>b.onclick=async()=>{if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Click to confirm';return}try{await api('DELETE',`/api/doc-people/${b.dataset.rm}`);peopleDialog()}catch(x){alert2(x)}});
   el.querySelectorAll('[data-hand]').forEach(b=>b.onclick=()=>{const x=P.people.find(y=>y.id==b.dataset.hand);
