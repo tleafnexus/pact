@@ -316,6 +316,13 @@ module.exports = function mount(app, H) {
   }));
   // Start and end notices, and the summary for the approver when they're back. Runs with the
   // scheduler, and right away when a delegation starts today or is ended early.
+  // Shares ending within 7 days: the reader hears once, so they can ask for more time.
+  H.shareTick = async () => {
+    const t = today();
+    const rows = await db('doc_people').join('docs', 'docs.id', 'doc_people.doc_id').where('doc_people.role', 'reader').whereNull('docs.deleted_at').whereNotNull('doc_people.ends_on')
+      .andWhere('doc_people.ends_on', '>=', t).andWhere('doc_people.ends_on', '<=', H.addDays(t, 7)).select('doc_people.*', 'docs.title');
+    for (const r of rows) await N.once(`share-exp:${r.id}:${r.ends_on}`, () => tell(r, null, { id: r.doc_id }, `Your read-only access to “${r.title}” ends ${r.ends_on}`, 'Ask the document’s approver if you still need it.'));
+  };
   H.delegationTick = async () => {
     const t = today();
     const rows = await db('delegations').where(q => q.where('starts_on', '<=', t).orWhereNotNull('ended_at')).andWhere('created_at', '>=', H.addDays(t, -400));

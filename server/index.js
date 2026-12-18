@@ -431,6 +431,7 @@ app.get('/api/docs/:id', wrap(async (req, res) => {
     review_months: doc.review_months, adopted_on: acc.approve ? doc.adopted_on : undefined,
     filtered, content: withHeader(doc, content), memos, chain,
     can_header: acc.approve || acc.manage,
+    shared: acc.onlySubs ? 'parts' : acc.share && !acc.member && !acc.docRank ? 'whole' : null,
     following: !!(await db('follows').where({ doc_id: doc.id, user_id: req.user.id }).first()),
     suggestions: await suggestionsFor(req, doc, acc, view),
     can_suggest: !!doc.published_version && (acc.readPublished || acc.member),
@@ -1942,5 +1943,5 @@ if (require.main === module) {
     .catch(e => { console.error(e); process.exit(1); });
 }
 // RM-21 scheduled work: delegation start and end notices; expert reviews coming due.
-async function peopleTick() { await H.delegationTick(); if (H.expertTick) await H.expertTick(); }
+async function peopleTick() { await H.delegationTick(); await H.shareTick(); if (H.expertTick) await H.expertTick(); }
 module.exports = { app, migrate, purgeOld, peopleTick };

@@ -317,3 +317,52 @@ test('RM-21.9: ending early: notices, a summary for the approver, and the rights
   assert.equal((await U.dora.c('PUT', `/api/delegations/${r.body.id}`, { end: true })).status, 200);
   assert.ok((await notes('pat')).some(x => /was cancelled before it started/.test(x.title)));
 });
+
+/* ---------------- RM-21.4 sharing ---------------- */
+test('RM-21.4: sharing a department-only document read-only, whole or in parts, with an end date', async () => {
+  await person('sam', 'Sam Sheriff', ops, 'viewer');
+  await person('uma', 'Uma Union', null, null);
+  const D = U.dora.c;
+  assert.equal((await get(U.sam.c)).status, 404);
+  // the whole document, without its department-only parts
+  const s1 = await D('POST', `/api/docs/${docId}/people`, { role: 'reader', user_id: U.sam.id, ends_on: dayPlus(30) });
+  assert.equal(s1.status, 200, JSON.stringify(s1.body));
+  assert.match((await notes('sam'))[0].title, /made you a reader with read-only access to the whole document of “Training Guide” until/);
+  let d = (await get(U.sam.c)).body;
+  assert.equal(d.view, 'published'); assert.equal(d.can.edit, false); assert.equal(d.can.readDraft, false); assert.equal(d.shared, 'whole');
+  assert.equal(d.filtered, true); assert.equal(subOf(d.content, 'u3').placeholder, true, 'department-only parts stay hidden');
+  assert.equal(subOf(d.content, 'u1').blocks[0].text.length > 0, true);
+  assert.equal((await get(U.sam.c, '?view=draft')).body.view, 'published', 'no drafts');
+  assert.equal((await U.sam.c('PUT', `/api/docs/${docId}/draft`, { content: d.content, rev: 1 })).status, 403);
+  assert.ok((await U.sam.c('GET', '/api/docs')).body.some(x => x.id === docId), 'it’s in their document list');
+  // ... and with them, once the approver ticks it
+  assert.equal((await D('PUT', `/api/doc-people/${s1.body.id}`, { restricted: true })).status, 200);
+  d = (await get(U.sam.c)).body;
+  assert.equal(d.filtered, false); assert.equal(subOf(d.content, 'u3').blocks[0].text, 'Pay grades.');
+  // chosen subsections only (here a department-only one, which is shown because it was chosen)
+  const s2 = await D('POST', `/api/docs/${docId}/people`, { role: 'reader', user_id: U.uma.id, subs: ['u3', 'u4'] });
+  assert.equal(s2.status, 200);
+  d = (await get(U.uma.c)).body;
+  assert.equal(d.shared, 'parts'); assert.equal(d.filtered, true);
+  assert.equal(subOf(d.content, 'u3').blocks[0].text, 'Pay grades.');
+  assert.equal(subOf(d.content, 'u4').placeholder, undefined);
+  assert.equal(subOf(d.content, 'u1').placeholder, true); assert.equal(subOf(d.content, 'u5').placeholder, true);
+  const vs = (await U.uma.c('GET', `/api/docs/${docId}/versions`)).body;
+  assert.ok(vs.length && vs.every(v => v.signed === null && v.note === undefined), 'history, without notes or signed copies');
+  const ch = (await U.uma.c('GET', `/api/docs/${docId}/changes?since=1`));
+  assert.equal(ch.status, 200);
+  assert.ok(!JSON.stringify(ch.body).includes('Hire well') && JSON.stringify(ch.body).includes('Pay grades'), 'compare only shows their parts');
+  // it lapses after the end date
+  await db('doc_people').where({ id: s2.body.id }).update({ ends_on: dayPlus(-1) });
+  assert.equal((await get(U.uma.c)).status, 404);
+  assert.equal((await D('GET', `/api/docs/${docId}/people`)).body.people.find(x => x.id === s2.body.id).lapsed, true);
+  // a reminder before it ends
+  await db('doc_people').where({ id: s1.body.id }).update({ ends_on: dayPlus(3) });
+  await require('../server/index.js').peopleTick();
+  assert.match((await notes('sam'))[0].title, /Your read-only access to “Training Guide” ends/);
+  // removing it at any time
+  assert.equal((await D('DELETE', `/api/doc-people/${s1.body.id}`)).status, 200);
+  assert.equal((await get(U.sam.c)).status, 404);
+  const log = (await A('GET', '/api/audit')).body.filter(a => a.action.startsWith('people.') && /sam|uma/.test(a.detail)).map(a => a.action);
+  assert.deepEqual(log.reverse(), ['people.add', 'people.change', 'people.add', 'people.remove']);
+});
