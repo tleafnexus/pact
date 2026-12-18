@@ -343,7 +343,7 @@ app.get('/api/docs', wrap(async (req, res) => {
   for (const d of rows) {
     const a = docAccess(ctx, d);
     if (!a.member) { delete d.upcoming; delete d.latest_version; }
-    if (a.any) out.push({ ...d, can: { edit: a.edit, approve: a.approve, manage: a.manage, readDraft: a.readDraft, readPublished: a.readPublished } });
+    if (a.any) out.push({ ...d, can: { edit: a.edit, approve: a.approve, own: a.ownApprove, manage: a.manage, readDraft: a.readDraft, readPublished: a.readPublished, delegated: a.delegatedFor.length ? a.delegatedFor.map(x => x.name) : undefined } });
   }
   const memoCounts = {};
   if (out.length) {
@@ -398,8 +398,8 @@ app.get('/api/docs/:id', wrap(async (req, res) => {
     const row = await db('doc_versions').where({ doc_id: doc.id, version: v }).first();
     if (!row) fail(404, 'Version not found.');
     content = JSON.parse(row.content); version = v;
-    const nm = await names([row.published_by]);
-    versionInfo = { version: v, published_at: row.published_at, effective_on: row.effective_on, published_by: nm[row.published_by] || '', note: row.note,
+    const nm = await names([row.published_by, row.published_for]);
+    versionInfo = { version: v, published_at: row.published_at, effective_on: row.effective_on, published_by: pubBy(row, nm), note: row.note,
       edition: row.edition || 1, change_no: row.change_no || 0, title: row.title, full_review: !!row.full_review };
   }
   let memos = await memosOf(doc.id);
@@ -425,7 +425,7 @@ app.get('/api/docs/:id', wrap(async (req, res) => {
       baseline_fixable: acc.approve && view === 'draft' ? await baselineFixable(doc) : undefined },
     view, version, versionInfo, rev: view === 'draft' ? doc.draft_rev : view === 'change' ? change.rev : null, base, review, assignment, change, conflicts,
     can: { edit: acc.edit && (view === 'draft' ? doc.draft_state === 'editing' : view === 'change' ? change.state === 'editing' : false), approve: acc.approve, manage: acc.manage, readDraft: acc.readDraft, memos: acc.edit, decide: acc.approve, member: acc.member,
-      assign: acc.approve && (view === 'draft' || (view === 'change' && SUB_STATE[change.state])), changes: acc.edit && !!doc.latest_version, people: acc.ownApprove || acc.manage },
+      assign: acc.approve && (view === 'draft' || (view === 'change' && SUB_STATE[change.state])), changes: acc.edit && !!doc.latest_version, people: acc.ownApprove || acc.manage, acting_for: !acc.ownApprove && acc.delegatedFor.length ? acc.delegatedFor[0].name : null },
     dates: await docDates(doc, view === 'draft' || view === 'change' ? doc.latest_version : version),
     changes: acc.member ? await openChanges(doc) : undefined,
     review_months: doc.review_months, adopted_on: acc.approve ? doc.adopted_on : undefined,
@@ -788,6 +788,11 @@ async function delegatesFor(ids, doc) {
   return out;
 }
 const appName = a => (a.for_name ? `${a.name} for ${a.for_name} (delegated)` : a.name);
+// RM-21.9: how an action by a delegate is recorded: "Pat Lee for Tyler Leaf", with both ids in the log.
+const actName = (req, act) => (act && act.for ? `${req.user.name} for ${act.for.name}` : req.user.name);
+const forOf = act => (act && act.for ? { for: act.for.name, for_id: act.for.id, delegated: true } : {});
+const forId = req => (req.act && req.act.for ? req.act.for.id : null);
+const pubBy = (r, nm) => (r.published_for ? `${nm[r.published_by] || ''} for ${nm[r.published_for] || ''} (delegated)` : nm[r.published_by] || '');
 async function chainTurn(req, doc, t, st, note) {
   const who = st.mode === 'order' ? (st.next !== null ? [st.steps[st.next].user_id] : []) : st.steps.filter(x => !x.approval).map(x => x.user_id);
   const what = t.kind === 'change' ? `the change “${t.title}” to “${doc.title}”` : `“${doc.title}”`;
@@ -808,7 +813,7 @@ app.post('/api/docs/:id/approve', wrap(async (req, res) => {
   const ap = { step: a.step, user_id: req.user.id, name: req.user.name, for_id: a.for ? a.for.id : null, for_name: a.for ? a.for.name : null, at: now(), sig, note: str(req.body.note, 1000) || null };
   const list = t.approvals.filter(x => x.sig === sig && x.step !== a.step).concat([ap]);
   await t.set({ approvals: list });
-  await audit(req, doc.dept_id, 'chain.approve', `doc:${doc.id}`, { step: a.step + 1, of: chain.steps.length, for: a.for ? a.for.name : undefined, change: t.id || undefined });
+  await audit(req, doc.dept_id, 'chain.approve', `doc:${doc.id}`, { step: a.step + 1, of: chain.steps.length, ...forOf(a), change: t.id || undefined });
   const st2 = chainState(chain, list, sig);
   if (st2.done) {
     const who = [...chain.steps, t.submitted_by, ...(await delegatesFor(chain.steps, doc))];
@@ -834,6 +839,8 @@ async function chainGate(doc, t) {
 app.post('/api/docs/:id/review', wrap(async (req, res) => {
   const { doc, acc } = await ctxDoc(req, req.params.id);
   if (!acc.approve) fail(403, 'Only approvers can sign off sections.');
+  const act = actingFor(acc, req.body.for);
+  if (act.error) fail(403, act.error);
   const subId = str(req.body.sub_id, 40);
   const t = await target(doc, cidOf(req));
   const { list } = await reviewState(doc, t.content, t.reviews);
@@ -841,9 +848,9 @@ app.post('/api/docs/:id/review', wrap(async (req, res) => {
   if (!c) fail(404, 'That subsection has no changes to sign off.');
   const rv = t.reviews;
   if (req.body.approve === false) delete rv[subId];
-  else rv[subId] = { sig: c.sig, by: req.user.id, name: req.user.name, at: now() };
+  else rv[subId] = { sig: c.sig, by: req.user.id, name: actName(req, act), for_id: act.for ? act.for.id : null, at: now() };
   await t.set({ reviews: rv });
-  await audit(req, doc.dept_id, req.body.approve === false ? 'review.undo' : 'review.approve', `doc:${doc.id}`, { sub: subId, title: c.title, kind: c.kind });
+  await audit(req, doc.dept_id, req.body.approve === false ? 'review.undo' : 'review.approve', `doc:${doc.id}`, { sub: subId, title: c.title, kind: c.kind, ...forOf(act) });
   res.json({ ok: true });
 }));
 
@@ -871,6 +878,10 @@ async function baselineFixable(doc) {
 app.post('/api/docs/:id/publish', wrap(async (req, res) => {
   const { doc, acc } = await ctxDoc(req, req.params.id);
   if (!acc.approve) fail(403, 'Only approvers can publish.');
+  // RM-21.9: a delegate publishes in their approver's name too; both names are recorded.
+  const act = actingFor(acc, req.body.for);
+  if (act.error) fail(403, act.error);
+  req.act = act;
   const cid = cidOf(req);
   if (cid) return publishChange(req, res, doc, cid);
   const draft = JSON.parse(doc.draft);
@@ -939,7 +950,7 @@ app.post('/api/docs/:id/publish', wrap(async (req, res) => {
   const byId = Object.fromEntries(list.map(c => [c.id, c]));
   draft.secs.forEach(s => s.subs.forEach(u => {
     const c = byId[u.id];
-    if (c && c.kind !== 'removed') { u.by = c.approved ? rv[u.id].name : req.user.name; u.date = date; }
+    if (c && c.kind !== 'removed') { u.by = c.approved ? rv[u.id].name : actName(req, req.act); u.date = date; }
   }));
   const version = (doc.latest_version || 0) + 1;
   const note = str(req.body.note, 2000), vtitle = str(req.body.title, 200);
@@ -951,13 +962,13 @@ app.post('/api/docs/:id/publish', wrap(async (req, res) => {
   next.secs.forEach(s => s.subs.forEach(u => { delete u.note; delete u.rw; })); // reasons belong to the version just issued
   await db.transaction(async trx => {
     await trx('doc_versions').insert({ doc_id: doc.id, version, content: JSON.stringify(draft), note: note || null, submitted_by: doc.submitted_by, published_by: req.user.id, published_at: now(), effective_on: eff,
-      ...num, full_review: fullReview, changed: list.length, title: vtitle || null, approvals: approvals ? JSON.stringify(approvals) : null });
+      ...num, full_review: fullReview, changed: list.length, title: vtitle || null, approvals: approvals ? JSON.stringify(approvals) : null, published_for: forId(req) });
     await trx('docs').where({ id: doc.id }).update({ draft: JSON.stringify(next), draft_rev: doc.draft_rev + 1, draft_state: 'editing', state_note: null, published_version: version, submitted_by: null, submitted_at: null, reviews: null, approvals: null });
   });
   if (prior) await stepChangeDrafts(doc, prior, draft, version);
   const inputBy = (await db('assignments').where({ doc_id: doc.id, change_id: null }).whereIn('status', ['submitted']).select('reviewer_id')).map(r => r.reviewer_id);
   await closeAssignments(doc.id, version);
-  await audit(req, doc.dept_id, 'doc.publish', `doc:${doc.id}`, { version, ...num, full_review: fullReview || undefined, changed: list.length, effective_on: eff, note });
+  await audit(req, doc.dept_id, 'doc.publish', `doc:${doc.id}`, { version, ...num, full_review: fullReview || undefined, changed: list.length, effective_on: eff, note, ...forOf(req.act) });
   const fresh = await getDoc(doc.id);
   await N.notify([...(await N.followersOf(fresh)), ...inputBy, doc.submitted_by], { cat: 'following', kind: 'doc.published', actor: req.user.id, doc_id: doc.id, link: docLink(doc.id),
     title: `${enumLabel(num.edition, num.change_no)} of “${doc.title}” was published${eff ? `; it takes effect ${eff}` : ''}`, body: note || null });
@@ -1009,7 +1020,7 @@ async function publishChange(req, res, doc, cid) {
   if (eff && (!isDate(eff) || eff < today())) fail(400, 'The effective date can’t be in the past.');
   if (eff === today()) eff = null;
   const date = eff || today(), byId = Object.fromEntries(list.map(c => [c.id, c]));
-  content.secs.forEach(s => s.subs.forEach(u => { const c = byId[u.id]; if (c && c.kind !== 'removed') { u.by = c.approved ? t.reviews[u.id].name : req.user.name; u.date = date; } }));
+  content.secs.forEach(s => s.subs.forEach(u => { const c = byId[u.id]; if (c && c.kind !== 'removed') { u.by = c.approved ? t.reviews[u.id].name : actName(req, req.act); u.date = date; } }));
   const version = doc.latest_version + 1, num = await nextNumbers(doc, false), note = str(req.body.note, 2000);
   // Keep the full draft in step (RM-10.3): it takes each new text unless it changed that subsection too.
   const draft = JSON.parse(doc.draft), conflicts = D.J(doc.conflicts, []);
@@ -1028,7 +1039,7 @@ async function publishChange(req, res, doc, cid) {
   if (t.cd.memo_id && req.body.rescind_memo) memo = await db('memos').where({ id: t.cd.memo_id, doc_id: doc.id }).first();
   await db.transaction(async trx => {
     await trx('doc_versions').insert({ doc_id: doc.id, version, content: JSON.stringify(content), note: note || null, submitted_by: t.submitted_by, published_by: req.user.id, published_at: now(), effective_on: eff,
-      ...num, full_review: false, changed: list.length, title: t.title, change_id: t.id, approvals: approvals ? JSON.stringify(approvals) : null });
+      ...num, full_review: false, changed: list.length, title: t.title, change_id: t.id, approvals: approvals ? JSON.stringify(approvals) : null, published_for: forId(req) });
     await trx('docs').where({ id: doc.id }).update({ draft: JSON.stringify(draft), draft_rev: doc.draft_rev + 1, conflicts: conflicts.length ? JSON.stringify(conflicts) : null, published_version: version });
     await trx('change_drafts').where({ id: t.id }).update({ state: 'published', published_version: version, closed_at: now(), overlay: JSON.stringify({ subs: Object.fromEntries(t.cd.subs.map(id => [id, (D.findSub(content, id) || {}).u]).filter(x => x[1])), refs: t.cd.overlay.refs || [] }) });
     if (memo) {
@@ -1038,7 +1049,7 @@ async function publishChange(req, res, doc, cid) {
   });
   const inputBy = (await db('assignments').where({ doc_id: doc.id, change_id: t.id }).whereIn('status', ['submitted']).select('reviewer_id')).map(r => r.reviewer_id);
   await closeAssignments(doc.id, version, t.id);
-  await audit(req, doc.dept_id, 'doc.publish', `doc:${doc.id}`, { version, ...num, change: t.id, title: t.title, changed: list.length, effective_on: eff, note, conflicts: conflicts.length || undefined, memo_rescinded: memo ? memo.id : undefined });
+  await audit(req, doc.dept_id, 'doc.publish', `doc:${doc.id}`, { ...forOf(req.act), version, ...num, change: t.id, title: t.title, changed: list.length, effective_on: eff, note, conflicts: conflicts.length || undefined, memo_rescinded: memo ? memo.id : undefined });
   const fresh = await getDoc(doc.id);
   await N.notify([...(await N.followersOf(fresh)), ...inputBy, t.submitted_by], { cat: 'following', kind: 'doc.published', actor: req.user.id, doc_id: doc.id, link: docLink(doc.id),
     title: `${enumLabel(num.edition, num.change_no)} of “${doc.title}” (${t.title}) was published${eff ? `; it takes effect ${eff}` : ''}`, body: note || null });
@@ -1302,15 +1313,17 @@ app.post('/api/docs/:id/conflicts/:sub', wrap(async (req, res) => {
 app.post('/api/docs/:id/full-review', wrap(async (req, res) => {
   const { doc, acc } = await ctxDoc(req, req.params.id);
   if (!acc.approve) fail(403, 'Only approvers can mark a full review.');
+  req.act = actingFor(acc, req.body.for);
+  if (req.act.error) fail(403, req.act.error);
   if (!doc.latest_version) fail(409, 'Publish the document first.');
   const last = await db('doc_versions').where({ doc_id: doc.id, version: doc.latest_version }).first();
   const num = await nextNumbers(doc, true), version = doc.latest_version + 1, note = str(req.body.note, 2000);
   // Never ahead of an approved version that hasn't taken effect yet.
   let eff = last.effective_on && last.effective_on > today() ? last.effective_on : null;
   await db('doc_versions').insert({ doc_id: doc.id, version, content: last.content, note: note || null, submitted_by: null, published_by: req.user.id, published_at: now(), effective_on: eff,
-    ...num, full_review: true, changed: 0, title: 'Full review, no changes' });
+    ...num, full_review: true, changed: 0, title: 'Full review, no changes', published_for: forId(req) });
   if (!eff) await db('docs').where({ id: doc.id }).update({ published_version: version });
-  await audit(req, doc.dept_id, 'doc.full_review', `doc:${doc.id}`, { version, ...num, note });
+  await audit(req, doc.dept_id, 'doc.full_review', `doc:${doc.id}`, { version, ...num, note, ...forOf(req.act) });
   res.json({ version, ...num });
 }));
 app.post('/api/docs/:id/versions/:v/signed', wrap(async (req, res) => {
@@ -1352,8 +1365,8 @@ app.get('/api/docs/:id/versions', wrap(async (req, res) => {
   let q = db('doc_versions').where({ doc_id: doc.id }).orderBy('version', 'desc').select('version', 'note', 'published_by', 'submitted_by', 'published_at', 'effective_on', 'edition', 'change_no', 'title', 'full_review', 'changed', 'change_id', 'signed_file', 'signed_restricted', 'approvals', 'published_for');
   if (!acc.member) q = q.andWhere('version', '<=', doc.published_version || 0);
   const rows = await q;
-  const nm = await names(rows.flatMap(r => [r.published_by, r.submitted_by]));
-  res.json(rows.map(r => ({ version: r.version, note: acc.member ? r.note : undefined, published_at: r.published_at, effective_on: r.effective_on, current: r.version === doc.published_version, published_by: nm[r.published_by] || '', submitted_by: acc.member ? nm[r.submitted_by] || '' : undefined,
+  const nm = await names(rows.flatMap(r => [r.published_by, r.submitted_by, r.published_for]));
+  res.json(rows.map(r => ({ version: r.version, note: acc.member ? r.note : undefined, published_at: r.published_at, effective_on: r.effective_on, current: r.version === doc.published_version, published_by: pubBy(r, nm), submitted_by: acc.member ? nm[r.submitted_by] || '' : undefined,
     edition: r.edition || 1, change_no: r.change_no || 0, title: r.title, full_review: !!r.full_review, changed: r.changed, change_id: r.change_id,
     approvals: acc.member || acc.docRank ? D.J(r.approvals, []).map(x => ({ step: x.step, name: x.name, for_name: x.for_name, at: x.at, note: x.note })) : undefined,
     signed: r.signed_file && (!acc.onlySubs && (acc.seeRestricted || !r.signed_restricted)) ? r.signed_file : null })));
@@ -1924,8 +1937,10 @@ app.get('/vendor/paged.js', (req, res) => { res.setHeader('Cache-Control', 'publ
 app.use(express.static(path.join(__dirname, '..', 'public'), { index: 'index.html', maxAge: 0 }));
 
 if (require.main === module) {
-  migrate().then(() => { app.listen(PORT, () => console.log(`PACT listening on port ${PORT}`)); N.startScheduler(); setTimeout(purgeOld, 60e3); setInterval(purgeOld, 6 * 3600e3);
+  migrate().then(() => { app.listen(PORT, () => console.log(`PACT listening on port ${PORT}`)); N.startScheduler(); setTimeout(purgeOld, 60e3); setInterval(purgeOld, 6 * 3600e3); setInterval(() => peopleTick().catch(e => console.error('people:', e.message)), 5 * 60e3);
     setTimeout(() => B.tick(N).catch(e => console.error('backup:', e.message)), 90e3); setInterval(() => B.tick(N).catch(e => console.error('backup:', e.message)), 5 * 60e3); })
     .catch(e => { console.error(e); process.exit(1); });
 }
-module.exports = { app, migrate, purgeOld };
+// RM-21 scheduled work: delegation start and end notices; expert reviews coming due.
+async function peopleTick() { await H.delegationTick(); if (H.expertTick) await H.expertTick(); }
+module.exports = { app, migrate, purgeOld, peopleTick };

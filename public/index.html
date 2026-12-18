@@ -1554,10 +1554,47 @@ function viewAccount(forced){
   <form class="form" id="fPw"><label>Current password<input name="current" type="password" required autocomplete="current-password"></label>
   <label>New password (10 characters or more)<input name="password" type="password" required minlength="10" autocomplete="new-password"></label>
   <label>New password again<input name="again" type="password" required minlength="10" autocomplete="new-password"></label>
-  <div class="err" id="ePw"></div><button class="pri">Save password</button></form>${forced?'':'<p style="margin-top:18px"><button class="linkbtn" data-go="notifications">Notifications and email settings →</button></p>'}</div>`);
+  <div class="err" id="ePw"></div><button class="pri">Save password</button></form>${forced?'':`<p style="margin-top:18px"><button class="linkbtn" data-go="notifications">Notifications and email settings →</button>${ME.depts.some(d=>d.rank>=3)||ME.user.is_admin?'<br><button class="linkbtn" data-go="delegation">Approving while you’re away →</button>':''}</p>`}</div>`);
   $('#fPw').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));
     if(f.password!==f.again){$('#ePw').textContent='The new passwords don’t match.';return}
     try{await api('POST','/api/me/password',f);ME.user.must_change=false;location.hash='home';route()}catch(x){$('#ePw').textContent=x.message}};
+}
+
+/* ----- delegation (RM-21.9) ----- */
+const dlgState={running:'<span class="tag good">Running now</span>',upcoming:'<span class="tag">Coming up</span>',ended:'<span class="tag">Ended</span>'};
+function dlgTable(L,me){return L.length?`<table class="tbl"><thead><tr><th>Approver</th><th>Approves for them</th><th>Covers</th><th>Dates</th><th></th></tr></thead><tbody>${L.map(x=>`<tr><td>${esc(x.approver)}${x.approver_id===me?' (you)':''}</td><td>${esc(x.delegate)}${x.delegate_id===me?' (you)':''}${x.flag?`<div class="warnbox">${esc(x.flag)}: change or end it.</div>`:''}</td>
+  <td>${x.scope==='all'?'All their documents':x.scope==='dept'?esc(x.dept_code)+' documents':x.docs.map(d=>esc(d.title)).join('<br>')}${x.note?`<br><span class="mut13">${esc(x.note)}</span>`:''}</td>
+  <td style="white-space:nowrap">${esc(fmtDate(x.starts_on))} to<br>${esc(fmtDate(x.ends_on))}<br>${dlgState[x.status]}${x.ended_at?`<br><span class="mut13">ended ${esc(fmtDate(day(x.ended_at)))}${x.ended_by?' by '+esc(x.ended_by):''}</span>`:''}</td>
+  <td style="white-space:nowrap">${x.status!=='ended'?`<button data-dchg="${x.id}">Change…</button><button data-dend="${x.id}">${x.status==='upcoming'?'Cancel':'End now'}</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="mut13">None.</p>'}
+async function viewDelegation(){
+  showShell(`${topBar()}<div class="sh-main"><h2>Approving while you’re away</h2><p class="lede">Name someone to approve and publish for you between two dates. They get your approve and publish rights for what you choose and those dates only, including your place in any approval chain. Everything they approve shows both names, for example “Pat Lee for ${esc(ME.user.name)}”. You can still approve yourself, and change or end it at any time. You, they and the department admins get a notice when it’s set up, when it starts and when it ends, and you get a summary of what was approved for you.</p><div id="dlg">Loading…</div></div>`);
+  await dlgRender($('#dlg'),false);
+}
+let DOCS=[];
+async function dlgRender(el,admin){let L,people;try{[L,people,DOCS]=await Promise.all([api('GET','/api/delegations'),api('GET','/api/people').catch(()=>[]),api('GET','/api/docs')])}catch(x){el.textContent=x.message;return}
+  const me=ME.user.id,mine=L.filter(x=>x.approver_id===me),forMe=L.filter(x=>x.delegate_id===me&&x.approver_id!==me),others=L.filter(x=>x.approver_id!==me&&x.delegate_id!==me);
+  const site=ME.user.is_admin,admDepts=ME.depts.filter(d=>site||d.role==='admin');
+  el.innerHTML=`${admin?'':`<h3 class="h3s">Yours</h3>${dlgTable(mine,me)}`}${forMe.length&&!admin?`<h3 class="h3s">You approve for</h3>${dlgTable(forMe,me)}`:''}
+    ${admin||others.length?`<h3 class="h3s">${admin?'In your departments':'Others in your departments'}</h3>${dlgTable(admin?L.filter(x=>x.status!=='ended'||x.approver_id!==me):others,me)}`:''}
+    <div class="box" style="margin-top:14px"><b>${admin?'Set one up for an approver who is out':'Set one up'}</b><form class="form" id="fDlg" style="margin-top:8px">
+      ${admin?`<label>Approver who is out<select name="approver" required><option value="">Choose…</option>${people.filter(p=>p.depts.some(x=>['approver','admin'].includes(x.role)&&admDepts.some(a=>a.id===x.id))).map(personOpt).join('')}</select></label>`:''}
+      <label>Who approves for ${admin?'them':'you'}<select name="who" required><option value="">Choose…</option>${people.filter(p=>p.id!==me||admin).map(personOpt).join('')}</select></label>
+      <div class="radios"><span style="color:var(--mut)">Covers</span><label><input type="radio" name="scope" value="all" checked> All ${admin?'their':'your'} documents</label><label><input type="radio" name="scope" value="dept"> One department</label><label><input type="radio" name="scope" value="docs"> Chosen documents</label></div>
+      <label id="dlgDept" hidden>Department<select name="dept">${(admin?admDepts:ME.depts.filter(d=>d.rank>=3)).map(d=>`<option value="${d.id}">${esc(d.code)} · ${esc(d.name)}</option>`).join('')}</select></label>
+      <div class="row2"><label>First day<input type="date" name="from" min="${todayISO()}" value="${todayISO()}" required></label><label>Last day<input type="date" name="to" min="${todayISO()}" required></label></div>
+      <label>Note (optional)<input name="note" maxlength="300" placeholder="For example: at the state conference"></label>
+      <div id="dlgDocs" class="asgsubs" hidden>${DOCS.filter(d=>admin?admDepts.some(a=>a.id===d.dept_id):d.can.own).map(d=>`<label class="chk"><input type="checkbox" name="doc" value="${d.id}"> <span>${esc(d.title)} <span class="tag">${esc(d.dept_code)}</span></span></label>`).join('')||'<span class="mut13">No documents.</span>'}</div>
+      <p class="mut13" style="margin:0">They must be a member of the department. Someone who already holds a place in a document’s approval chain can’t also take yours there; PACT will say so.</p>
+      <div class="err" id="eDlg"></div><button class="pri" style="justify-self:start">Set up</button></form></div>`;
+  const f=$('#fDlg');f.querySelectorAll('[name=scope]').forEach(r=>r.onchange=()=>{$('#dlgDept').hidden=f.scope.value!=='dept';$('#dlgDocs').hidden=f.scope.value!=='docs'});
+  f.onsubmit=async e=>{e.preventDefault();try{const r=await api('POST','/api/delegations',{approver_id:admin?+f.approver.value:undefined,delegate_id:+f.who.value,scope:f.scope.value,dept_id:+f.dept.value,doc_ids:[...f.querySelectorAll('[name=doc]:checked')].map(x=>+x.value),starts_on:f.from.value,ends_on:f.to.value,note:f.note.value});
+    await dlgRender(el,admin);el.insertAdjacentHTML('afterbegin',`<p class="reqnote" role="status">Set up.${r.partial?' It only applies in departments where they’re a member.':''}</p>`)}catch(x){$('#eDlg').textContent=x.message}};
+  el.querySelectorAll('[data-dend]').forEach(b=>b.onclick=async()=>{if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Click to confirm';return}try{await api('PUT',`/api/delegations/${b.dataset.dend}`,{end:true});dlgRender(el,admin)}catch(x){alert2(x)}});
+  el.querySelectorAll('[data-dchg]').forEach(b=>b.onclick=()=>{const x=L.find(y=>y.id==b.dataset.dchg);
+    gen(`<h2>Change the delegation</h2><form class="form" id="fDc"><label>Who approves for ${esc(x.approver)}<select name="who">${people.filter(p=>p.id!==x.approver_id).map(p=>personOpt(p).replace(`value="${p.id}"`,`value="${p.id}"${p.id===x.delegate_id?' selected':''}`)).join('')}</select></label>
+      <div class="row2"><label>First day<input type="date" name="from" value="${esc(x.starts_on)}"${x.status==='running'?' disabled':''}></label><label>Last day<input type="date" name="to" value="${esc(x.ends_on)}" min="${todayISO()}"></label></div>
+      <div class="err" id="eDc"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Save</button></div></form>`);
+    $('#fDc').onsubmit=async e=>{e.preventDefault();const f2=e.target;try{await api('PUT',`/api/delegations/${x.id}`,{delegate_id:+f2.who.value,starts_on:f2.from.disabled?undefined:f2.from.value,ends_on:f2.to.value});closeGen();dlgRender(el,admin)}catch(er){$('#eDc').textContent=er.message}}});
 }
 
 /* ----- home: documents ----- */
@@ -1837,7 +1874,7 @@ async function viewAdmin(){
   const adm=isAdminAny();
   if(!adm&&!canGrantAny()&&!canLogoAny()){location.hash='home';return}
   const site=ME.user.is_admin,mine=ME.depts.filter(d=>site||d.role==='admin'),granting=ME.depts.filter(d=>d.can_grant);
-  const tabs=[...(adm||canGrantAny()?[['requests',`Access requests${ME.requests_waiting?` (${ME.requests_waiting})`:''}`],['grants','Read access']]:[]),...(canLogoAny()?[['logos','Logos'],['headers','Default header']]:[]),...(adm?[['people','People and roles']]:[]),...(site?[['depts','Departments'],['mail','Email'],['backups','Backups']]:[]),...(adm?[['log','Activity log']]:[])];
+  const tabs=[...(adm||canGrantAny()?[['requests',`Access requests${ME.requests_waiting?` (${ME.requests_waiting})`:''}`],['grants','Read access']]:[]),...(canLogoAny()?[['logos','Logos'],['headers','Default header']]:[]),...(adm?[['people','People and roles'],['delegations','Delegations']]:[]),...(site?[['depts','Departments'],['mail','Email'],['backups','Backups']]:[]),...(adm?[['log','Activity log']]:[])];
   if(!tabs.some(t=>t[0]===adminTab))adminTab=tabs[0][0];
   showShell(`${topBar()}<div class="sh-main"><h2>${adm?'Admin':'Department'}</h2><p class="lede">${site?'You’re a site administrator.':adm?'You administer '+mine.map(d=>esc(d.code)).join(', ')+'.':'Settings for the departments where you’re an approver.'}</p>
   <div class="tabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" data-tab="${k}" aria-selected="${k===adminTab}">${l}</button>`).join('')}</div><div id="adm">Loading…</div></div>`);
@@ -1854,6 +1891,7 @@ async function viewAdmin(){
     el.querySelectorAll('[data-gr-role]').forEach(x=>x.onchange=async()=>{try{await api('PUT',`/api/admin/depts/${x.dataset.grRole}`,{grant_role:x.value});ME=await api('GET','/api/me')}catch(er){$('#eGR').textContent=er.message}});
     el.querySelectorAll('[data-ok],[data-no]').forEach(b=>b.onclick=async()=>{const id=b.dataset.ok||b.dataset.no;
       await api('POST',`/api/requests/${id}/decide`,{approve:!!b.dataset.ok,scope:el.querySelector(`[data-scope="${id}"]`).value,expires_on:el.querySelector(`[data-exp="${id}"]`).value});ME=await api('GET','/api/me');viewAdmin()})}
+  if(adminTab==='delegations'){el.innerHTML='';await dlgRender(el,true)}
   if(adminTab==='logos'){
     const ld=ME.depts.filter(d=>site||d.rank>=3),cv=ME.county_logo_v;
     const pic=src=>src?`<img class="lgpv" src="${esc(src)}" alt="">`:'<div class="lgpv none">No logo</div>';
@@ -2219,6 +2257,7 @@ function srvBar(){
     if(v==='version'&&i.version<(d.published_version||0))note=`You’re looking at an older version. The version in effect now is ${cur||d.published_version}.`;
     if(v==='version'&&i.version>(d.published_version||0))note=`This is the approved upcoming version. It takes effect ${esc(fmtDate(i.effective_on))}.`}
   if(dv&&SRV.review.length&&!SRV.assignment){const ok=SRV.review.filter(r=>r.approved).length;st+=` · ${ok} of ${SRV.review.length} changed subsection${SRV.review.length>1?'s':''} signed off`}
+  if(dv&&c.acting_for)note=(note?note+' ':'')+`You’re approving for <b>${esc(c.acting_for)}</b> while they’re away. Your sign-offs, approvals and publishing are recorded with both names.`;
   const CH=dv?SRV.chain:null;
   if(CH&&ds==='submitted'){const n=CH.steps.filter(x=>x.approval).length;st+=` · ${n} of ${CH.steps.length} approvals`;
     note=(note?note+' ':'')+`Approval chain (${CH.mode==='order'?'in order':'any order'}): ${CH.steps.map(x=>x.approval?`✓ ${esc(x.approval.for_name?x.approval.name+' for '+x.approval.for_name:x.approval.name)}`:`${CH.mode==='order'&&x.step===CH.next?'<b>next:</b> ':'waiting: '}${esc(x.name)}`).join(' · ')}.${CH.done?' <b>All approvals are in.</b>':''}`}
@@ -2607,6 +2646,7 @@ async function peopleDialog(tab){let P,people;try{[P,people]=await Promise.all([
       <label>As<select name="role"><option value="editor">Editor</option><option value="approver">Approver</option></select></label>
       <label style="flex:1">Note for them (optional)<input name="note" maxlength="300" placeholder="For example: you own this guide"></label><button class="pri">Add</button></form>
     <div id="pplWarn"></div><div class="err" id="ePpl"></div>
+    ${P.delegations.length?`<h3 class="h3s">Approving for someone who is away</h3><ul class="chainol">${P.delegations.map(x=>`<li><b>${esc(x.delegate)}</b> approves for ${esc(x.approver)}, ${esc(fmtDate(x.starts_on))} to ${esc(fmtDate(x.ends_on))}${x.running?' <span class="tag good">now</span>':''}</li>`).join('')}</ul><p class="mut13">Set up under Account → Approving while you’re away, or by an admin.</p>`:''}
     <h3 class="h3s">Approval chain</h3>
     <p class="mut13" style="margin:0 0 6px">When set, a draft or change draft publishes only after every person here approves it. Each gets a notice when it’s their turn. Leave it empty to publish as usual: any approver signs off and publishes.</p>
     <div id="chainEd"></div><div class="err" id="eChain"></div>
@@ -2711,6 +2751,7 @@ async function route(){
     if(h==='admin-backups'){adminTab='backups';history.replaceState(null,'','#admin');return viewAdmin()}
     if(h==='notifications')return viewNotify();
     if(h==='account')return viewAccount(false);
+    if(h==='delegation'||h==='account-delegation'){if(h!=='delegation')history.replaceState(null,'','#delegation');return viewDelegation()}
     ME=await api('GET','/api/me');return viewHome();
   }catch(x){showShell(`${topBar()}<div class="sh-main"><h2>PACT can’t reach its server</h2><p class="lede">${esc(x.message)}</p><button onclick="location.reload()">Try again</button></div>`)}
 }

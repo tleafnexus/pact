@@ -186,6 +186,160 @@ module.exports = function mount(app, H) {
     res.json({ ok: true });
   }));
 
+  /* ----- delegation (RM-21.9) -----
+     An approver who will be out names someone to approve for them between two dates: for all their
+     documents, one department, or chosen documents. Set up by the approver, or by an admin when the
+     approver is out unexpectedly. The approver can still act themselves; the delegate can't pass it on. */
+  const SCOPES = { all: 'all their documents', dept: 'one department', docs: 'chosen documents' };
+  async function dlgOut(d) {
+    const nm = await names([d.approver_id, d.delegate_id, d.created_by, d.ended_by]);
+    const dp = d.dept_id ? await db('departments').where({ id: d.dept_id }).first() : null;
+    const ids = J(d.doc_ids, []);
+    const docs = ids.length ? await db('docs').whereIn('id', ids).select('id', 'title') : [];
+    const t = today();
+    return { id: d.id, approver_id: d.approver_id, approver: nm[d.approver_id] || '', delegate_id: d.delegate_id, delegate: nm[d.delegate_id] || '', scope: d.scope, dept_id: d.dept_id, dept_code: dp ? dp.code : null,
+      docs: docs.map(x => ({ id: x.id, title: x.title })), starts_on: d.starts_on, ends_on: d.ends_on, note: d.note, created_by: nm[d.created_by] || '', created_at: d.created_at,
+      ended_at: d.ended_at, ended_by: nm[d.ended_by] || null, flag: FLAG_TEXT(d.flag),
+      status: d.ended_at ? 'ended' : d.ends_on < t ? 'ended' : d.starts_on > t ? 'upcoming' : 'running' };
+  }
+  const scopeText = o => (o.scope === 'all' ? 'all your documents' : o.scope === 'dept' ? `${o.dept_code} documents` : o.docs.map(x => `“${x.title}”`).join(', '));
+  // Departments a delegation reaches, for admins and notices.
+  async function dlgDepts(d, pctx) {
+    if (d.scope === 'dept') return [d.dept_id];
+    if (d.scope === 'docs') return [...new Set((await db('docs').whereIn('id', J(d.doc_ids, [])).select('dept_id')).map(x => x.dept_id))];
+    const ds = (await db('departments').select('id')).map(x => x.id).filter(id => rankIn(pctx, id) >= RANK.approver);
+    const viaDocs = Object.entries(pctx.docRoles).filter(([, r]) => r >= RANK.approver).map(([id]) => Number(id));
+    if (viaDocs.length) (await db('docs').whereIn('id', viaDocs).select('dept_id')).forEach(x => ds.push(x.dept_id));
+    return [...new Set(ds)];
+  }
+  async function adminsOf(deptIds) {
+    if (!deptIds.length) return [];
+    return (await db('memberships').join('users', 'users.id', 'memberships.user_id').whereIn('memberships.dept_id', deptIds).where({ 'memberships.role': 'admin', 'users.active': true }).select('users.id')).map(r => r.id);
+  }
+  async function dlgTell(d, actor, title, body) {
+    const p = await db('users').where({ id: d.approver_id }).first();
+    const admins = await adminsOf(await dlgDepts(d, await makeCtx(p, { noDelegation: true })));
+    await N.notify([d.approver_id, d.delegate_id, ...admins], { cat: 'access', kind: 'delegation', actor, link: '#account-delegation', title, body: body || null });
+  }
+  // May this person set up or change a delegation for that approver? Themselves, a site admin, or an
+  // admin of every department it reaches.
+  async function mayDelegate(req, approverId, depts) {
+    if (req.user.id === approverId || req.user.is_admin) return;
+    const mine = (await db('memberships').where({ user_id: req.user.id, role: 'admin' }).select('dept_id')).map(r => r.dept_id);
+    if (!depts.length || !depts.every(id => mine.includes(id))) fail(403, 'Only the approver, or an admin of every department it covers, can set this up.');
+  }
+  async function checkDelegation(req, b, old) {
+    const approverId = old ? old.approver_id : Number(b.approver_id) || req.user.id;
+    const p = await db('users').where({ id: approverId, active: true }).first();
+    if (!p) fail(400, 'Choose the approver who will be out.');
+    const pctx = await makeCtx(p, { noDelegation: true });
+    const scope = old ? old.scope : b.scope;
+    if (!SCOPES[scope]) fail(400, 'Choose all documents, one department, or chosen documents.');
+    const o = { approver_id: approverId, scope };
+    if (scope === 'dept') {
+      o.dept_id = old ? old.dept_id : Number(b.dept_id);
+      if (!(await db('departments').where({ id: o.dept_id }).first())) fail(400, 'Choose the department.');
+      if (rankIn(pctx, o.dept_id) < RANK.approver) fail(400, `${p.name} isn’t an approver in that department.`);
+    }
+    if (scope === 'docs') {
+      const ids = old ? J(old.doc_ids, []) : [...new Set((Array.isArray(b.doc_ids) ? b.doc_ids : []).map(Number))];
+      if (!ids.length) fail(400, 'Choose at least one document.');
+      for (const id of ids) { const doc = await getDoc(id).catch(() => null); if (!doc || !docAccess(pctx, doc).approve) fail(400, `${p.name} isn’t an approver of one of those documents.`); }
+      o.doc_ids = JSON.stringify(ids);
+    }
+    const depts = await dlgDepts({ ...o }, pctx);
+    if (!depts.length) fail(400, `${p.name} isn’t an approver anywhere, so there’s nothing to delegate.`);
+    await mayDelegate(req, approverId, depts);
+    const delegateId = b.delegate_id !== undefined ? Number(b.delegate_id) : old.delegate_id;
+    const dl = await db('users').where({ id: delegateId, active: true }).first();
+    if (!dl) fail(400, 'Choose who approves while they’re out.');
+    if (dl.id === approverId) fail(400, 'Choose someone else to approve for them.');
+    const dctx = await makeCtx(dl, { noDelegation: true });
+    // the delegate must be a member (at least) of the department(s): for "all", of at least one
+    const okDepts = depts.filter(id => rankIn(dctx, id) >= 1);
+    if (scope === 'all' ? !okDepts.length : okDepts.length < depts.length) fail(400, `${dl.name} must be a member of ${scope === 'all' ? 'at least one of their departments' : 'the department'} to approve there.`);
+    o.delegate_id = dl.id;
+    o.starts_on = b.starts_on !== undefined ? b.starts_on : old.starts_on;
+    o.ends_on = b.ends_on !== undefined ? b.ends_on : old.ends_on;
+    if (!isDate(o.starts_on) || !isDate(o.ends_on)) fail(400, 'Give the first and last day.');
+    if (!old && o.starts_on < today()) fail(400, 'It can’t start in the past.');
+    if (o.ends_on < o.starts_on) fail(400, 'The last day is before the first.');
+    if (o.ends_on < today()) fail(400, 'The last day has already passed. End it instead.');
+    if (b.note !== undefined) o.note = str(b.note, 1000) || null;
+    return { o, p, dl, depts, partial: scope === 'all' && okDepts.length < depts.length };
+  }
+  app.get('/api/delegations', wrap(async (req, res) => {
+    const u = need(req);
+    let rows = await db('delegations').where(q => q.where({ approver_id: u.id }).orWhere({ delegate_id: u.id })).orderBy('starts_on', 'desc').limit(100);
+    // admins also see delegations in their departments
+    const adminOf = u.is_admin ? null : (await db('memberships').where({ user_id: u.id, role: 'admin' }).select('dept_id')).map(r => r.dept_id);
+    if (u.is_admin || adminOf.length) {
+      const more = await db('delegations').whereNull('ended_at').andWhere('ends_on', '>=', today());
+      for (const d of more) {
+        if (rows.some(r => r.id === d.id)) continue;
+        const p = await db('users').where({ id: d.approver_id }).first();
+        if (u.is_admin || (await dlgDepts(d, await makeCtx(p, { noDelegation: true }))).some(id => adminOf.includes(id))) rows.push(d);
+      }
+    }
+    res.json(await Promise.all(rows.map(dlgOut)));
+  }));
+  app.post('/api/delegations', wrap(async (req, res) => {
+    need(req);
+    const { o, p, dl, partial } = await checkDelegation(req, req.body || {}, null);
+    const [id] = (await db('delegations').insert({ ...o, created_by: req.user.id, created_at: now() }).returning('id')).map(r => r.id ?? r);
+    const d = await db('delegations').where({ id }).first(), out = await dlgOut(d);
+    await audit(req, o.dept_id || null, 'delegation.set', `user:${p.username}`, { delegate: dl.username, scope: o.scope, dept: out.dept_code || undefined, docs: out.docs.length ? out.docs.map(x => x.id) : undefined, starts_on: o.starts_on, ends_on: o.ends_on, by_admin: req.user.id !== p.id || undefined });
+    await dlgTell(d, req.user.id, `${dl.name} will approve for ${p.name} from ${o.starts_on} to ${o.ends_on}${req.user.id !== p.id ? ` (set up by ${req.user.name})` : ''}`, `Covers ${scopeText(out).replace('your', 'their')}.${o.note ? ' ' + o.note : ''}`);
+    if (o.starts_on <= today()) await H.delegationTick();
+    res.json({ id, partial });
+  }));
+  app.put('/api/delegations/:did', wrap(async (req, res) => {
+    need(req);
+    const d = await db('delegations').where({ id: Number(req.params.did) }).first();
+    if (!d) fail(404, 'Not found.');
+    const p = await db('users').where({ id: d.approver_id }).first();
+    if (d.ended_at || d.ends_on < today()) fail(409, 'This delegation has already ended.');
+    if (req.body.end) {
+      await mayDelegate(req, d.approver_id, await dlgDepts(d, await makeCtx(p, { noDelegation: true })));
+      await db('delegations').where({ id: d.id }).update({ ended_at: now(), ended_by: req.user.id });
+      await audit(req, d.dept_id || null, 'delegation.end', `user:${p.username}`, { delegation: d.id, early: true });
+      await H.delegationTick();
+      return res.json({ ok: true });
+    }
+    const { o, dl } = await checkDelegation(req, req.body || {}, d);
+    await db('delegations').where({ id: d.id }).update({ delegate_id: o.delegate_id, starts_on: o.starts_on, ends_on: o.ends_on, note: o.note !== undefined ? o.note : d.note, flag: null, flagged_at: null });
+    await audit(req, d.dept_id || null, 'delegation.change', `user:${p.username}`, { delegation: d.id, delegate: dl.username, starts_on: o.starts_on, ends_on: o.ends_on });
+    const nd = await db('delegations').where({ id: d.id }).first();
+    await dlgTell(nd, req.user.id, `${req.user.name} changed the delegation: ${dl.name} approves for ${p.name} from ${o.starts_on} to ${o.ends_on}`);
+    if (dl.id !== d.delegate_id) await N.notify(d.delegate_id, { cat: 'access', kind: 'delegation', actor: req.user.id, link: '#account-delegation', title: `You no longer approve for ${p.name}` });
+    res.json({ ok: true });
+  }));
+  // Start and end notices, and the summary for the approver when they're back. Runs with the
+  // scheduler, and right away when a delegation starts today or is ended early.
+  H.delegationTick = async () => {
+    const t = today();
+    const rows = await db('delegations').where(q => q.where('starts_on', '<=', t).orWhereNotNull('ended_at')).andWhere('created_at', '>=', H.addDays(t, -400));
+    for (const d of rows) {
+      const nm = await names([d.approver_id, d.delegate_id]);
+      const cancelled = d.ended_at && d.ended_at.slice(0, 10) < d.starts_on; // ended before it began
+      if (cancelled) { await N.once(`dlg-end:${d.id}`, () => dlgTell(d, null, `The delegation for ${nm[d.approver_id]} to ${nm[d.delegate_id]} (${d.starts_on} to ${d.ends_on}) was cancelled before it started`)); continue; }
+      if (d.starts_on <= t) await N.once(`dlg-start:${d.id}`, () => dlgTell(d, null, `${nm[d.delegate_id]} is now approving for ${nm[d.approver_id]}, until ${d.ends_on}`));
+      if (d.ended_at || d.ends_on < t) await N.once(`dlg-end:${d.id}`, async () => {
+        await dlgTell(d, null, `${nm[d.delegate_id]} is no longer approving for ${nm[d.approver_id]}${d.ended_at ? ' (ended early)' : ''}`);
+        // what was approved on their behalf
+        const until = d.ended_at || H.addDays(d.ends_on, 1) + 'T23:59:59';
+        const acts = (await db('audit').where('at', '>=', d.starts_on).andWhere('at', '<=', until).andWhere({ user_id: d.delegate_id }).andWhere('detail', 'like', `%"for_id":${d.approver_id},%`).orderBy('id'))
+          .filter(a => ['doc.publish', 'review.approve', 'chain.approve', 'doc.full_review'].includes(a.action));
+        const docs = acts.length ? Object.fromEntries((await db('docs').whereIn('id', [...new Set(acts.map(a => Number(String(a.target).slice(4))))]).select('id', 'title')).map(x => [x.id, x.title])) : {};
+        const lab = { 'doc.publish': 'published', 'review.approve': 'signed off a subsection of', 'chain.approve': 'approved', 'doc.full_review': 'marked as fully reviewed' };
+        const lines = acts.map(a => `${String(a.at).slice(0, 10)}: ${lab[a.action]} “${docs[Number(String(a.target).slice(4))] || 'a document'}”`);
+        await N.notify(d.approver_id, { cat: 'access', kind: 'delegation.summary', link: '#account-delegation',
+          title: acts.length ? `While you were out, ${nm[d.delegate_id]} acted for you ${acts.length} time${acts.length > 1 ? 's' : ''}` : `While you were out, ${nm[d.delegate_id]} didn’t need to approve anything for you`,
+          body: lines.length ? lines.slice(0, 60).join('\n') + (lines.length > 60 ? `\n…and ${lines.length - 60} more (see the activity log)` : '') : null });
+      });
+    }
+  };
+
   /* ----- flags (RM-21.1 note 6) -----
      A person turned off, or removed from a department, keeps their assignments; they're flagged to
      the approvers to hand to someone else. Nothing is deleted silently. */

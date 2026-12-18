@@ -230,3 +230,90 @@ test('RM-21.3: change drafts need the chain too', async () => {
   await U.dora.c('PUT', `/api/docs/${docId}/chain`, { steps: [] });
   assert.equal((await get(U.dora.c)).body.chain, null);
 });
+
+/* ---------------- RM-21.9 delegation ---------------- */
+const dayPlus = n => { const t = new Date(); t.setDate(t.getDate() + n); const p = x => String(x).padStart(2, '0'); return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`; };
+let dlg;
+test('RM-21.9: the rules for setting up a delegation', async () => {
+  await person('pat', 'Pat Lee', trn, 'viewer');
+  await person('pete', 'Pete Peer', trn, 'approver');
+  const D = U.dora.c, base = { scope: 'dept', dept_id: trn, starts_on: dayPlus(0), ends_on: dayPlus(7) };
+  assert.match((await D('POST', '/api/delegations', { ...base, delegate_id: U.otto.id })).body.error, /must be a member of the department/);
+  assert.equal((await D('POST', '/api/delegations', { ...base, delegate_id: U.dora.id })).status, 400);
+  assert.match((await D('POST', '/api/delegations', { ...base, delegate_id: U.pat.id, starts_on: dayPlus(-1) })).body.error, /can’t start in the past/);
+  assert.match((await U.ella.c('POST', '/api/delegations', { ...base, delegate_id: U.pat.id })).body.error, /isn’t an approver in that department/);
+  assert.equal((await U.pete.c('POST', '/api/delegations', { ...base, approver_id: U.dora.id, delegate_id: U.pat.id })).status, 403, 'only the approver or an admin');
+  const r = await D('POST', '/api/delegations', { ...base, delegate_id: U.pat.id, note: 'At the conference' });
+  assert.equal(r.status, 200, JSON.stringify(r.body)); dlg = r.body.id;
+  const pn = await notes('pat');
+  assert.ok(pn.some(x => /Pat Lee will approve for Dora Director from .* to /.test(x.title)), 'set-up notice');
+  assert.ok(pn.some(x => /Pat Lee is now approving for Dora Director/.test(x.title)), 'it starts today, so the start notice too');
+  // no passing it on: Pat's delegated rights don't count as his own
+  assert.match((await U.pat.c('POST', '/api/delegations', { ...base, delegate_id: U.ella.id })).body.error, /isn’t an approver in that department/);
+  const mine = (await U.pat.c('GET', '/api/delegations')).body;
+  assert.equal(mine[0].status, 'running'); assert.equal(mine[0].approver, 'Dora Director'); assert.equal(mine[0].dept_code, 'TRN');
+  assert.ok((await D('GET', `/api/docs/${docId}/people`)).body.delegations.some(x => x.delegate === 'Pat Lee'), 'shown on the People panel');
+});
+
+test('RM-21.9: the delegate signs off and publishes; both names are recorded everywhere', async () => {
+  const P = U.pat.c;
+  assert.equal((await edit(U.ella.c, c => { subOf(c, 'u5').blocks[0].text = 'Check twelve calls a month.'; })).status, 200);
+  let d = (await get(P)).body;
+  assert.equal(d.can.approve, true); assert.equal(d.can.people, false, 'delegates approve; they don’t manage people');
+  assert.equal((await P('POST', `/api/docs/${docId}/review`, { sub_id: 'u5' })).status, 200);
+  d = (await get(P)).body;
+  assert.equal(d.review.find(x => x.id === 'u5').approved_by, 'Pat Lee for Dora Director');
+  const pub = await P('POST', `/api/docs/${docId}/publish`, { approve_rest: true, ignore_open_reviews: true, note: 'While Dora is away' });
+  assert.equal(pub.status, 200, JSON.stringify(pub.body));
+  const v = (await P('GET', `/api/docs/${docId}/versions`)).body[0];
+  assert.equal(v.published_by, 'Pat Lee for Dora Director (delegated)');
+  const pv = (await get(P, '?view=published')).body;
+  assert.equal(subOf(pv.content, 'u5').by, 'Pat Lee for Dora Director', 'the approval stamp, which the summary of changes shows');
+  assert.equal(pv.versionInfo.published_by, 'Pat Lee for Dora Director (delegated)');
+  const log = (await A('GET', '/api/audit')).body.find(a => a.action === 'doc.publish');
+  assert.equal(log.user_name, 'Pat Lee'); assert.match(log.detail, /"for":"Dora Director","for_id":\d+,"delegated":true/);
+});
+
+test('RM-21.9: a delegate takes the approver’s place in a chain, but not a second place', async () => {
+  await U.dora.c('PUT', `/api/docs/${docId}/chain`, { mode: 'order', steps: [U.pete.id, U.dora.id] });
+  const r2 = await U.dora.c('POST', '/api/delegations', { scope: 'dept', dept_id: trn, starts_on: dayPlus(0), ends_on: dayPlus(3), delegate_id: U.pete.id });
+  assert.equal(r2.status, 200);
+  assert.equal((await edit(U.ella.c, c => { subOf(c, 'u4').blocks[0].text = 'Pick trainers wisely.'; })).status, 200);
+  await sendIn(U.ella.c);
+  assert.ok((await notes('pat')).some(x => x.kind === 'draft.submitted' || x.kind === 'chain.turn') === false, 'not Pat’s turn yet: Pete is first');
+  assert.equal((await U.pete.c('POST', `/api/docs/${docId}/approve`, {})).status, 200, 'Pete approves his own place');
+  assert.ok((await notes('pat')).some(x => /It’s your turn to approve “Training Guide”/.test(x.title)), 'Dora’s delegate hears it’s her turn');
+  const twice = await U.pete.c('POST', `/api/docs/${docId}/approve`, {});
+  assert.equal(twice.status, 409); assert.match(twice.body.error, /already hold a place in this approval chain/);
+  const d = (await get(U.pat.c)).body;
+  assert.equal(d.chain.can_approve, true); assert.equal(d.chain.acting_for, 'Dora Director');
+  assert.equal((await U.pat.c('POST', `/api/docs/${docId}/approve`, {})).status, 200);
+  assert.equal((await U.pat.c('POST', `/api/docs/${docId}/publish`, { approve_rest: true, ignore_open_reviews: true })).status, 200);
+  const v = (await U.dora.c('GET', `/api/docs/${docId}/versions`)).body[0];
+  assert.deepEqual(v.approvals.map(a => [a.name, a.for_name]), [['Pete Peer', null], ['Pat Lee', 'Dora Director']]);
+  // the approver can still act herself during the period
+  assert.equal((await edit(U.ella.c, c => { subOf(c, 'u4').blocks[0].text = 'Pick trainers very wisely.'; })).status, 200);
+  await sendIn(U.ella.c);
+  await U.pete.c('POST', `/api/docs/${docId}/approve`, {});
+  assert.equal((await U.dora.c('POST', `/api/docs/${docId}/approve`, {})).status, 200);
+  assert.equal((await U.dora.c('POST', `/api/docs/${docId}/publish`, { approve_rest: true, ignore_open_reviews: true })).status, 200);
+  await U.dora.c('PUT', `/api/docs/${docId}/chain`, { steps: [] });
+});
+
+test('RM-21.9: ending early: notices, a summary for the approver, and the rights stop', async () => {
+  assert.equal((await U.pete.c('PUT', `/api/delegations/${dlg}`, { end: true })).status, 403);
+  assert.equal((await A('PUT', `/api/delegations/${dlg}`, { end: true })).status, 200, 'an admin can end it');
+  assert.ok((await notes('pat')).some(x => /Pat Lee is no longer approving for Dora Director \(ended early\)/.test(x.title)));
+  const sum = (await notes('dora')).find(x => x.kind === 'delegation.summary' && /Pat Lee acted for you/.test(x.title));
+  assert.ok(sum, 'summary sent');
+  assert.match(sum.title, /acted for you 4 times/); // sign-off, publish, chain approval, publish
+  assert.match(sum.body, /signed off a subsection of “Training Guide”/);
+  assert.equal((await get(U.pat.c)).body.can.approve, false);
+  // an admin can set one up for an approver who is out unexpectedly, for chosen documents
+  const r = await A('POST', '/api/delegations', { approver_id: U.dora.id, scope: 'docs', doc_ids: [docId], delegate_id: U.pat.id, starts_on: dayPlus(1), ends_on: dayPlus(2) });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal((await get(U.pat.c)).body.can.approve, false, 'it starts tomorrow');
+  assert.ok((await notes('dora')).some(x => /set up by Ada Admin/.test(x.title)));
+  assert.equal((await U.dora.c('PUT', `/api/delegations/${r.body.id}`, { end: true })).status, 200);
+  assert.ok((await notes('pat')).some(x => /was cancelled before it started/.test(x.title)));
+});
