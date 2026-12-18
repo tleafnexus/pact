@@ -50,7 +50,7 @@ details.curw{margin:6px 0 8px;font-size:14px}details.curw summary{cursor:pointer
 button.lnk{border:0;background:none;padding:0;min-height:0;color:#0b6bcb;text-decoration:underline;cursor:pointer;font:inherit}
 .asgsubs{max-height:42vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-top:6px}.asgsec{margin:6px 0 10px}.asgsec>b{display:block;margin-bottom:4px}.rowlab{font-weight:600}
 .warnbox{padding:10px 12px;border-radius:8px;background:#fff6bf;color:#111;border:1px solid #e0cf55;margin:8px 0}
-.mut13{font-size:13px;color:var(--mut)}.covl{font-size:13px;color:var(--mut);flex-basis:100%}.rvn.cov{border-color:#7a9cc6}.h3s{font-size:16px;margin:18px 0 6px}.flagrow td{background:color-mix(in srgb,#fff6bf 35%,transparent)}.chainol{margin:6px 0 10px 20px;padding:0}.chainol li{margin:3px 0}
+.mut13{font-size:13px;color:var(--mut)}.rgrid th span{display:inline-block;max-width:84px;white-space:normal;font-size:12px;line-height:1.2}.rgrid td.rc{text-align:center;font-weight:700}.rgrid td:first-child{min-width:230px}.rgrid td:nth-last-child(2){min-width:130px}.permgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px}.covl{font-size:13px;color:var(--mut);flex-basis:100%}.rvn.cov{border-color:#7a9cc6}.h3s{font-size:16px;margin:18px 0 6px}.flagrow td{background:color-mix(in srgb,#fff6bf 35%,transparent)}.chainol{margin:6px 0 10px 20px;padding:0}.chainol li{margin:3px 0}
 fieldset.repsub{border:1px solid var(--line);border-radius:8px;padding:8px 12px 10px;margin:0 0 12px}fieldset.repsub legend{font-weight:600;padding:0 4px}
 .rep h3{margin:8px 0 4px;font-size:15px}.rep .repsub{border-left:4px solid #8aa;padding:6px 10px;margin:8px 0;background:var(--conc)}.rep .repsub.careful{border-color:#c0392b}.rep .repsub.minor{border-color:#c9a227}.rep .repsub.none{border-color:#3a7d44}
 .rep .rh{display:flex;gap:8px;justify-content:space-between;align-items:center}.rep p{margin:4px 0}.wording{margin-top:6px;padding:6px 10px;border:1px dashed var(--line);border-radius:6px;white-space:pre-wrap}.wording span{display:block;font-size:12px;color:var(--mut);font-weight:600}
@@ -1419,7 +1419,11 @@ async function api(method,url,body){
   return j;
 }
 let ME=null;
-const roleName={viewer:'Viewer',editor:'Editor',approver:'Approver',admin:'Admin'};
+const roleName={viewer:'Viewer',editor:'Editor',approver:'Approver',access:'Access manager',admin:'Department admin'};
+// RM-23: what someone can do in a department is a set of permissions (ME.depts[].perms).
+const hasP=(d,p)=>!!ME&&(ME.user.is_admin||((d&&d.perms)||[]).includes(p));
+const anyP=p=>!!ME&&(ME.user.is_admin||ME.depts.some(d=>hasP(d,p)));
+const roleList=d=>(d.roles||[]).map(r=>r.name).join(', ');
 const typeName={sop:'SOP',training:'Training',reference:'Reference',other:'Other'};
 try{new ResizeObserver(()=>document.documentElement.style.setProperty('--toph',$('#top').offsetHeight+'px')).observe($('#top'))}catch(e){}
 /* Light / dark: follows the computer unless the person picks one; remembered on their account. */
@@ -1432,9 +1436,9 @@ function setTheme(t,save=true){const r=document.documentElement;if(t)r.dataset.t
   if(save&&typeof ME!=='undefined'&&ME)api('PUT','/api/me/prefs',{theme:t||null}).then(()=>{ME.user.theme=t||null}).catch(()=>{})}
 document.addEventListener('click',e=>{if(e.target.closest('#bTheme,[data-theme-btn]')){const i=THEMES.indexOf(curTheme());setTheme(THEMES[(i+1)%3])}});
 setTimeout(()=>setTheme(curTheme(),false));
-const isAdminAny=()=>ME&&(ME.user.is_admin||ME.depts.some(d=>d.role==='admin'));
+const isAdminAny=()=>anyP('people');
 const canGrantAny=()=>ME&&ME.depts.some(d=>d.can_grant);
-const canLogoAny=()=>ME&&(ME.user.is_admin||ME.depts.some(d=>d.rank>=3));
+const canLogoAny=()=>anyP('header');
 const plus1y=()=>addDays(today(),365);
 function showShell(html){
   $('#shell').innerHTML=html;$('#shell').classList.add('on');
@@ -1554,7 +1558,7 @@ function viewAccount(forced){
   <form class="form" id="fPw"><label>Current password<input name="current" type="password" required autocomplete="current-password"></label>
   <label>New password (10 characters or more)<input name="password" type="password" required minlength="10" autocomplete="new-password"></label>
   <label>New password again<input name="again" type="password" required minlength="10" autocomplete="new-password"></label>
-  <div class="err" id="ePw"></div><button class="pri">Save password</button></form>${forced?'':`<p style="margin-top:18px"><button class="linkbtn" data-go="notifications">Notifications and email settings →</button>${ME.depts.some(d=>d.rank>=3)||ME.user.is_admin?'<br><button class="linkbtn" data-go="delegation">Approving while you’re away →</button>':''}</p>`}</div>`);
+  <div class="err" id="ePw"></div><button class="pri">Save password</button></form>${forced?'':`<p style="margin-top:18px"><button class="linkbtn" data-go="notifications">Notifications and email settings →</button>${anyP('approve')?'<br><button class="linkbtn" data-go="delegation">Approving while you’re away →</button>':''}</p>`}</div>`);
   $('#fPw').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));
     if(f.password!==f.again){$('#ePw').textContent='The new passwords don’t match.';return}
     try{await api('POST','/api/me/password',f);ME.user.must_change=false;location.hash='home';route()}catch(x){$('#ePw').textContent=x.message}};
@@ -1573,14 +1577,14 @@ async function viewDelegation(){
 let DOCS=[];
 async function dlgRender(el,admin){let L,people;try{[L,people,DOCS]=await Promise.all([api('GET','/api/delegations'),api('GET','/api/people').catch(()=>[]),api('GET','/api/docs')])}catch(x){el.textContent=x.message;return}
   const me=ME.user.id,mine=L.filter(x=>x.approver_id===me),forMe=L.filter(x=>x.delegate_id===me&&x.approver_id!==me),others=L.filter(x=>x.approver_id!==me&&x.delegate_id!==me);
-  const site=ME.user.is_admin,admDepts=ME.depts.filter(d=>site||d.role==='admin');
+  const site=ME.user.is_admin,admDepts=ME.depts.filter(d=>hasP(d,'people'));
   el.innerHTML=`${admin?'':`<h3 class="h3s">Yours</h3>${dlgTable(mine,me)}`}${forMe.length&&!admin?`<h3 class="h3s">You approve for</h3>${dlgTable(forMe,me)}`:''}
     ${admin||others.length?`<h3 class="h3s">${admin?'In your departments':'Others in your departments'}</h3>${dlgTable(admin?L.filter(x=>x.status!=='ended'||x.approver_id!==me):others,me)}`:''}
     <div class="box" style="margin-top:14px"><b>${admin?'Set one up for an approver who is out':'Set one up'}</b><form class="form" id="fDlg" style="margin-top:8px">
       ${admin?`<label>Approver who is out<select name="approver" required><option value="">Choose…</option>${people.filter(p=>p.depts.some(x=>['approver','admin'].includes(x.role)&&admDepts.some(a=>a.id===x.id))).map(personOpt).join('')}</select></label>`:''}
       <label>Who approves for ${admin?'them':'you'}<select name="who" required><option value="">Choose…</option>${people.filter(p=>p.id!==me||admin).map(personOpt).join('')}</select></label>
       <div class="radios"><span style="color:var(--mut)">Covers</span><label><input type="radio" name="scope" value="all" checked> All ${admin?'their':'your'} documents</label><label><input type="radio" name="scope" value="dept"> One department</label><label><input type="radio" name="scope" value="docs"> Chosen documents</label></div>
-      <label id="dlgDept" hidden>Department<select name="dept">${(admin?admDepts:ME.depts.filter(d=>d.rank>=3)).map(d=>`<option value="${d.id}">${esc(d.code)} · ${esc(d.name)}</option>`).join('')}</select></label>
+      <label id="dlgDept" hidden>Department<select name="dept">${(admin?admDepts:ME.depts.filter(d=>hasP(d,'approve'))).map(d=>`<option value="${d.id}">${esc(d.code)} · ${esc(d.name)}</option>`).join('')}</select></label>
       <div class="row2"><label>First day<input type="date" name="from" min="${todayISO()}" value="${todayISO()}" required></label><label>Last day<input type="date" name="to" min="${todayISO()}" required></label></div>
       <label>Note (optional)<input name="note" maxlength="300" placeholder="For example: at the state conference"></label>
       <div id="dlgDocs" class="asgsubs" hidden>${DOCS.filter(d=>admin?admDepts.some(a=>a.id===d.dept_id):d.can.own).map(d=>`<label class="chk"><input type="checkbox" name="doc" value="${d.id}"> <span>${esc(d.title)} <span class="tag">${esc(d.dept_code)}</span></span></label>`).join('')||'<span class="mut13">No documents.</span>'}</div>
@@ -1605,7 +1609,7 @@ async function viewHome(){
   // Your own departments first, highest role first; then departments you have read access to;
   // then every other department once, with whatever it publishes to everyone.
   const listOf=dp=>docs.filter(d=>d.dept_id===dp.id);
-  const mine=ME.depts.filter(d=>d.rank>0||d.role).sort((a,b)=>(b.rank||0)-(a.rank||0)||a.code.localeCompare(b.code));
+  const mine=ME.depts.filter(d=>d.member).sort((a,b)=>(b.perms||[]).length-(a.perms||[]).length||a.code.localeCompare(b.code));
   const granted=ME.depts.filter(d=>!mine.includes(d)&&d.grant);
   const outside=ME.depts.filter(d=>!mine.includes(d)&&!d.grant);
   const deptBox=(dp,tag,btn,empty)=>`<div class="dl"><div class="dh"><span>${esc(dp.code)} · ${esc(dp.name)}</span><span class="row2">${tag}${btn}</span></div>
@@ -1619,7 +1623,7 @@ async function viewHome(){
   ${nReq?`<div class="reqnote" role="status"><span><b>${nReq} read-access request${nReq>1?'s are':' is'} waiting</b> for ${ME.depts.filter(d=>d.requests_waiting).map(d=>esc(d.code)).join(', ')}.</span><button class="pri" id="goReq">Review</button></div>`:''}
   ${waiting.length?`<h3>Waiting for your approval</h3><div class="dl">${waiting.map(row).join('')}</div>`:''}
   ${mine.length?`<h3>${mine.length>1?'Your departments':'Your department'}</h3>`:''}
-  ${mine.map(dp=>deptBox(dp,`<span class="tag">${roleName[dp.role]||'Member'}</span>`,dp.rank>=2?`<button data-new="${dp.id}">+ New document</button>`:'','No documents yet.')).join('')}
+  ${mine.map(dp=>deptBox(dp,`<span class="tag">${esc(roleList(dp))||'Member'}</span>`,hasP(dp,'edit')?`<button data-new="${dp.id}">+ New document</button>`:'','No documents yet.')).join('')}
   ${granted.length?`<h3>Read access</h3>${granted.map(dp=>deptBox(dp,`<span class="tag">${dp.grant==='restricted'?'Read access, including department-only parts':'Read access'}</span>`,'','Nothing published yet.')).join('')}`:''}
   ${outside.length?`<h3>Other departments</h3><p class="lede">Documents they publish for everyone are listed here. Need to read the rest, for example as a union representative? Ask for read-only access, and that department decides.</p>
     ${outside.map(dp=>deptBox(dp,'',dp.pending?'<span class="tag warn">Request sent</span>':`<button data-req="${dp.id}">Request read access</button>`,'Nothing published for everyone.')).join('')}`:''}
@@ -1870,19 +1874,42 @@ function requestDialog(d){
 
 /* ----- admin ----- */
 let adminTab='requests';
-let covDept=null;
+let covDept=null,roleDept=null;
+// RM-23.3: a custom role: a name, a short description and the permissions it gives. Within your own permissions.
+function roleDialog(r,deptId,dp,P){const mine=new Set(ME.user.is_admin?P.map(p=>p.key):(dp&&dp.perms)||[]),groups=[...new Set(P.map(p=>p.group))];
+  gen(`<h2>${r?'Change “'+esc(r.name)+'”':`New ${deptId?esc(dp.code)+' ':'county-wide '}role`}</h2><p class="sub2">${r&&r.holders.length?'Changes apply to everyone who holds it; you’ll see who before anything is saved. ':''}You can only tick permissions you have yourself.</p>
+    <form class="form" id="fRl"><label>Name<input name="name" required maxlength="80" value="${esc(r?r.name:'')}" placeholder="For example: Training approver"></label>
+    <label>Short description (shown where it’s given)<input name="desc" maxlength="500" value="${esc(r&&r.description||'')}" placeholder="For example: approves training material, doesn’t edit it"></label>
+    <div class="permgrid">${groups.map(g=>`<fieldset class="repsub"><legend>${esc(g)}</legend>${P.filter(p=>p.group===g).map(p=>`<label class="chk"><input type="checkbox" name="p" value="${p.key}"${r&&r.perms.includes(p.key)?' checked':''}${mine.has(p.key)?'':' disabled'}> <span>${esc(p.label)}</span></label>`).join('')}</fieldset>`).join('')}</div>
+    <div id="rlAsk"></div><div class="err" id="eRl2"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri" id="rlGo">${r?'Save':'Create role'}</button></div></form>`,'xl');
+  let confirm=false;
+  $('#fRl').onsubmit=async e=>{e.preventDefault();const f=e.target,body={name:f.name.value,description:f.desc.value,perms:[...f.querySelectorAll('[name=p]:checked')].map(x=>x.value),confirm};
+    try{if(r)await api('PUT',`/api/roles/${r.id}`,body);else await api('POST','/api/roles',{...body,dept_id:deptId||null});closeGen();viewAdmin()}
+    catch(x){if(x.data&&x.data.confirm){confirm=true;$('#rlAsk').innerHTML=`<div class="warnbox"><b>${esc(x.message)}</b><br>${x.data.holders.map(esc).join('<br>')}<br>Each of them gets a notice saying what changed.</div>`;$('#rlGo').textContent='Apply to all of them';$('#eRl2').textContent=''}else $('#eRl2').textContent=x.message}};
+}
+// RM-23: the roles usable in each department the admin looks after.
+async function rolesBy(depts){const o={};await Promise.all(depts.map(async d=>{try{o[d.id]=(await api('GET',`/api/roles?dept=${d.id}`)).roles}catch(x){o[d.id]=[]}}));return o}
+function memberRolesDialog(d,u,roles){const held=new Set(u.role_ids[d.id]||[]);
+  gen(`<h2>${esc(u.name)}’s roles in ${esc(d.code)}</h2><p class="sub2">They can do everything their roles allow. Roles you can’t give or take away include permissions you don’t have yourself.${u.id===ME.user.id&&!ME.user.is_admin?' <b>You can’t change your own roles.</b>':''}</p>
+    <form class="form" id="fMr">${roles.map(r=>`<label class="chk"><input type="checkbox" name="r" value="${r.id}"${held.has(r.id)?' checked':''}${r.can_give?'':' disabled'}> <span><b>${esc(r.name)}</b>${r.builtin?'':` <span class="tag">${r.scope==='county'?'County':'Custom'}</span>`}<br><span class="mut13">${esc(r.description||permText(r.perms))}</span></span></label>`).join('')}
+    <p class="mut13">Untick everything to remove them from ${esc(d.code)}.</p><div class="err" id="eMr"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Save</button></div></form>`);
+  $('#fMr').onsubmit=async e=>{e.preventDefault();try{await api('PUT',`/api/admin/depts/${d.id}/members/${u.id}/roles`,{role_ids:[...e.target.querySelectorAll('[name=r]:checked')].map(x=>+x.value)});closeGen();viewAdmin()}catch(x){$('#eMr').textContent=x.message}};
+}
+const permText=ps=>(ME.perms||[]).filter(p=>ps.includes(p.key)).map(p=>p.label).join('; ');
 // RM-21.8: paste a list, see what will happen, then add.
 function bulkAddDialog(mine,site){
   gen(`<h2>Bulk add to a department</h2><p class="sub2">Paste one person per line: <code>Name, email</code> or <code>Name &lt;email&gt;</code>, or a CSV with <code>name</code> and <code>email</code> columns (<code>username</code> and <code>role</code> are optional). People already in PACT are matched by email and just added to the department.${site?' New people get an account with a welcome email if email is set up, or a temporary password shown once.':' New accounts need a site admin.'}</p>
     <form class="form" id="fBk"><div class="row2"><label>Department<select name="dept">${mine.map(d=>`<option value="${d.id}">${esc(d.code)} · ${esc(d.name)}</option>`).join('')}</select></label>
-      <label>Role (unless a line says otherwise)<select name="role">${Object.keys(roleName).filter(k=>k!=='admin').map(k=>`<option value="${k}">${roleName[k]}</option>`).join('')}</select></label>${site?'<label class="chk" style="align-self:end"><input type="checkbox" name="welcome" checked> Send welcome emails</label>':''}</div>
+      <label>Role (unless a line says otherwise)<select name="role"></select></label>${site?'<label class="chk" style="align-self:end"><input type="checkbox" name="welcome" checked> Send welcome emails</label>':''}</div>
       <label>People<textarea name="text" rows="8" placeholder="Jane Doe, jane.doe@county.gov&#10;John Roe <john.roe@county.gov>"></textarea></label><label class="btnlike" style="justify-self:start">Or open a CSV…<input type="file" accept=".csv,text/csv,.txt" id="bkFile" hidden></label>
       <div id="bkOut"></div><div class="err" id="eBk2"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri" id="bkGo2">Preview</button></div></form>`,'xl');
   const f=$('#fBk');let previewed=false;
+  const fill=async()=>{let L=[];try{L=(await api('GET',`/api/roles?dept=${f.dept.value}`)).roles}catch(x){}f.role.innerHTML=L.map(r=>`<option value="${r.id}"${r.key==='viewer'?' selected':''}${r.can_give?'':' disabled'}>${esc(r.name)}</option>`).join('')};fill();
+  f.dept.addEventListener('change',fill);
   $('#bkFile').onchange=async e=>{const x=e.target.files[0];if(x){f.text.value=await x.text();previewed=false;$('#bkGo2').textContent='Preview'}};
   f.text.oninput=f.dept.onchange=f.role.onchange=()=>{previewed=false;$('#bkGo2').textContent='Preview'};
   const st={new:'New account',created:'Created',added:'Added',already:'Already there',error:'Problem'};
-  f.onsubmit=async e=>{e.preventDefault();try{const r=await api('POST',`/api/admin/depts/${f.dept.value}/bulk`,{text:f.text.value,role:f.role.value,send_welcome:!!(f.welcome&&f.welcome.checked),preview:!previewed});
+  f.onsubmit=async e=>{e.preventDefault();try{const r=await api('POST',`/api/admin/depts/${f.dept.value}/bulk`,{text:f.text.value,role_id:+f.role.value,send_welcome:!!(f.welcome&&f.welcome.checked),preview:!previewed});
     $('#bkOut').innerHTML=`<table class="tbl"><thead><tr><th>Line</th><th>Person</th><th>Result</th></tr></thead><tbody>${r.results.map(x=>`<tr${x.status==='error'?' class="flagrow"':''}><td class="mut13">${esc(x.line)}</td><td>${esc(x.name||'')}${x.username?` <span class="mut13">${esc(x.username)}</span>`:''}${x.email?`<br><span class="mut13">${esc(x.email)}</span>`:''}</td><td><b>${st[x.status]}</b>: ${esc(x.message)}${x.temp_password?`<br><code>${esc(x.temp_password)}</code>`:''}</td></tr>`).join('')}</tbody></table>
       ${r.preview?'<p class="mut13">Nothing has changed yet. Check the list, then add.</p>':r.results.some(x=>x.temp_password)?'<p class="warnbox">Copy the temporary passwords now: they aren’t shown again. Each person picks their own at first sign-in.</p>':''}`;
     if(r.preview){previewed=true;$('#bkGo2').textContent=`Add ${r.results.filter(x=>x.status==='new'||x.status==='added').length}`}else{previewed=false;$('#bkGo2').hidden=true}}catch(x){$('#eBk2').textContent=x.message}};
@@ -1890,8 +1917,8 @@ function bulkAddDialog(mine,site){
 async function viewAdmin(){
   const adm=isAdminAny();
   if(!adm&&!canGrantAny()&&!canLogoAny()){location.hash='home';return}
-  const site=ME.user.is_admin,mine=ME.depts.filter(d=>site||d.role==='admin'),granting=ME.depts.filter(d=>d.can_grant);
-  const tabs=[...(adm||canGrantAny()?[['requests',`Access requests${ME.requests_waiting?` (${ME.requests_waiting})`:''}`],['grants','Read access']]:[]),...(canLogoAny()?[['logos','Logos'],['headers','Default header'],['experts','Subject-matter experts']]:[]),...(adm?[['people','People and roles'],['groups','Groups'],['access','Who has access'],['delegations','Delegations']]:[]),...(site?[['depts','Departments'],['mail','Email'],['backups','Backups']]:[]),...(adm?[['log','Activity log']]:[])];
+  const site=ME.user.is_admin,mine=ME.depts.filter(d=>hasP(d,'people')),granting=ME.depts.filter(d=>d.can_grant);
+  const tabs=[...(adm||canGrantAny()?[['requests',`Access requests${ME.requests_waiting?` (${ME.requests_waiting})`:''}`],['grants','Read access']]:[]),...(canLogoAny()?[['logos','Logos'],['headers','Default header'],['experts','Subject-matter experts']]:[]),...(adm?[['people','People and roles'],['roles','Roles'],['groups','Groups'],['access','Who has access'],['delegations','Delegations']]:[]),...(site?[['depts','Departments'],['mail','Email'],['backups','Backups']]:[]),...(adm?[['log','Activity log']]:[])];
   if(!tabs.some(t=>t[0]===adminTab))adminTab=tabs[0][0];
   showShell(`${topBar()}<div class="sh-main"><h2>${adm?'Admin':'Department'}</h2><p class="lede">${site?'You’re a site administrator.':adm?'You administer '+mine.map(d=>esc(d.code)).join(', ')+'.':'Settings for the departments where you’re an approver.'}</p>
   <div class="tabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" data-tab="${k}" aria-selected="${k===adminTab}">${l}</button>`).join('')}</div><div id="adm">Loading…</div></div>`);
@@ -1899,7 +1926,7 @@ async function viewAdmin(){
   const el=$('#adm');
   try{
   if(adminTab==='requests'){const rq=await api('GET','/api/requests');
-    const who={editor:'Editors and up',approver:'Approvers and admins',admin:'Admins only'};
+    const who={editor:'People and access, plus anyone who can edit',approver:'People and access, plus anyone who can approve',admin:'Only People and access'};
     const setting=mine.length?`<div class="box"><b>Who can decide these requests</b><p style="margin:4px 0 8px;font-size:14px;color:var(--mut)">They can approve or deny read access and change or remove it later. Everything they decide is in the activity log.</p>
       ${mine.map(d=>`<label class="dep" style="margin-right:16px">${esc(d.code)} <select data-gr-role="${d.id}">${Object.entries(who).map(([k,l])=>`<option value="${k}"${d.grant_role===k?' selected':''}>${l}</option>`).join('')}</select></label>`).join('')}<span class="err" id="eGR"></span></div>`:'';
     el.innerHTML=setting+(rq.length?rq.map(r=>`<div class="box"><div class="row2"><b>${esc(r.user_name)}</b><span class="tag">${esc(r.username)}</span><span class="tag">${esc(r.dept_code)}</span><span style="color:var(--mut);font-size:14px">${esc(fmtDate(day(r.created_at)))}</span></div>
@@ -1908,7 +1935,7 @@ async function viewAdmin(){
     el.querySelectorAll('[data-gr-role]').forEach(x=>x.onchange=async()=>{try{await api('PUT',`/api/admin/depts/${x.dataset.grRole}`,{grant_role:x.value});ME=await api('GET','/api/me')}catch(er){$('#eGR').textContent=er.message}});
     el.querySelectorAll('[data-ok],[data-no]').forEach(b=>b.onclick=async()=>{const id=b.dataset.ok||b.dataset.no;
       await api('POST',`/api/requests/${id}/decide`,{approve:!!b.dataset.ok,scope:el.querySelector(`[data-scope="${id}"]`).value,expires_on:el.querySelector(`[data-exp="${id}"]`).value});ME=await api('GET','/api/me');viewAdmin()})}
-  if(adminTab==='experts'){const ds=ME.depts.filter(d=>site||d.rank>=2);if(!ds.some(d=>d.id===covDept))covDept=ds[0]&&ds[0].id;
+  if(adminTab==='experts'){const ds=ME.depts.filter(d=>['edit','approve','reviews','people'].some(p=>hasP(d,p)));if(!ds.some(d=>d.id===covDept))covDept=ds[0]&&ds[0].id;
     const C=await api('GET',`/api/depts/${covDept}/coverage`),T=todayISO();
     el.innerHTML=`${ds.length>1?`<label class="dep">Department <select id="covD">${ds.map(d=>`<option value="${d.id}"${d.id===covDept?' selected':''}>${esc(d.code)} · ${esc(d.name)}</option>`).join('')}</select></label>`:''}
       <p class="lede">Every permanent subject-matter expert in ${esc(C.dept.code)}, and the parts of published documents nobody looks after. Add or change experts on each document’s People panel.</p>
@@ -1916,13 +1943,27 @@ async function viewAdmin(){
         <td>${x.last_reviewed?esc(fmtDate(x.last_reviewed)):'—'}</td><td>${x.next_due?esc(fmtDate(x.next_due)):'—'}</td><td>${x.overdue?'<span class="tag warn">Overdue</span>':x.review?(x.review.status==='submitted'?'<span class="tag good">Report in</span>':'<span class="tag">Review open</span>'):x.due?'<span class="tag warn">Due</span>':''}</td></tr>`).join('')}</tbody></table>`:'<p class="mut13">No subject-matter experts yet.</p>'}
       <h3 class="h3s">Nobody looks after</h3>${C.uncovered.length?C.uncovered.map(g=>`<details class="box"><summary><b>${esc(g.title)}</b>: ${g.parts.length} of ${g.total} subsection${g.total>1?'s':''} <a href="#doc-${g.doc_id}-people" style="margin-left:8px">People…</a></summary><p class="mut13">${g.parts.map(p=>esc(p.label)+(p.title?' '+esc(p.title):'')).join(' · ')}</p></details>`).join(''):'<p class="mut13">Every part of every published document has an expert.</p>'}`;
     if($('#covD'))$('#covD').onchange=e=>{covDept=+e.target.value;viewAdmin()}}
-  if(adminTab==='groups'){const gs=await api('GET','/api/groups'),us=await api('GET','/api/admin/users');
-    el.innerHTML=`<p class="lede">A group gives many people a role in one step: in a department (viewer, editor or approver), or on a document from its People panel. Members get a notice when they join or leave. The AD group name is kept for county single sign-on, which will keep members in step later.</p>
+  if(adminTab==='roles'){if(roleDept===null||(roleDept&&!mine.some(d=>d.id===roleDept))||(roleDept===0&&!site))roleDept=mine[0]?mine[0].id:0;
+    const L=await api('GET',roleDept?`/api/roles?dept=${roleDept}`:'/api/roles'),dp=mine.find(d=>d.id===roleDept),P=L.perms;
+    const short={read:'Read',read_restricted:'Dept-only parts',edit:'Edit',suggestions:'Suggestions',reviews:'Reviews',approve:'Approve and publish',memo_write:'Write memos',memo_decide:'Decide memos',settings:'Document settings',header:'Header and logo',people:'People and access',delete:'Delete and restore'};
+    el.innerHTML=`<div class="row2" style="align-items:end"><label class="dep">Roles in <select id="rlD">${mine.map(d=>`<option value="${d.id}"${d.id===roleDept?' selected':''}>${esc(d.code)} · ${esc(d.name)}</option>`).join('')}${site?`<option value="0"${roleDept===0?' selected':''}>County-wide roles only</option>`:''}</select></label><span class="sp"></span>
+      ${site||dp&&hasP(dp,'people')?`<button class="pri" id="rlNew">New ${roleDept?esc(dp.code)+' ':'county-wide '}role…</button>`:''}</div>
+      <p class="lede">A role is a set of permissions. The five built-in roles can’t be changed. ${site?'County-wide roles can be used in every department; ':''}${roleDept?`a ${esc(dp.code)} role is used only in ${esc(dp.code)}. `:''}A person can hold several roles, and can do everything they allow.</p>
+      <div class="scroll"><table class="tbl rgrid"><thead><tr><th>Role</th>${P.map(p=>`<th title="${esc(p.label)}"><span>${esc(short[p.key]||p.key)}</span></th>`).join('')}<th>Held by</th><th></th></tr></thead><tbody>
+      ${L.roles.map(r=>`<tr><td><b>${esc(r.name)}</b> ${r.builtin?'':`<span class="tag">${r.scope==='county'?'County':'Custom'}</span>`}${r.description?`<br><span class="mut13">${esc(r.description)}</span>`:''}</td>${P.map(p=>`<td class="rc">${r.perms.includes(p.key)?'✓':''}</td>`).join('')}
+        <td class="mut13">${r.holders.length?r.holders.map(h=>esc(h.name)+(h.group_id?' (group)':'')).join(', '):roleDept?'Nobody':''}${r.doc_roles?`<br>${r.doc_roles} document role${r.doc_roles>1?'s':''}`:''}</td>
+        <td style="white-space:nowrap">${r.can_edit?`<button data-rle="${r.id}">Change…</button><button data-rld="${r.id}">Delete</button>`:''}</td></tr>`).join('')}</tbody></table></div><div class="err" id="eRl"></div>`;
+    $('#rlD').onchange=e=>{roleDept=+e.target.value;viewAdmin()};
+    if($('#rlNew'))$('#rlNew').onclick=()=>roleDialog(null,roleDept,dp,P);
+    el.querySelectorAll('[data-rle]').forEach(b=>b.onclick=()=>roleDialog(L.roles.find(r=>r.id==b.dataset.rle),roleDept,dp,P));
+    el.querySelectorAll('[data-rld]').forEach(b=>b.onclick=async()=>{if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Click to confirm';return}try{await api('DELETE',`/api/roles/${b.dataset.rld}`);viewAdmin()}catch(x){$('#eRl').textContent=x.message}})}
+  if(adminTab==='groups'){const gs=await api('GET','/api/groups'),us=await api('GET','/api/admin/users'),RB=await rolesBy(mine);
+    el.innerHTML=`<p class="lede">A group gives many people a role in one step: in a department (any of its roles), or on a document from its People panel. Members get a notice when they join or leave. The AD group name is kept for county single sign-on, which will keep members in step later.</p>
       <div class="box"><b>New group</b><form class="form row2" id="fGr" style="align-items:end;margin-top:8px"><label>Name<input name="name" required maxlength="120" placeholder="Shift supervisors"></label>
         <label>Belongs to<select name="dept">${mine.map(d=>`<option value="${d.id}">${esc(d.code)}</option>`).join('')}${site?'<option value="">Site-wide</option>':''}</select></label>
         <label>AD group (optional)<input name="ad" maxlength="200" placeholder="CN=Shift Supervisors,OU=Groups,…"></label><button class="pri">Add group</button></form><div class="err" id="eGr"></div></div>
       ${gs.map(g=>{const own=site||mine.some(d=>d.id===g.dept_id);return`<details class="box" data-g="${g.id}"><summary><b>${esc(g.name)}</b> <span class="tag">${g.dept_code?esc(g.dept_code):'Site-wide'}</span> ${g.members.length} member${g.members.length===1?'':'s'}${g.roles.length?' · '+g.roles.map(r=>esc(r.code)+' '+esc(r.role)).join(', '):''}${g.docs.length?` · ${g.docs.length} document role${g.docs.length>1?'s':''}`:''}</summary>
-        <div class="row2" style="margin:8px 0">${mine.filter(d=>site||!g.dept_id||d.id===g.dept_id).map(d=>`<label class="dep">${esc(d.code)} role <select data-grole="${g.id}:${d.id}"><option value="">None</option>${['viewer','editor','approver'].map(k=>`<option value="${k}"${(g.roles.find(r=>r.dept_id===d.id)||{}).role===k?' selected':''}>${roleName[k]}</option>`).join('')}</select></label>`).join('')}</div>
+        <div class="row2" style="margin:8px 0">${mine.filter(d=>site||!g.dept_id||d.id===g.dept_id).map(d=>`<label class="dep">${esc(d.code)} role <select data-grole="${g.id}:${d.id}"><option value="">None</option>${(RB[d.id]||[]).map(r=>`<option value="${r.id}"${(g.roles.find(x=>x.dept_id===d.id)||{}).role_id===r.id?' selected':''}${r.can_give?'':' disabled'}>${esc(r.name)}</option>`).join('')}</select></label>`).join('')}</div>
         <p class="mut13">${g.members.map(m=>`${esc(m.name)}${own?` <button class="lnk" data-gx="${g.id}:${m.id}">remove</button>`:''}`).join(' · ')||'No members yet.'}</p>
         ${own?`<div class="row2"><select data-gadd="${g.id}"><option value="">Add a member…</option>${us.filter(u=>u.active&&!g.members.some(m=>m.id===u.id)).map(u=>`<option value="${u.id}">${esc(u.name)} (${esc(u.username)})</option>`).join('')}</select>
           <label class="dep">AD group <input data-gad="${g.id}" value="${esc(g.ad_group||'')}" maxlength="200"></label><button data-gdel="${g.id}">Delete group</button></div>`:''}
@@ -1930,7 +1971,7 @@ async function viewAdmin(){
     const again=async gid=>{await viewAdmin();const d=$(`#adm details[data-g="${gid}"]`);if(d)d.open=true};
     $('#fGr').onsubmit=async e=>{e.preventDefault();const f=e.target;try{await api('POST','/api/groups',{name:f.name.value,dept_id:f.dept.value?+f.dept.value:null,ad_group:f.ad.value});viewAdmin()}catch(x){$('#eGr').textContent=x.message}};
     const gerr=(g,x)=>{const e=el.querySelector(`[data-gerr="${g}"]`);if(e)e.textContent=x.message};
-    el.querySelectorAll('[data-grole]').forEach(x=>x.onchange=async()=>{const [g,d]=x.dataset.grole.split(':');try{await api('PUT',`/api/groups/${g}/roles/${d}`,{role:x.value||null});again(g)}catch(er){gerr(g,er)}});
+    el.querySelectorAll('[data-grole]').forEach(x=>x.onchange=async()=>{const [g,d]=x.dataset.grole.split(':');try{await api('PUT',`/api/groups/${g}/roles/${d}`,{role_id:x.value?+x.value:null});again(g)}catch(er){gerr(g,er)}});
     el.querySelectorAll('[data-gadd]').forEach(x=>x.onchange=async()=>{if(!x.value)return;try{await api('PUT',`/api/groups/${x.dataset.gadd}`,{add:[+x.value]});again(x.dataset.gadd)}catch(er){gerr(x.dataset.gadd,er)}});
     el.querySelectorAll('[data-gx]').forEach(x=>x.onclick=async()=>{const [g,u]=x.dataset.gx.split(':');try{await api('PUT',`/api/groups/${g}`,{remove:[+u]});again(g)}catch(er){gerr(g,er)}});
     el.querySelectorAll('[data-gad]').forEach(x=>x.onchange=async()=>{try{await api('PUT',`/api/groups/${x.dataset.gad}`,{ad_group:x.value})}catch(er){gerr(x.dataset.gad,er)}});
@@ -1946,6 +1987,7 @@ async function viewAdmin(){
       $('#axOut').innerHTML=`<h3 class="h3s">${esc(a.user.name)}${a.user.is_admin?' <span class="tag">Site admin</span>':''}${a.user.active?'':' <span class="tag warn">Account off</span>'}</h3>
         ${T('Department roles',a.depts.map(d=>`<tr><td>${esc(d.dept)}</td><td>${esc(roleName[d.role]||d.role)}</td><td class="mut13">${esc(d.via)}</td></tr>`))}
         ${T('Groups',a.groups.map(g=>`<tr><td>${esc(g.name)}</td><td class="mut13">${g.dept?esc(g.dept):'Site-wide'}</td></tr>`))}
+        ${Object.keys(a.perms||{}).length?`<h3 class="h3s">What they can do</h3>${Object.entries(a.perms).map(([dc,m])=>`<details class="box"><summary><b>${esc(dc)}</b>: ${Object.keys(m).length} permission${Object.keys(m).length>1?'s':''}</summary><table class="tbl"><tbody>${(ME.perms||[]).filter(p=>m[p.key]).map(p=>`<tr><td>${esc(p.label)}</td><td class="mut13">${m[p.key].map(esc).join('<br>')}</td></tr>`).join('')}</tbody></table></details>`).join('')}`:''}
         ${T('On documents',a.docs.map(d=>`<tr><td><a href="#doc-${d.doc_id}-people">${esc(d.title)}</a> <span class="tag">${esc(d.dept)}</span></td><td>${esc(d.label)}${d.parts?` (${d.parts} subsections)`:''}${d.restricted?', with department-only parts':''}</td><td class="mut13">${esc(d.via)}${d.until?` · until ${esc(fmtDate(d.until))}`:''}${d.lapsed?' · ended':''}${d.flag?' · '+esc(d.flag):''}</td></tr>`))}
         ${T('Approval chains',a.chains.map(c=>`<tr><td><a href="#doc-${c.doc_id}-people">${esc(c.title)}</a></td><td>${c.mode==='order'?`Step ${c.step} of ${c.of}`:`One of ${c.of}`}</td></tr>`))}
         ${T('Read access to departments',a.grants.map(g=>`<tr><td>${esc(g.dept)}</td><td>${g.scope==='restricted'?'Published, with department-only parts':'Published documents'}</td><td class="mut13">until ${esc(fmtDate(g.until))}${g.lapsed?' · ended':''}</td></tr>`))}
@@ -1953,11 +1995,11 @@ async function viewAdmin(){
         ${a.depts.length+a.docs.length+a.grants.length+a.delegations.length+a.chains.length?'':'<p class="mut13">Nothing here beyond what every signed-in person can read.</p>'}`};
     $('#axD').onchange=async e=>{$('#axU').value='';if(!e.target.value)return;const a=await api('GET',`/api/admin/access?doc=${e.target.value}`);const lv={approve:'Can approve',edit:'Can edit',read:'Can read'};
       $('#axOut').innerHTML=`<h3 class="h3s">${esc(a.doc.title)} <span class="tag">${esc(a.doc.dept)}</span></h3><p class="mut13">${a.doc.visibility==='all'?`Published to everyone with a PACT account${a.everyone_reads?` (${a.everyone_reads} more ${a.everyone_reads===1?'person reads':'people read'} it that way, not listed)`:''}.`:`${esc(a.doc.dept)} only, plus the people below.`}</p>
-        ${['approve','edit','read'].map(k=>T(lv[k],a.people.filter(p=>p.level===k).map(p=>`<tr><td>${esc(p.name)} <span class="mut13">${esc(p.username)}</span></td><td>${p.why.map(esc).join('<br>')}</td><td class="mut13">${p.restricted?'sees department-only parts':''}</td></tr>`))).join('')}`};
+        ${['approve','edit','read'].map(k=>T(lv[k],a.people.filter(p=>p.level===k).map(p=>`<tr><td>${esc(p.name)} <span class="mut13">${esc(p.username)}</span></td><td>${p.why.map(esc).join('<br>')}${(p.perms||[]).length?`<details><summary class="mut13">${p.perms.length} permission${p.perms.length>1?'s':''}</summary><span class="mut13">${p.perms.map(x=>`${esc(((ME.perms||[]).find(q=>q.key===x.perm)||{label:x.perm}).label)}: ${x.from.map(esc).join('; ')}`).join('<br>')}</span></details>`:''}</td><td class="mut13">${p.restricted?'sees department-only parts':''}</td></tr>`))).join('')}`};
   }
   if(adminTab==='delegations'){el.innerHTML='';await dlgRender(el,true)}
   if(adminTab==='logos'){
-    const ld=ME.depts.filter(d=>site||d.rank>=3),cv=ME.county_logo_v;
+    const ld=ME.depts.filter(d=>hasP(d,'header')),cv=ME.county_logo_v;
     const pic=src=>src?`<img class="lgpv" src="${esc(src)}" alt="">`:'<div class="lgpv none">No logo</div>';
     el.innerHTML=`<p class="lede">Every document shows its department’s logo in its headers and on its cover. A department without its own logo uses the county logo. (A document can still be set to its own logo, or none, in its Header template.)</p>
       ${site?`<div class="box lgrow"><div>${pic(cv?`/api/logo/county?v=${encodeURIComponent(cv)}`:'')}</div><div><b>County logo</b> (the default for every department)<p class="lgtx">${cv?'Used by every department that doesn’t have its own.':'None yet. Upload the county logo so departments without their own show it.'}</p>
@@ -1975,7 +2017,7 @@ async function viewAdmin(){
     el.querySelectorAll('[data-gs]').forEach(x=>x.onchange=()=>api('PUT',`/api/grants/${x.dataset.gs}`,{scope:x.value}));
     el.querySelectorAll('[data-ge]').forEach(x=>x.onchange=()=>api('PUT',`/api/grants/${x.dataset.ge}`,{expires_on:x.value}).then(viewAdmin));
     el.querySelectorAll('[data-gr]').forEach(x=>x.onclick=async()=>{if(!x.dataset.armed){x.dataset.armed=1;x.textContent='Click to confirm';return}await api('PUT',`/api/grants/${x.dataset.gr}`,{revoke:true});viewAdmin()})}
-  if(adminTab==='people'){const us=await api('GET','/api/admin/users');
+  if(adminTab==='people'){const [us,RB]=await Promise.all([api('GET','/api/admin/users'),rolesBy(mine)]);
     el.innerHTML=`${site?`<div class="box"><b>Add a person</b><form class="form" id="fUser" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin-top:10px">
       <label>Name<input name="name" required></label><label>Username<input name="username" required></label><label>Work email<input name="email" type="email" placeholder="name@county.gov"></label>
       <label id="lPw">Temporary password<input name="password" required minlength="10"></label>
@@ -1984,11 +2026,11 @@ async function viewAdmin(){
       <p style="font-size:14px;color:var(--mut);margin:8px 0 0" id="pwHint">They’ll be asked to pick their own password the first time they sign in. Or tick “Send a welcome email”: they get a link to choose their own password, so nobody else ever knows it.</p></div>`:''}
       <div class="box row2" id="bulkBar" style="align-items:end"><b style="align-self:center">Many people at once</b><button type="button" id="bkAdd">Bulk add to a department…</button>
         <span class="mut13" style="align-self:center">or tick people below, then:</span><label class="dep">in <select id="bkDept">${mine.map(d=>`<option value="${d.id}">${esc(d.code)}</option>`).join('')}</select></label>
-        <label class="dep">set role <select id="bkRole"><option value="">None (remove)</option>${Object.keys(roleName).map(k=>`<option value="${k}">${roleName[k]}</option>`).join('')}</select></label><button type="button" id="bkGo" disabled>Apply to 0</button><span class="err" id="eBk"></span></div>
+        <label class="dep"><select id="bkMode"><option value="set">set their role to</option><option value="add">add the role</option></select> <select id="bkRole"></select></label><button type="button" id="bkGo" disabled>Apply to 0</button><span class="err" id="eBk"></span></div>
       <div class="scroll"><table class="tbl"><thead><tr><th><input type="checkbox" id="selAll" aria-label="Tick everyone"></th><th>Person</th>${mine.map(d=>`<th>${esc(d.code)} role</th>`).join('')}${site?'<th>Account</th>':''}</tr></thead><tbody>${us.map(u=>`<tr><td><input type="checkbox" data-sel="${u.id}" aria-label="Tick ${esc(u.name)}"></td><td><b>${esc(u.name)}</b><br><span style="color:var(--mut);font-size:13px">${esc(u.username)}${u.email?' · '+esc(u.email):site?' · no email':''}${u.is_admin?' · site admin':''}${u.active?'':' · deactivated'}</span></td>
-      ${mine.map(d=>`<td><select data-role="${d.id}:${u.id}"><option value="">None</option>${Object.keys(roleName).map(k=>`<option value="${k}"${u.roles[d.id]===k?' selected':''}>${roleName[k]}</option>`).join('')}</select></td>`).join('')}
+      ${mine.map(d=>`<td>${(u.role_ids[d.id]||[]).map(id=>{const r=(RB[d.id]||[]).find(x=>x.id===id);return r?`<span class="tag">${esc(r.name)}</span> `:''}).join('')||'<span class="mut13">None</span> '}<button class="lnk" data-mr="${d.id}:${u.id}">change</button></td>`).join('')}
       ${site?`<td><div class="row2"><button data-em="${u.id}">Edit…</button><button data-reset="${u.id}">Reset password</button><button data-act2="${u.id}" data-on="${u.active?0:1}">${u.active?'Deactivate':'Reactivate'}</button>${u.id!==ME.user.id?`<button data-sa="${u.id}" data-on="${u.is_admin?0:1}">${u.is_admin?'Remove site admin':'Make site admin'}</button>`:''}</div></td>`:''}</tr>`).join('')}</tbody></table></div>
-      <p style="font-size:14px;color:var(--mut)">Viewer: reads published and department-only parts. Editor: changes drafts and writes memos. Approver: publishes, sends drafts back, decides on memos and, unless the department chooses otherwise under Access requests, decides read-access requests. Admin: also manages roles.</p>`;
+      <p style="font-size:14px;color:var(--mut)">A person can hold several roles in a department; they can do everything their roles allow. See <b>Roles</b> for what each role can do. You can only give or take away roles whose permissions you have yourself, and you can’t change your own.</p>`;
     if(site){const fu=$('#fUser');fu.send_welcome.onchange=()=>{const w=fu.send_welcome.checked;$('#lPw').hidden=w;fu.password.required=!w;if(w)fu.email.required=true;else fu.email.required=false};
       fu.onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));try{const r=await api('POST','/api/admin/users',{...f,is_admin:!!f.is_admin,send_welcome:!!f.send_welcome});
         viewAdmin().then(()=>{if(r.sent)$('#adm').insertAdjacentHTML('afterbegin',`<p class="reqnote" role="status">Welcome email sent to ${esc(f.email)}. The link lasts 7 days. If it doesn’t arrive, use Reset password to give a temporary one.</p>`)})}catch(x){$('#eUser').textContent=x.message}}}
@@ -2002,9 +2044,11 @@ async function viewAdmin(){
     const sel=()=>[...el.querySelectorAll('[data-sel]:checked')].map(x=>+x.dataset.sel),bk=()=>{const n=sel().length;$('#bkGo').disabled=!n;$('#bkGo').textContent=`Apply to ${n}`};
     el.querySelectorAll('[data-sel]').forEach(x=>x.onchange=bk);$('#selAll').onchange=e=>{el.querySelectorAll('[data-sel]').forEach(x=>x.checked=e.target.checked);bk()};
     $('#bkGo').onclick=async()=>{const b=$('#bkGo');if(!b.dataset.armed){b.dataset.armed=1;b.textContent=`Click to confirm (${sel().length})`;return}
-      try{const r=await api('POST',`/api/admin/depts/${$('#bkDept').value}/members/bulk`,{user_ids:sel(),role:$('#bkRole').value||null});await viewAdmin();$('#adm').insertAdjacentHTML('afterbegin',`<p class="reqnote" role="status">${r.changed} role${r.changed===1?'':'s'} changed. Each person got a notice.</p>`)}catch(x){$('#eBk').textContent=x.message;delete b.dataset.armed}};
+      try{const r=await api('POST',`/api/admin/depts/${$('#bkDept').value}/members/bulk`,{user_ids:sel(),role_id:$('#bkRole').value?+$('#bkRole').value:null,mode:$('#bkMode').value});await viewAdmin();$('#adm').insertAdjacentHTML('afterbegin',`<p class="reqnote" role="status">${r.changed} role${r.changed===1?'':'s'} changed. Each person got a notice.</p>`)}catch(x){$('#eBk').textContent=x.message;delete b.dataset.armed}};
     $('#bkAdd').onclick=()=>bulkAddDialog(mine,site);
-    el.querySelectorAll('[data-role]').forEach(x=>x.onchange=async()=>{const [d,u]=x.dataset.role.split(':');try{await api('PUT',`/api/admin/depts/${d}/members/${u}`,{role:x.value||null})}catch(e){x.closest('td').insertAdjacentHTML('beforeend',`<div class="err">${esc(e.message)}</div>`)}});
+    el.querySelectorAll('[data-mr]').forEach(x=>x.onclick=()=>{const [d,u]=x.dataset.mr.split(':').map(Number);memberRolesDialog(mine.find(z=>z.id===d),us.find(z=>z.id===u),RB[d])});
+    const bkRoles=()=>{const L=RB[+$('#bkDept').value]||[];$('#bkRole').innerHTML=($('#bkMode').value==='set'?'<option value="">None (remove from the department)</option>':'')+L.map(r=>`<option value="${r.id}"${r.can_give?'':' disabled'}>${esc(r.name)}</option>`).join('')};
+    $('#bkDept').onchange=$('#bkMode').onchange=bkRoles;bkRoles();
     el.querySelectorAll('[data-reset]').forEach(x=>x.onclick=()=>{gen(`<h2>Reset password</h2><form class="form" id="fRs"><label>New temporary password<input name="p" required minlength="10"></label><p class="sub2">They’ll pick their own password at their next sign-in. Any open sessions are signed out.</p><div class="err" id="eRs"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Reset</button></div></form>`);
       $('#fRs').onsubmit=async e=>{e.preventDefault();try{await api('PUT',`/api/admin/users/${x.dataset.reset}`,{password:e.target.p.value});closeGen()}catch(er){$('#eRs').textContent=er.message}}});
     el.querySelectorAll('[data-act2]').forEach(x=>x.onclick=()=>api('PUT',`/api/admin/users/${x.dataset.act2}`,{active:x.dataset.on==='1'}).then(viewAdmin,er=>alert2(er)));
@@ -2718,16 +2762,16 @@ const inDept=(p,deptId)=>p.depts.some(x=>x.id===deptId);
 function pplRow(x,acts){return`<tr${x.flag?' class="flagrow"':''}><td><b>${esc(x.name)}</b>${x.group_id?` <span class="tag">Group · ${x.group_size} ${x.group_size===1?'person':'people'}</span>`:''}${x.username?`<br><span class="mut13">${esc(x.username)}${x.dept_role?' · '+esc(SRV.doc.dept_code)+' '+esc(x.dept_role):' · not in '+esc(SRV.doc.dept_code)}${x.active?'':' · account off'}</span>`:''}
   ${x.flag?`<div class="warnbox" style="margin-top:4px">${esc(x.flag)}. Hand this to someone else.</div>`:''}</td>${acts}</tr>`}
 async function peopleDialog(tab){let P,people;try{[P,people]=await Promise.all([api('GET',`/api/docs/${SRV.doc.id}/people`),api('GET','/api/people')])}catch(x){alert2(x);return}
-  let groups=[];try{groups=await api('GET',`/api/groups?doc=${SRV.doc.id}`)}catch(x){}
-  PPL={P,people,groups};const d=SRV.doc,roles=P.people.filter(x=>x.role==='editor'||x.role==='approver');
+  let groups=[],RL=[];try{[groups,RL]=await Promise.all([api('GET',`/api/groups?doc=${SRV.doc.id}`),api('GET',`/api/roles?doc=${SRV.doc.id}`).then(x=>x.roles)])}catch(x){}
+  PPL={P,people,groups,RL};const d=SRV.doc,roles=P.people.filter(x=>x.role==='role');
   const flagged=P.people.filter(x=>x.flag).length;
   const shares=P.people.filter(x=>x.role==='reader'),experts=P.people.filter(x=>x.role==='expert');
   gen(`<h2>People: ${esc(d.title)}</h2><p class="sub2">Everyone in ${esc(d.dept_code)} keeps their department role. People added here get a role on this document only, on top of whatever they already have; nothing here takes access away.${flagged?` <b>${flagged} place${flagged>1?'s need':' needs'} handing to someone else.</b>`:''}</p>
-    <h3 class="h3s">Editors and approvers of this document</h3>
-    ${roles.length?`<table class="tbl"><thead><tr><th>Person</th><th>Role</th><th>Added</th><th></th></tr></thead><tbody>${roles.map(x=>pplRow(x,`<td>${roleLab[x.role]}${x.note?`<br><span class="mut13">${esc(x.note)}</span>`:''}</td><td class="mut13">${esc(x.added_by)}<br>${esc(fmtDate(day(x.added_at)))}</td>
+    <h3 class="h3s">Roles on this document</h3>
+    ${roles.length?`<table class="tbl"><thead><tr><th>Person</th><th>Role</th><th>Added</th><th></th></tr></thead><tbody>${roles.map(x=>pplRow(x,`<td>${esc(x.role_name||'')}${x.note?`<br><span class="mut13">${esc(x.note)}</span>`:''}</td><td class="mut13">${esc(x.added_by)}<br>${esc(fmtDate(day(x.added_at)))}</td>
       <td style="white-space:nowrap"><button data-hand="${x.id}">${x.flag?'Hand to…':'Hand over…'}</button><button data-rm="${x.id}">Remove</button></td>`)).join('')}</tbody></table>`:'<p class="mut13">Only the department’s own roles so far.</p>'}
     <form class="form row2" id="fPpl" style="align-items:end"><label>Add a person or group<select name="who" required><option value="">Choose…</option>${groups.length?`<optgroup label="Groups">${groups.map(g=>`<option value="g:${g.id}">${esc(g.name)} (${g.size} ${g.size===1?'person':'people'})</option>`).join('')}</optgroup><optgroup label="People">`:''}${people.map(personOpt).join('')}${groups.length?'</optgroup>':''}</select></label>
-      <label>As<select name="role"><option value="editor">Editor</option><option value="approver">Approver</option></select></label>
+      <label>As<select name="role">${RL.map(r=>`<option value="${r.id}"${r.key==='editor'?' selected':''}${r.can_give?'':' disabled'} title="${esc(r.description||'')}">${esc(r.name)}</option>`).join('')}</select></label>
       <label style="flex:1">Note for them (optional)<input name="note" maxlength="300" placeholder="For example: you own this guide"></label><button class="pri">Add</button></form>
     <div id="pplWarn"></div><div class="err" id="ePpl"></div>
     <h3 class="h3s">Subject-matter experts</h3>
@@ -2748,8 +2792,8 @@ async function peopleDialog(tab){let P,people;try{[P,people]=await Promise.all([
     <div class="dfoot"><button class="pri" data-close>Close</button></div>`,'xl');
   chainEditor(P,people);
   const f=$('#fPpl');
-  f.who.onchange=f.role.onchange=()=>{const p=people.find(x=>x.id==f.who.value);$('#pplWarn').innerHTML=p&&!inDept(p,d.dept_id)?`<div class="warnbox"><b>${esc(p.name)} isn’t in ${esc(d.dept_code)}.</b> As ${f.role.value==='approver'?'an approver':'an editor'} of this document they’ll see all of it, including its department-only parts, and nothing else of ${esc(d.dept_code)}’s.</div>`:''};
-  f.onsubmit=async e=>{e.preventDefault();const w=f.who.value,g=w.startsWith('g:');try{await api('POST',`/api/docs/${d.id}/people`,{role:f.role.value,user_id:g?undefined:+w,group_id:g?+w.slice(2):undefined,note:f.note.value});peopleDialog()}catch(x){$('#ePpl').textContent=x.message}};
+  f.who.onchange=f.role.onchange=()=>{const p=people.find(x=>x.id==f.who.value);$('#pplWarn').innerHTML=p&&!inDept(p,d.dept_id)?`<div class="warnbox"><b>${esc(p.name)} isn’t in ${esc(d.dept_code)}.</b> With a role on this document they’ll see all of it, including its department-only parts, and nothing else of ${esc(d.dept_code)}’s.</div>`:''};
+  f.onsubmit=async e=>{e.preventDefault();const w=f.who.value,g=w.startsWith('g:');try{await api('POST',`/api/docs/${d.id}/people`,{role:'role',role_id:+f.role.value,user_id:g?undefined:+w,group_id:g?+w.slice(2):undefined,note:f.note.value});peopleDialog()}catch(x){$('#ePpl').textContent=x.message}};
   pplWire(P,people);
 }
 function chainEditor(P,people){const d=SRV.doc;let steps=P.chain?P.chain.steps.map(x=>x.user_id):[],mode=P.chain?P.chain.mode:'order';
@@ -2810,7 +2854,7 @@ function pplWire(P,people){const el=$('#genBody');
   el.querySelectorAll('[data-shchg]').forEach(b=>b.onclick=()=>shareDialog(P.people.find(y=>y.id==b.dataset.shchg)));
   el.querySelectorAll('[data-rm]').forEach(b=>b.onclick=async()=>{if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Click to confirm';return}try{await api('DELETE',`/api/doc-people/${b.dataset.rm}`);peopleDialog()}catch(x){alert2(x)}});
   el.querySelectorAll('[data-hand]').forEach(b=>b.onclick=()=>{const x=P.people.find(y=>y.id==b.dataset.hand);
-    gen(`<h2>Hand over: ${esc(roleLab[x.role].toLowerCase())}</h2><p class="sub2">${esc(x.name)}’s place passes to someone else, with the same ${x.subs?'parts':'role'}${x.role==='expert'?' and review cycle':''}. Both of them get a notice.</p>
+    gen(`<h2>Hand over: ${esc((x.role_name||roleLab[x.role]||'').toLowerCase())}</h2><p class="sub2">${esc(x.name)}’s place passes to someone else, with the same ${x.subs?'parts':'role'}${x.role==='expert'?' and review cycle':''}. Both of them get a notice.</p>
       <form class="form" id="fHand"><label>Hand to<select name="who" required><option value="">Choose…</option>${people.filter(p=>p.id!==x.user_id).map(personOpt).join('')}</select></label><div class="err" id="eHand"></div>
       <div class="dfoot"><button type="button" id="handBack">Back</button><button class="pri">Hand over</button></div></form>`);
     $('#handBack').onclick=()=>peopleDialog();

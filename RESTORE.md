@@ -11,7 +11,7 @@ It holds everything needed to bring PACT back:
 | Inside | What it is |
 | --- | --- |
 | `manifest.json` | When it was made, by which PACT version, and how many documents, versions, people and files it has |
-| `pact.sqlite` | The whole database: every document, draft, edition, memo, review, suggestion, account and setting, and who has access to what (document roles, shares, subject-matter experts, approval chains, delegations, groups). Copied with SQLite's online backup, so it's consistent even though PACT is running |
+| `pact.sqlite` | The whole database: every document, draft, edition, memo, review, suggestion, account and setting, and who has access to what (roles and custom roles, document roles, shares, subject-matter experts, approval chains, delegations, groups). Copied with SQLite's online backup, so it's consistent even though PACT is running |
 | `uploads/` | Memo PDFs, pictures and signed copies |
 
 Backups are kept for 30 days, then deleted. Site admins can see them, make one now and download one under **Admin → Backups**. If a backup fails, or none has worked for two days, site admins get a notice (🔔, and email if set up).
@@ -57,7 +57,7 @@ Use this when the server or disk was lost, the database is damaged, or something
 
 Without Docker, stop the server, run `node tools/restore.js <file> --data <data folder>`, and start it again.
 
-A backup made before people and access (RM-21) restores fine on a newer PACT: when it starts, PACT adds the tables the backup doesn't have yet, and every document works as it did. Restoring an older backup does lose any document roles, shares, experts, approval chains, delegations and groups set up after it was made, so check the People panels of the documents you rely on.
+A backup made before people and access (RM-21) or custom roles (RM-23) restores fine on a newer PACT: when it starts, PACT adds the tables the backup doesn't have yet and gives everyone the built-in role matching their old one, so every document works as it did. Restoring an older backup does lose any document roles, shares, experts, approval chains, delegations and groups set up after it was made, so check the People panels of the documents you rely on.
 
 To restore onto a new server, set up PACT there as in the README (don't do the first-run setup), then follow the steps above. A new server needs the same `COOKIE_SECURE`, `TRUST_PROXY` and mail settings; the mail password, if it was set with `SMTP_PASS`, isn't in the backup.
 
