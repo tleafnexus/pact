@@ -409,12 +409,13 @@ function baselineDate(content) {
   return max || null;
 }
 
-async function migrate() {
+// upto: stop after that many migrations (tests use it to build an older database and upgrade it).
+async function migrate(upto) {
   if (!(await db.schema.hasTable('pact_migrations'))) {
     await db.schema.createTable('pact_migrations', t => { t.integer('n').primary(); t.string('at', 30); });
   }
   const done = new Set((await db('pact_migrations').select('n')).map(r => r.n));
-  for (let i = 0; i < migrations.length; i++) {
+  for (let i = 0; i < Math.min(migrations.length, upto || Infinity); i++) {
     if (done.has(i + 1)) continue;
     await db.transaction(async trx => {
       await migrations[i](trx);
@@ -423,4 +424,4 @@ async function migrate() {
   }
 }
 
-module.exports = { db, migrate, DATA_DIR, baselineDate };
+module.exports = { db, migrate, DATA_DIR, baselineDate, migrationCount: () => migrations.length };
