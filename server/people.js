@@ -187,6 +187,64 @@ module.exports = function mount(app, H) {
     return due < today() ? today() : due;
   };
 
+  /* ----- expert reviews (RM-21.6) -----
+     When a permanent assignment comes due, PACT opens a review for that person on the current
+     published text (an ordinary review assignment marked with expert_id and on_version), due in
+     14 days, with the usual reminders. Their answer records the review date for those parts. */
+  const EXPERT_DAYS = 14;
+  H.expertTick = async () => {
+    const t = today();
+    const rows = await db('doc_people').join('docs', 'docs.id', 'doc_people.doc_id').where('doc_people.role', 'expert').whereNull('docs.deleted_at')
+      .whereNotNull('doc_people.user_id').whereNotNull('doc_people.next_due').andWhere('doc_people.next_due', '<=', t).select('doc_people.*');
+    let opened = 0;
+    for (const r of rows) {
+      if (await db('assignments').where({ expert_id: r.id }).whereIn('status', ['open', 'submitted']).first()) continue;
+      const doc = await getDoc(r.doc_id).catch(() => null);
+      if (!doc || !doc.published_version) continue;
+      const u = await db('users').where({ id: r.user_id, active: true }).first();
+      if (!u) continue;
+      // one open review per person on a document: if they already have one on the draft, wait for it
+      if (await db('assignments').where({ doc_id: doc.id, reviewer_id: u.id, change_id: null }).whereIn('status', ['open', 'submitted']).first()) continue;
+      const { content } = await H.subReviewed(doc);
+      const have = new Set(content.secs.flatMap(x => x.subs.map(v => v.id)));
+      const subs = J(r.subs, []).filter(id => have.has(id));
+      if (!subs.length) continue;
+      const due = H.addDays(t, EXPERT_DAYS);
+      const [aid] = (await db('assignments').insert({ doc_id: doc.id, dept_id: doc.dept_id, reviewer_id: u.id, assigned_by: r.added_by, subs: JSON.stringify(subs), due_on: due,
+        note: r.note || null, status: 'open', created_at: now(), change_id: null, include_sugg: false, expert_id: r.id, on_version: doc.published_version }).returning('id')).map(x => x.id ?? x);
+      await db('audit').insert({ at: now(), user_id: null, dept_id: doc.dept_id, action: 'expert.review.open', target: `doc:${doc.id}`, detail: JSON.stringify({ who: u.username, review: aid, subsections: subs.length, due_on: due }) });
+      const L = require('./changes').labels(content), labs = subs.map(id => (L.get(id) || {}).label).filter(Boolean);
+      await N.notify(u.id, { cat: 'reviews', kind: 'review.expert', doc_id: doc.id, link: docLink(doc.id, 'expert'),
+        title: `Your regular review of ${labs.length > 4 ? labs.length + ' subsections' : labs.join(', ')} in “${doc.title}” is open: report back by ${due}`,
+        body: 'Read your parts of the published text. Send a review report, or answer “Reviewed: no changes needed”.' });
+      opened++;
+    }
+    return opened;
+  };
+  // An expert answered: record the review date for their parts, schedule the next one, and tell
+  // the approvers once every part of the document has been reviewed within the cycle.
+  H.expertDone = async (req, a, noChanges) => {
+    const doc = await getDoc(a.doc_id), subs = JSON.parse(a.subs), t = today();
+    await db('sub_reviews').where({ assignment_id: a.id }).del(); // an amended report counts once
+    await db('sub_reviews').insert(subs.map(sub => ({ doc_id: doc.id, sub, reviewed_on: t, user_id: req.user.id, assignment_id: a.id, no_changes: !!noChanges, created_at: now() })));
+    const row = await db('doc_people').where({ id: a.expert_id }).first();
+    if (row) await db('doc_people').where({ id: row.id }).update({ next_due: H.addMonths(t, cycleOf(row, doc)) });
+    await audit(req, doc.dept_id, noChanges ? 'expert.review.no_changes' : 'expert.review.report', `doc:${doc.id}`, { review: a.id, subsections: subs.length });
+    await H.checkCycle(doc);
+  };
+  H.checkCycle = async doc => {
+    const { start, content, sr } = await H.subReviewed(doc);
+    if (!start || !content) return false;
+    const recent = sr.filter(r => r.reviewed_on >= start);
+    if (!recent.length) return false;
+    const all = content.secs.flatMap(x => x.subs);
+    if (!all.every(u => recent.some(r => r.sub === u.id) || (u.date && u.date > start))) return false;
+    const dates = await H.docDates(doc, doc.published_version);
+    await N.once(`cycle-ready:${doc.id}:${dates.edition}`, async () => N.notify(await N.docMembers(doc, 'approver'), { cat: 'drafts', kind: 'doc.review_ready', doc_id: doc.id, link: docLink(doc.id),
+      title: `Every subsection of “${doc.title}” has been reviewed since ${start}: it’s ready to be marked as fully reviewed`, body: 'Open History and choose “Mark as fully reviewed”, or publish the draft with “This was a full review” ticked if the reviews led to changes.' }));
+    return true;
+  };
+
   /* ----- approval chain (RM-21.3) -----
      steps: the approvers who must all approve, in order or in any order. They must already be
      approvers of the document (in the department or on the People panel). Changing the chain clears

@@ -141,7 +141,11 @@ async function ctxDoc(req, id, cid) {
   // A review assignment lets someone read the draft it's on (the full draft, or one change draft),
   // never edit it, until the review closes.
   const asg = await db('assignments').where({ doc_id: doc.id, reviewer_id: req.user.id, change_id: cid ? Number(cid) : null }).whereIn('status', ['open', 'submitted']).first();
-  if (asg) { acc.assignment = { ...asg, subs: JSON.parse(asg.subs) }; acc.readDraft = true; acc.any = true; }
+  if (asg) {
+    acc.assignment = { ...asg, subs: JSON.parse(asg.subs) }; acc.any = true;
+    // an expert review (RM-21.6) is of the published text; other reviews are of the draft
+    if (asg.on_version) acc.readPublished = acc.readPublished || !!doc.published_version; else acc.readDraft = true;
+  }
   if (!acc.any) fail(404, 'Document not found.');
   return { doc, ctx, acc };
 }
@@ -405,15 +409,15 @@ app.get('/api/docs/:id', wrap(async (req, res) => {
   let memos = await memosOf(doc.id);
   let filtered = false;
   {
-    const extra = (view === 'draft' || view === 'change') && acc.assignment ? acc.assignment.subs : [];
+    const extra = acc.assignment && (view === 'draft' || view === 'change' || acc.assignment.on_version) ? acc.assignment.subs : [];
     const f = visibleTo(acc, content, extra);
     if (f.filtered) { content = f.content; memos = filterMemos(memos, f.hidden); filtered = true; if (base) base = visibleTo(acc, base, extra).content; }
   }
   const dept = await db('departments').where({ id: doc.dept_id }).first();
   let assignment = null;
-  if ((view === 'draft' || view === 'change') && acc.assignment) {
+  if (acc.assignment && (acc.assignment.on_version ? view === 'published' : view === 'draft' || view === 'change')) {
     const a = acc.assignment, by = await names([a.assigned_by]);
-    assignment = { id: a.id, subs: a.subs, due_on: a.due_on, note: a.note, status: a.status, include_sugg: !!a.include_sugg, report: a.report ? JSON.parse(a.report) : null, submitted_at: a.submitted_at, assigned_by: by[a.assigned_by] || '' };
+    assignment = { id: a.id, subs: a.subs, due_on: a.due_on, note: a.note, status: a.status, include_sugg: !!a.include_sugg, expert: !!a.expert_id, on_version: a.on_version || null, report: a.report ? JSON.parse(a.report) : null, submitted_at: a.submitted_at, assigned_by: by[a.assigned_by] || '' };
   }
   const nm = await names([doc.submitted_by, doc.updated_by]);
   res.json({
@@ -553,7 +557,8 @@ async function purgeDoc(doc, req) {
    until the draft is published; then the reviews close and stay with that version. */
 const RATINGS = ['none', 'minor', 'careful'];
 async function closeAssignments(docId, version, cid) {
-  await db('assignments').where({ doc_id: docId, change_id: cid || null }).whereIn('status', ['open', 'submitted']).update({ status: 'closed', closed_at: now(), version });
+  // An expert's regular review (RM-21.6) is of the published text, not this draft: it stays open until they answer.
+  await db('assignments').where({ doc_id: docId, change_id: cid || null }).whereIn('status', ['open', 'submitted']).where(q => q.whereNull('expert_id').orWhere('status', 'submitted')).update({ status: 'closed', closed_at: now(), version });
 }
 // Every paragraph and list item in the draft: id -> { sub, node }.
 function blockIndex(draft) {
@@ -596,7 +601,7 @@ async function assignmentOut(a, acc) {
   const ctx = await makeCtx(await db('users').where({ id: a.reviewer_id }).first());
   return { id: a.id, reviewer_id: a.reviewer_id, reviewer: nm[a.reviewer_id] || '', assigned_by: nm[a.assigned_by] || '', subs: JSON.parse(a.subs), due_on: a.due_on, note: a.note,
     status: a.status, report: a.report ? JSON.parse(a.report) : null, created_at: a.created_at, submitted_at: a.submitted_at, closed_at: a.closed_at, version: a.version,
-    outside: rankIn(ctx, a.dept_id) === 0, include_sugg: !!a.include_sugg, change_id: a.change_id };
+    outside: rankIn(ctx, a.dept_id) === 0, include_sugg: !!a.include_sugg, change_id: a.change_id, expert: !!a.expert_id, on_version: a.on_version || null, no_changes: !!(a.report && JSON.parse(a.report).no_changes) };
 }
 // People an approver can pick as a reviewer.
 app.get('/api/people', wrap(async (req, res) => {
@@ -643,7 +648,7 @@ app.get('/api/assignments/mine', wrap(async (req, res) => {
   const u = need(req);
   const rows = await db('assignments').join('docs', 'docs.id', 'assignments.doc_id').join('departments', 'departments.id', 'assignments.dept_id')
     .where({ 'assignments.reviewer_id': u.id }).whereIn('assignments.status', ['open', 'submitted']).whereNull('docs.deleted_at')
-    .select('assignments.id', 'assignments.doc_id', 'assignments.change_id', 'assignments.subs', 'assignments.due_on', 'assignments.status', 'docs.title', 'departments.code');
+    .select('assignments.id', 'assignments.doc_id', 'assignments.change_id', 'assignments.subs', 'assignments.due_on', 'assignments.status', 'assignments.expert_id', 'docs.title', 'departments.code');
   res.json(rows.map(r => ({ ...r, subs: JSON.parse(r.subs).length })));
 }));
 app.put('/api/assignments/:aid', wrap(async (req, res) => {
@@ -651,15 +656,28 @@ app.put('/api/assignments/:aid', wrap(async (req, res) => {
   const a = await db('assignments').where({ id: Number(req.params.aid) }).first();
   if (!a || !['open', 'submitted'].includes(a.status)) fail(404, 'That review is closed or doesn’t exist.');
   const subs = JSON.parse(a.subs);
+  if (a.reviewer_id === u.id && req.body.no_changes) {
+    // RM-21.6: an expert's "Reviewed: no changes needed" records the review date and closes the review.
+    if (!a.expert_id) fail(400, 'Only a subject-matter expert’s regular review can be answered this way.');
+    if (a.status !== 'open') fail(409, 'You’ve already sent a report for this review.');
+    const doc = await getDoc(a.doc_id);
+    await db('assignments').where({ id: a.id }).update({ report: JSON.stringify({ overall: 'Reviewed: no changes needed.', notes: {}, no_changes: true }), status: 'closed', submitted_at: now(), closed_at: now(), version: a.on_version });
+    await H.expertDone(req, a, true);
+    await N.notify(await N.docMembers(doc, 'approver'), { cat: 'reviews', kind: 'review.no_changes', actor: u.id, doc_id: a.doc_id, link: docLink(a.doc_id),
+      title: `${u.name} reviewed ${subs.length} subsection${subs.length > 1 ? 's' : ''} of “${doc.title}”: no changes needed` });
+    return res.json({ ok: true, status: 'closed' });
+  }
   if (a.reviewer_id === u.id && req.body.report) {
     // The reviewer saves or sends their report; they can amend it until the draft is published.
     const doc = await getDoc(a.doc_id), t = await target(doc, a.change_id, { open: false });
-    const report = cleanReport(req.body.report, subs, t.content, a.report ? JSON.parse(a.report) : null), send = !!req.body.submit || a.status === 'submitted';
+    const text = a.on_version ? await versionContent(doc.id, a.on_version) : t.content;
+    const report = cleanReport(req.body.report, subs, text, a.report ? JSON.parse(a.report) : null), send = !!req.body.submit || a.status === 'submitted';
     await db('assignments').where({ id: a.id }).update({ report: JSON.stringify(report), status: send ? 'submitted' : 'open', submitted_at: send ? (a.submitted_at && !req.body.submit ? a.submitted_at : now()) : null });
     if (req.body.submit) {
       await audit(req, a.dept_id, a.status === 'submitted' ? 'review.amend' : 'review.submit', `doc:${a.doc_id}`);
+      if (a.expert_id && a.status !== 'submitted') await H.expertDone(req, a, false);
       const ns = Object.values(report.notes || {}).reduce((t, n) => t + (n.sugg || []).length, 0);
-      await N.notify(a.assigned_by, { cat: ns ? 'suggestions' : 'reviews', kind: a.status === 'submitted' ? 'review.amended' : 'review.sent', actor: u.id, doc_id: a.doc_id, link: docLinkC(a.doc_id, a.change_id, 'reviews'),
+      await N.notify(a.expert_id ? [a.assigned_by, ...(await N.docMembers(doc, 'approver'))] : a.assigned_by, { cat: ns ? 'suggestions' : 'reviews', kind: a.status === 'submitted' ? 'review.amended' : 'review.sent', actor: u.id, doc_id: a.doc_id, link: docLinkC(a.doc_id, a.change_id, 'reviews'),
         title: `${u.name} ${a.status === 'submitted' ? 'changed their' : 'sent their'} review report on “${doc.title}”${ns ? ` with ${ns} suggested change${ns > 1 ? 's' : ''}` : ''}` });
     }
     return res.json({ ok: true, status: send ? 'submitted' : 'open', report });
@@ -889,7 +907,7 @@ app.post('/api/docs/:id/publish', wrap(async (req, res) => {
   const { list } = await reviewState(doc, draft);
   if (D.J(doc.conflicts, []).length) fail(409, 'Some subsections were also changed by a change draft that was published. Choose which text to keep in each before publishing.');
   // Reviews still waiting for a report don't block publishing, but the approver confirms first.
-  const waiting = await db('assignments').where({ doc_id: doc.id, status: 'open', change_id: null }).select('reviewer_id', 'due_on');
+  const waiting = await db('assignments').where({ doc_id: doc.id, status: 'open', change_id: null }).whereNull('expert_id').select('reviewer_id', 'due_on');
   if (waiting.length && !req.body.ignore_open_reviews) {
     const nm = await names(waiting.map(w => w.reviewer_id));
     return res.status(409).json({ error: `${waiting.length} review${waiting.length > 1 ? 's haven’t' : ' hasn’t'} been sent back yet.`, open_reviews: waiting.map(w => ({ name: nm[w.reviewer_id] || '', due_on: w.due_on })) });
@@ -1938,7 +1956,7 @@ app.get('/vendor/paged.js', (req, res) => { res.setHeader('Cache-Control', 'publ
 app.use(express.static(path.join(__dirname, '..', 'public'), { index: 'index.html', maxAge: 0 }));
 
 if (require.main === module) {
-  migrate().then(() => { app.listen(PORT, () => console.log(`PACT listening on port ${PORT}`)); N.startScheduler(); setTimeout(purgeOld, 60e3); setInterval(purgeOld, 6 * 3600e3); setInterval(() => peopleTick().catch(e => console.error('people:', e.message)), 5 * 60e3);
+  migrate().then(() => { app.listen(PORT, () => console.log(`PACT listening on port ${PORT}`)); N.startScheduler(); setTimeout(purgeOld, 60e3); setInterval(purgeOld, 6 * 3600e3); setTimeout(() => peopleTick().catch(e => console.error('people:', e.message)), 75e3); setInterval(() => peopleTick().catch(e => console.error('people:', e.message)), 5 * 60e3);
     setTimeout(() => B.tick(N).catch(e => console.error('backup:', e.message)), 90e3); setInterval(() => B.tick(N).catch(e => console.error('backup:', e.message)), 5 * 60e3); })
     .catch(e => { console.error(e); process.exit(1); });
 }

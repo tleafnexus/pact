@@ -400,3 +400,60 @@ test('RM-21.5: making someone the subject-matter expert for chosen parts, with a
   assert.equal((await D('DELETE', `/api/doc-people/${r2.body.id}`)).status, 200);
   assert.match((await notes('pete'))[0].title, /removed your subject-matter expert on “Training Guide”/);
 });
+
+/* ---------------- RM-21.6 expert reviews ---------------- */
+const { peopleTick } = require('../server/index.js');
+test('RM-21.6: a due expert review opens on the published text; the expert reports back', async () => {
+  assert.equal((await U.dora.c('PUT', `/api/doc-people/${kx}`, { next_due: dayPlus(0) })).status, 200);
+  await peopleTick();
+  const n = (await notes('keith'))[0];
+  assert.match(n.title, /Your regular review of 2\.1, 2\.2 in “Training Guide” is open: report back by/);
+  assert.equal(n.link, `#doc-${docId}-expert`);
+  await peopleTick();
+  assert.equal((await db('assignments').whereNotNull('expert_id')).length, 1, 'only one at a time');
+  const mine = (await U.keith.c('GET', '/api/assignments/mine')).body;
+  assert.equal(mine.length, 1); assert.ok(mine[0].expert_id);
+  // Keith is an editor: his default view is the draft, but the review is of the published text
+  assert.equal((await get(U.keith.c)).body.assignment, null);
+  const d = (await get(U.keith.c, '?view=published')).body;
+  assert.equal(d.assignment.expert, true); assert.deepEqual(d.assignment.subs, ['u4', 'u5']); assert.ok(d.assignment.on_version);
+  // a draft publish in the meantime doesn't close it, or wait for it
+  assert.equal((await edit(U.ella.c, c => { subOf(c, 'u1').blocks[0].text = 'Hire well, train well.'; })).status, 200);
+  assert.equal((await U.dora.c('POST', `/api/docs/${docId}/publish`, { approve_rest: true })).status, 200, 'not held up by the open expert review');
+  assert.equal((await db('assignments').whereNotNull('expert_id').first()).status, 'open');
+  // the report, with a suggested change to the published wording
+  const a = d.assignment;
+  const r = await U.keith.c('PUT', `/api/assignments/${a.id}`, { submit: true, report: { overall: 'Mostly current.', notes: { u5: { rating: 'minor', text: 'QA counts changed', sugg: [{ block: 'u5b', text: 'Check fifteen calls a month.', why: 'New QA standard' }] } } } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.ok((await notes('dora')).some(x => /Keith QA sent their review report on “Training Guide” with 1 suggested change/.test(x.title)), 'approvers hear');
+  const k = (await U.dora.c('GET', `/api/docs/${docId}/people`)).body.people.find(x => x.id === kx);
+  assert.equal(k.last_reviewed, dayPlus(0)); assert.equal(k.next_due, monthsPlus(dayPlus(0), 6));
+  // the approver sees it with the reviews, and can accept the suggestion into the draft
+  const L = (await U.dora.c('GET', `/api/docs/${docId}/assignments`)).body;
+  const ea = L.find(x => x.expert);
+  assert.ok(ea && ea.on_version);
+  const sg = ea.report.notes.u5.sugg[0];
+  assert.equal((await U.dora.c('POST', `/api/assignments/${ea.id}/suggestions/${sg.id}`, { action: 'accept' })).status, 200);
+  assert.equal(subOf((await get(U.dora.c)).body.content, 'u5').blocks[0].text, 'Check fifteen calls a month.');
+});
+
+test('RM-21.6: “Reviewed: no changes needed”, and the approver hears when the whole document is reviewed', async () => {
+  // a one-time review can't be answered that way
+  const once = await U.dora.c('POST', `/api/docs/${docId}/assignments`, { reviewer_id: U.pat.id, subs: ['u1'] });
+  assert.equal((await U.pat.c('PUT', `/api/assignments/${once.body.id}`, { no_changes: true })).status, 400);
+  await U.dora.c('DELETE', `/api/assignments/${once.body.id}`);
+  // cover the rest of the document with an expert, due now
+  const r = await U.dora.c('POST', `/api/docs/${docId}/people`, { role: 'expert', user_id: U.pat.id, subs: ['u1', 'u2', 'u3'], next_due: dayPlus(0) });
+  assert.equal(r.status, 200);
+  await peopleTick();
+  const a = (await get(U.pat.c, '?view=published')).body.assignment;
+  assert.ok(a && a.expert);
+  assert.equal((await U.pat.c('PUT', `/api/assignments/${a.id}`, { no_changes: true })).status, 200);
+  assert.equal((await U.pat.c('PUT', `/api/assignments/${a.id}`, { no_changes: true })).status, 404, 'closed');
+  assert.ok((await notes('dora')).some(x => /Pat Lee reviewed 3 subsections of “Training Guide”: no changes needed/.test(x.title)));
+  assert.ok((await notes('dora')).some(x => x.kind === 'doc.review_ready' && /Every subsection of “Training Guide” has been reviewed since .*: it’s ready to be marked as fully reviewed/.test(x.title)));
+  const rows = await db('sub_reviews').where({ doc_id: docId, no_changes: true });
+  assert.deepEqual(rows.map(x => x.sub).sort(), ['u1', 'u2', 'u3']);
+  const log = (await A('GET', '/api/audit')).body.map(x => x.action);
+  assert.ok(log.includes('expert.review.open') && log.includes('expert.review.report') && log.includes('expert.review.no_changes'));
+});
