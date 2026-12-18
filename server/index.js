@@ -1967,6 +1967,7 @@ const H = { wrap, need, fail, str, isDate, now, audit, ctxDoc, getDoc, names, do
 require('./dashboard')(app, H);
 require('./people')(app, H);
 require('./roles')(app, H);
+require('./theme')(app, H);
 
 /* ---------------- errors, static files ---------------- */
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
