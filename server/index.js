@@ -444,6 +444,7 @@ app.get('/api/docs/:id', wrap(async (req, res) => {
     shared: acc.onlySubs ? 'parts' : acc.share && !acc.member && !acc.docRole ? 'whole' : null,
     coverage: acc.edit && !acc.assignment ? await H.coverage(doc) : undefined,
     following: !!(await db('follows').where({ doc_id: doc.id, user_id: req.user.id }).first()),
+    pinned: !!(await db('pins').where({ doc_id: doc.id, user_id: req.user.id }).first()),
     suggestions: await suggestionsFor(req, doc, acc, view),
     can_suggest: !!doc.published_version && (acc.readPublished || acc.member),
   });
@@ -1962,7 +1963,8 @@ app.post('/api/admin/mail/test', wrap(async (req, res) => {
 }));
 
 /* ---------------- RM-21 people and access (server/people.js) ---------------- */
-const H = { wrap, need, fail, str, isDate, now, audit, ctxDoc, getDoc, names, docLink, docLinkC, target, versionContent, docDates, addDays, addMonths, reviewsOf, today, cidOf, adminDepts, mustAdmin, setDeptRole, uid, B };
+const H = { wrap, need, fail, str, isDate, now, audit, ctxDoc, getDoc, names, docLink, docLinkC, target, versionContent, docDates, addDays, addMonths, reviewsOf, today, cidOf, adminDepts, mustAdmin, setDeptRole, uid, B, memosOf, chainView, versionState, enumLabel };
+require('./dashboard')(app, H);
 require('./people')(app, H);
 require('./roles')(app, H);
 

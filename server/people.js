@@ -303,14 +303,15 @@ module.exports = function mount(app, H) {
           next_due: r.next_due, overdue: !!(open && open.status === 'open' && open.due_on && open.due_on < t), due: !!(r.next_due && r.next_due <= t), review: open ? { status: open.status, due_on: open.due_on } : null, flag: FLAG_TEXT(r.flag), cycle: cycleOf(r, doc) });
       }
       const missing = [...map.keys()].filter(id => !covered.has(id));
-      if (missing.length) gaps.push({ doc_id: doc.id, title: doc.title, total: map.size, parts: missing.map(id => ({ label: (L.get(id) || {}).label, title: (L.get(id) || {}).text })) });
+      if (missing.length) gaps.push({ doc_id: doc.id, title: doc.title, total: map.size, has_experts: rows.length > 0, parts: missing.map(id => ({ label: (L.get(id) || {}).label, title: (L.get(id) || {}).text })) });
     }
     return { dept: { id: dp.id, code: dp.code, name: dp.name }, experts: list, uncovered: gaps };
   };
 
   /* ----- RM-24.1 Needs attention: what's waiting in the departments this person looks after ----- */
-  app.get('/api/admin/attention', wrap(async (req, res) => {
-    const u = need(req), ctx = await makeCtx(u, { noDelegation: true });
+  app.get('/api/admin/attention', wrap(async (req, res) => { res.json({ items: await H.attentionFor(need(req)) }); }));
+  H.attentionFor = async u => {
+    const ctx = await makeCtx(u, { noDelegation: true });
     const depts = await db('departments').orderBy('code');
     const has = (d, p) => deptPerms(ctx, d.id).has(p);
     const items = [];
@@ -324,7 +325,8 @@ module.exports = function mount(app, H) {
     for (const d of depts.filter(x => has(x, 'people'))) {
       // experts: overdue reviews, and parts nobody looks after
       const c = await H.deptCoverage(d);
-      const late = c.experts.filter(x => x.overdue).length, gaps = c.uncovered.reduce((t, g) => t + g.parts.length, 0);
+      // parts with no expert count only on documents that use experts at all
+      const late = c.experts.filter(x => x.overdue).length, gaps = c.uncovered.filter(g => g.has_experts).reduce((t, g) => t + g.parts.length, 0);
       add('experts', d, late, `${late} subject-matter expert review${late > 1 ? 's are' : ' is'} overdue`, '#admin/documents/experts');
       add('uncovered', d, gaps, `${gaps} subsection${gaps > 1 ? 's have' : ' has'} no subject-matter expert`, '#admin/documents/experts');
       // places of people who were turned off or left
@@ -346,8 +348,8 @@ module.exports = function mount(app, H) {
       const nf = Number(failed[0].n);
       add('mail', null, nf, `${nf} email${nf > 1 ? 's' : ''} couldn’t be sent in the last week`, '#admin/site/mail');
     }
-    res.json({ items });
-  }));
+    return items;
+  };
 
   /* ----- RM-24.4 My access: the "Who has access" view of yourself, read-only ----- */
   app.get('/api/me/access', wrap(async (req, res) => {

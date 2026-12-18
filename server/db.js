@@ -417,6 +417,17 @@ const migrations = [
       if (h && 'coverDue' in h) { delete h.coverDue; await k('departments').where({ id: d.id }).update({ header_default: JSON.stringify(h) }); }
     }
   },
+  // RM-25 dashboard: when each person last visited (so "What's changed since your last visit" has a
+  // start), and the documents they pinned.
+  async function dashboard(k) {
+    await k.schema.alterTable('users', t => { t.string('visit_at', 30).nullable(); t.string('visit_prev', 30).nullable(); });
+    await k.schema.createTable('pins', t => {
+      t.integer('user_id').notNullable().references('users.id').onDelete('CASCADE');
+      t.integer('doc_id').notNullable().references('docs.id').onDelete('CASCADE');
+      t.string('at', 30).notNullable();
+      t.primary(['user_id', 'doc_id']);
+    });
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.
