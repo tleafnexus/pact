@@ -160,6 +160,15 @@ module.exports = function mount(app, H) {
         link: first.version > 1 && !onlyReview ? `#doc-${did}-since-${first.version - 1}` : `#doc-${did}`, dept: doc.dept_code, at: last.effective_on || last.published_at });
     }
     changed.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    // RM-26: changes you're asked to confirm you've read (new joiners are asked here too)
+    if (!req.viewAs && H.ackSyncJoiners) await H.ackSyncJoiners(u);
+    const acks = [];
+    for (const a of (H.acksOf ? await H.acksOf(u) : []).filter(a => !a.acked_at).sort((x, y) => x.due_on.localeCompare(y.due_on))) {
+      const soonDue = a.due_on <= addDays(T, 2);
+      acks.push({ title: a.title, sub: `${a.label} · ${a.overdue ? `was due ${a.due_on}` : `due ${a.due_on}`}`, tag: a.overdue ? 'Overdue' : null, warn: a.overdue || soonDue, link: `#doc-${a.doc_id}-ack-${a.id}`, at: a.due_on });
+      const c = changed.find(x => x.link && x.link.startsWith(`#doc-${a.doc_id}`) && !x.ack);
+      if (c) Object.assign(c, { tag: 'Confirm you’ve read it', ack: true, link: `#doc-${a.doc_id}-ack-${a.id}` });
+    }
     // Your suggestions: open ones, and those decided in the last 30 days.
     const STATUS = { open: 'Waiting for a decision', accepted: 'Accepted', modified: 'Accepted with changes', done: 'Handled in the draft', declined: 'Declined', withdrawn: 'Withdrawn' };
     const mySg = await db('suggestions').join('docs', 'docs.id', 'suggestions.doc_id').where({ 'suggestions.user_id': u.id }).whereNull('docs.deleted_at')
@@ -178,6 +187,7 @@ module.exports = function mount(app, H) {
     if (attn.length) cards.push(card('attention', 'Needs attention', attn, { action: true, more: '#admin' }));
     if (signoff.length) cards.push(card('signoff', 'Waiting for your sign-off', signoff, { action: true }));
     if (sentBack.length) cards.push(card('sentback', 'Sent back to you', sentBack, { action: true }));
+    if (acks.length) cards.push(card('acks', 'Confirm you’ve read', acks, { action: true }));
     if (reviews.length) cards.push(card('reviews', 'Reviews for you', reviews, { action: reviews.some(r => !r.tag || r.tag === 'Overdue') }));
     if (expert.length) cards.push(card('expert', 'Your parts as subject-matter expert', expert, { action: true }));
     if (reports.length) cards.push(card('reports', 'Review reports that came back', reports, { action: true }));

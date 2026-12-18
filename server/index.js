@@ -451,7 +451,7 @@ app.get('/api/docs/:id', wrap(async (req, res) => {
       baseline_fixable: acc.approve && view === 'draft' ? await baselineFixable(doc) : undefined },
     view, version, versionInfo, rev: view === 'draft' ? doc.draft_rev : view === 'change' ? change.rev : null, base, review, assignment, change, conflicts,
     can: { edit: acc.edit && (view === 'draft' ? doc.draft_state === 'editing' : view === 'change' ? change.state === 'editing' : false), approve: acc.approve, delete: acc.delete, settings: acc.settings, readDraft: acc.readDraft, memos: acc.memoWrite, memo_decide: acc.memoDecide, suggestions: acc.suggestions, reviews: acc.reviews, decide: acc.approve, member: acc.member,
-      assign: acc.reviews && (view === 'draft' || (view === 'change' && SUB_STATE[change.state])), changes: acc.edit && !!doc.latest_version, people: acc.people, acting_for: !acc.ownApprove && acc.delegatedFor.length ? acc.delegatedFor[0].name : null },
+      assign: acc.reviews && (view === 'draft' || (view === 'change' && SUB_STATE[change.state])), changes: acc.edit && !!doc.latest_version, people: acc.people, acks: (acc.approve || acc.people) && !!(await db('ack_reqs').where({ doc_id: doc.id }).first()), acting_for: !acc.ownApprove && acc.delegatedFor.length ? acc.delegatedFor[0].name : null },
     dates: await docDates(doc, view === 'draft' || view === 'change' ? doc.latest_version : version),
     changes: acc.member ? await openChanges(doc) : undefined,
     review_months: doc.review_months, adopted_on: acc.settings ? doc.adopted_on : undefined,
@@ -927,6 +927,9 @@ app.post('/api/docs/:id/publish', wrap(async (req, res) => {
   const act = actingFor(acc, req.body.for);
   if (act.error) fail(403, act.error);
   req.act = act;
+  // RM-26: check the acknowledgment choice before anything is published
+  const ak = req.body.ack;
+  if (ak && ak.require && !ak.all && !(ak.roles || []).length && !(ak.groups || []).length) fail(400, 'Choose who has to acknowledge: the whole department, or at least one role or group.');
   const cid = cidOf(req);
   if (cid) return publishChange(req, res, doc, cid);
   const draft = JSON.parse(doc.draft);
@@ -975,7 +978,8 @@ app.post('/api/docs/:id/publish', wrap(async (req, res) => {
     });
     await audit(req, doc.dept_id, 'doc.baseline', `doc:${doc.id}`, { subsections: list.length, note, filled, fill_by: fillBy || undefined, fill_on: fillOn || undefined });
     await closeAssignments(doc.id, version);
-    return res.json({ version, changed: list.length, baseline: true, filled });
+    const ack = await H.ackAfterPublish(req, doc, version);
+    return res.json({ version, changed: list.length, baseline: true, filled, ack });
   }
   // RM-19: no empty publishes. Until header changes live outside the draft (RM-14), a change to the
   // header template, section titles or works cited still counts as something to publish.
@@ -1017,7 +1021,8 @@ app.post('/api/docs/:id/publish', wrap(async (req, res) => {
   const fresh = await getDoc(doc.id);
   await N.notify([...(await N.followersOf(fresh)), ...inputBy, doc.submitted_by], { cat: 'following', kind: 'doc.published', actor: req.user.id, doc_id: doc.id, link: docLink(doc.id),
     title: `${enumLabel(num.edition, num.change_no)} of “${doc.title}” was published${eff ? `; it takes effect ${eff}` : ''}`, body: note || null });
-  res.json({ version, ...num, changed: list.length, effective_on: eff });
+  const ack = await H.ackAfterPublish(req, doc, version);
+  res.json({ version, ...num, changed: list.length, effective_on: eff, ack });
 }));
 
 // RM-10.3, from the full draft's side: a newly published full version changed subsections that an
@@ -1100,7 +1105,8 @@ async function publishChange(req, res, doc, cid) {
     title: `${enumLabel(num.edition, num.change_no)} of “${doc.title}” (${t.title}) was published${eff ? `; it takes effect ${eff}` : ''}`, body: note || null });
   if (conflicts.length) await N.notify(await N.docMembers(doc, 'edit'), { cat: 'drafts', kind: 'draft.conflict', actor: req.user.id, doc_id: doc.id, link: docLink(doc.id),
     title: `The change “${t.title}” was published, and the full draft of “${doc.title}” had also changed ${conflicts.length === 1 ? 'one of its subsections' : 'some of its subsections'}: choose which text to keep` });
-  res.json({ version, ...num, changed: list.length, effective_on: eff, conflicts: conflicts.length, memo_rescinded: !!memo });
+  const ack = await H.ackAfterPublish(req, doc, version);
+  res.json({ version, ...num, changed: list.length, effective_on: eff, conflicts: conflicts.length, memo_rescinded: !!memo, ack });
 }
 
 /* ---------------- suggested changes from readers (RM-09) ----------------
@@ -1991,6 +1997,7 @@ require('./people')(app, H);
 require('./roles')(app, H);
 require('./theme')(app, H);
 VA.mount(app, H);
+require('./acks').mount(app, H);
 
 /* ---------------- errors, static files ---------------- */
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
@@ -2010,5 +2017,5 @@ if (require.main === module) {
     .catch(e => { console.error(e); process.exit(1); });
 }
 // RM-21 scheduled work: delegation start and end notices; expert reviews coming due.
-async function peopleTick() { await H.delegationTick(); await H.shareTick(); if (H.expertTick) await H.expertTick(); }
+async function peopleTick() { await H.delegationTick(); await H.shareTick(); if (H.expertTick) await H.expertTick(); if (H.ackTick) await H.ackTick(); }
 module.exports = { app, migrate, purgeOld, peopleTick };

@@ -72,6 +72,8 @@ label.btnlike{display:inline-flex;align-items:center;min-height:36px;padding:6px
 button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disabled{opacity:.45;cursor:not-allowed}
 .reqnote{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:12px 16px;margin:0 0 20px;border-radius:var(--rad);background:var(--warn);color:var(--warnt);border:1px solid var(--warnl)}
 #shell.on{display:block}
+#ackBar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:45;width:min(920px,calc(100vw - 24px));display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:12px 16px;border-radius:var(--rad);background:var(--raised);color:var(--ink);border-left:5px solid var(--att);box-shadow:0 8px 28px rgba(0,0,0,.28);font-size:15px}#ackBar span{flex:1 1 380px}@media print{#ackBar{display:none!important}}
+.ackf{border:0;padding:0;margin:4px 0 0}.ackf #ackOpts{margin:8px 0 0 28px;display:grid;gap:8px}.ackpick{margin-left:28px;display:grid;gap:4px}
 #vaBar{position:sticky;top:0;z-index:60;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:center;padding:8px 16px;background:var(--att);color:var(--onatt);font-size:15px}#vaBar button{background:var(--raised);color:var(--ink);border-color:transparent;min-height:32px;padding:3px 14px;font-weight:600}#vaBar .vaw{opacity:.95}
 @media print{#vaBar{display:none!important}}
 .tstrip{display:inline-flex;align-items:center;gap:2px}.tstrip i{display:inline-block;width:16px;height:16px;border-radius:4px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}.tstrip b{width:10px}.thed{display:grid;grid-template-columns:minmax(260px,330px) minmax(0,1fr);gap:22px;align-items:start}@media(max-width:980px){.thed{grid-template-columns:1fr}}.thform{position:sticky;top:12px}.tbase{display:flex!important;justify-content:space-between;align-items:center;gap:10px;color:var(--ink)!important}.tcol{display:inline-flex;gap:6px;align-items:center;flex:none}.tcol input[type=color]{width:38px;height:34px;padding:2px;cursor:pointer}.tcol input[type=text]{width:84px;font:14px ui-monospace,Menlo,monospace;padding:6px}.tfine summary{cursor:pointer;font-weight:600;color:var(--ink)}.tfine h4{margin:12px 0 6px}.tfgrid{display:grid;gap:6px}.tfgrid label{display:flex!important;justify-content:space-between;align-items:center;gap:8px;font-size:13px}.thpv{display:grid;gap:14px}.tpv{background:var(--bg);color:var(--ink);border-radius:var(--rad);overflow:hidden;box-shadow:0 0 0 1px rgba(127,127,127,.35);font-size:15px}.tpvlab{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;padding:4px 12px;background:var(--conc);color:var(--mut)}.tpv .sh-top{padding:8px 14px}.tpv .sh-top h1{font-size:18px}.tpvbody{padding:10px 16px 16px}.tpv .cards{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));margin:0 0 14px}.tpv .tabs{margin:0 0 12px}.tpvdlg{max-width:440px;padding:16px;box-shadow:0 6px 24px rgba(0,0,0,.25)}
@@ -1504,6 +1506,51 @@ function setTheme(t,save=true){const r=document.documentElement;if(t)r.dataset.t
   if(save&&typeof ME!=='undefined'&&ME)api('PUT','/api/me/prefs',{theme:t||null}).then(()=>{ME.user.theme=t||null}).catch(()=>{})}
 document.addEventListener('click',e=>{if(e.target.closest('#bTheme,[data-theme-btn]')){const i=THEMES.indexOf(curTheme());setTheme(THEMES[(i+1)%3])}});
 setTimeout(()=>setTheme(curTheme(),false));
+/* RM-26 read and acknowledge */
+const plusDays=n=>{const t=new Date();t.setDate(t.getDate()+n);return new Date(t-t.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+// The "Require acknowledgment" part of the publish dialogs.
+const ackFields=()=>`<fieldset class="ackf"><label class="chk"><input type="checkbox" name="ackReq"> <span><b>Require acknowledgment.</b> People confirm they’ve read and understand this change. You can see who has, and remind those who haven’t.</span></label><div id="ackOpts" hidden></div></fieldset>`;
+function wireAck(f){if(!f.ackReq)return;f.ackReq.onchange=async()=>{const o=$('#ackOpts');o.hidden=!f.ackReq.checked;if(!f.ackReq.checked||o.dataset.loaded)return;o.dataset.loaded=1;o.textContent='Loading…';
+  try{const x=await api('GET',`/api/docs/${SRV.doc.id}/ack-options`);
+    o.innerHTML=`<div class="ackwho"><label class="chk"><input type="radio" name="ackWho" value="all" checked> <span>Everyone in ${esc(SRV.doc.dept_code)} who can read it (${x.everyone})</span></label>
+      <label class="chk"><input type="radio" name="ackWho" value="some"${x.roles.length+x.groups.length?'':' disabled'}> <span>Only these roles and groups:</span></label>
+      <div class="ackpick" hidden>${x.roles.map(r=>`<label class="chk"><input type="checkbox" data-ackr="${r.id}"> <span>${esc(r.name)} <span class="mut13">(${r.count})</span></span></label>`).join('')}${x.groups.map(g=>`<label class="chk"><input type="checkbox" data-ackg="${g.id}"> <span>Group “${esc(g.name)}” <span class="mut13">(${g.count})</span></span></label>`).join('')}</div></div>
+      <label>Due by<input type="date" name="ackDue" value="${plusDays(14)}" min="${today()}" required></label>
+      <label class="chk"><input type="checkbox" name="ackOnb"${x.onboard?' checked':''}> <span>Also ask people who join later (a setting for this document)</span></label>`;
+    f.querySelectorAll('[name=ackWho]').forEach(r=>r.onchange=()=>{o.querySelector('.ackpick').hidden=f.ackWho.value!=='some'})}catch(x){o.innerHTML=`<p class="err">${esc(x.message)}</p>`}}}
+function ackBody(f){if(!f.ackReq||!f.ackReq.checked||!f.ackWho)return{};const all=f.ackWho.value==='all';
+  return{ack:{require:true,all,roles:all?[]:[...f.querySelectorAll('[data-ackr]:checked')].map(x=>+x.dataset.ackr),groups:all?[]:[...f.querySelectorAll('[data-ackg]:checked')].map(x=>+x.dataset.ackg),due_on:f.ackDue?f.ackDue.value:'',onboard:f.ackOnb?f.ackOnb.checked:undefined}}}
+const ackNote=r=>r&&r.ack?` ${r.ack.people} ${r.ack.people===1?'person was':'people were'} asked to confirm they’ve read it by ${esc(fmtDate(r.ack.due_on))}.`:'';
+// Acknowledging: the version opens with its changes marked, and a bar to confirm.
+let ACKING=null;
+async function openAck(docId,rid){let a;try{a=await api('GET',`/api/acks/${rid}`)}catch(x){showShell(`${topBar()}<div class="sh-main"><h2>Can’t open that</h2><p class="lede">${esc(x.message)}</p><button data-go="home">Back to documents</button></div>`);return}
+  const o=a.newer?{version:a.version}:{view:'published'};if(a.version>1)o.compare=a.version-1;
+  ACKING=a;await openDoc(docId,o);ackBar()}
+function ackBar(){let b=document.getElementById('ackBar');const a=ACKING;
+  if(!a||!SRV||SRV.doc.id!==a.doc_id){if(b)b.remove();return}
+  if(!b){b=document.createElement('div');b.id='ackBar';b.setAttribute('role','region');b.setAttribute('aria-label','Acknowledgment');document.body.appendChild(b)}
+  b.innerHTML=a.acked_at?`<span>✓ You confirmed you’ve read ${esc(a.label)} of “${esc(a.title)}” on ${esc(fmtDate(day(a.acked_at)))} at ${esc(clock(a.acked_at))}.</span><button type="button" id="ackX">Close</button>`
+    :`<span><b>Please read ${esc(a.label)} of “${esc(a.title)}”</b>, due ${esc(fmtDate(a.due_on))}. ${a.version>1?'What changed from the version before is marked, and the summary of changes is near the front.':'This is the whole document.'}${a.newer?' A newer version has since been published; this is the one you were asked about.':''}</span><button class="pri" type="button" id="ackGo">I have read and understand these changes</button>`;
+  const x=$('#ackX');if(x)x.onclick=()=>{ACKING=null;ackBar()};
+  const g=$('#ackGo');if(g)g.onclick=async()=>{g.disabled=true;try{const r=await api('POST',`/api/acks/${a.id}`,{confirm:true});a.acked_at=r.acked_at;ackBar()}catch(e){g.disabled=false;alertBar(e.message)}}}
+// For approvers and people managers: who has and hasn't.
+async function acksDialog(){const id=SRV.doc.id;let x;try{x=await api('GET',`/api/docs/${id}/acks`)}catch(e){alertBar(e.message);return}
+  const when=p=>p.acked_at?`${esc(fmtDate(day(p.acked_at)))} ${esc(clock(p.acked_at))}`:`<span${p.overdue?' class="err"':''}>Not yet${p.overdue?' (overdue)':''}</span>`;
+  gen(`<h2>Acknowledgments</h2><p class="sub2">Who has confirmed they’ve read each change that required it. A confirmation can’t be undone. For training records and accreditation, download the CSV or print a list.</p>
+    ${SRV.can.approve?`<label class="chk"><input type="checkbox" id="ackOn"${x.onboard?' checked':''}> <span>Ask people who join later to acknowledge the newest change that required it (they get two weeks)</span></label>`:''}
+    ${x.reqs.map((r,i)=>`<details class="box"${i===0?' open':''}><summary><b>${esc(r.label)}</b> · ${r.done} of ${r.total} done · due ${esc(fmtDate(r.due_on))}${r.done<r.total&&r.people.some(p=>p.overdue)?' <span class="tag warn">Overdue</span>':''}</summary>
+      <p class="mut13">Required of ${esc(r.who)}, by ${esc(r.by)} on ${esc(fmtDate(day(r.created_at)))}.</p>
+      <table class="tbl"><thead><tr><th>Name</th><th>Acknowledged</th></tr></thead><tbody>${r.people.map(p=>`<tr><td>${esc(p.name)}${p.joined?' <span class="tag">Joined later</span>':''}${p.active?'':' <span class="mut13">(account off)</span>'}</td><td>${when(p)}</td></tr>`).join('')}</tbody></table>
+      <div class="row2">${r.done<r.total?`<button data-ackrem="${r.id}">Remind the ${r.total-r.done} who haven’t</button>`:''}<button data-ackprint="${r.id}">Print this list</button></div></details>`).join('')}
+    <div class="err" id="eAck"></div><div class="dfoot"><a class="btnlike" href="/api/docs/${id}/acks.csv" download>Download CSV</a><button class="pri" data-close>Close</button></div>`);
+  const on=$('#ackOn');if(on)on.onchange=async()=>{try{await api('PUT',`/api/docs/${id}/ack-onboard`,{on:on.checked})}catch(e){$('#eAck').textContent=e.message;on.checked=!on.checked}};
+  document.querySelectorAll('[data-ackrem]').forEach(b=>b.onclick=async()=>{try{const r=await api('POST',`/api/docs/${id}/acks/${b.dataset.ackrem}/remind`,{});b.disabled=true;b.textContent=`Reminded ${r.reminded}`}catch(e){$('#eAck').textContent=e.message}});
+  document.querySelectorAll('[data-ackprint]').forEach(b=>b.onclick=()=>{const r=x.reqs.find(q=>q.id===+b.dataset.ackprint);
+    const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Acknowledgments</title><style>body{font:12pt Arial,sans-serif;margin:18mm}h1{font-size:16pt;margin:0 0 4px}p{margin:0 0 12px;color:#333}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:5px 8px;text-align:left}th{background:#eee}</style></head><body>
+      <h1>${esc(SRV.doc.title)}: ${esc(r.label)}</h1><p>${esc(SRV.doc.dept_code)} · required of ${esc(r.who)} · due ${esc(fmtDate(r.due_on))} · ${r.done} of ${r.total} acknowledged · printed ${esc(fmtDate(today()))}</p>
+      <table><thead><tr><th>Name</th><th>Username</th><th>Acknowledged</th></tr></thead><tbody>${r.people.map(p=>`<tr><td>${esc(p.name)}${p.joined?' (joined later)':''}</td><td>${esc(p.username)}</td><td>${p.acked_at?`${esc(fmtDate(day(p.acked_at)))} ${esc(clock(p.acked_at))}`:p.overdue?'Not yet (overdue)':'Not yet'}</td></tr>`).join('')}</tbody></table></body></html>`;
+    const fr=document.createElement('iframe');fr.style.cssText='position:fixed;width:0;height:0;border:0;right:0;bottom:0';document.body.appendChild(fr);
+    fr.contentDocument.open();fr.contentDocument.write(html);fr.contentDocument.close();setTimeout(()=>{fr.contentWindow.focus();fr.contentWindow.print();setTimeout(()=>fr.remove(),2000)},150)})}
 /* RM-28 view as: an admin sees PACT as one person sees it, read-only. */
 const clock=iso=>{try{return new Date(iso).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}catch(e){return''}};
 let vaTimer=null;
@@ -2555,13 +2602,15 @@ async function publishChangeDialog(){
     <form class="form" id="fPub"><label>Takes effect on<input type="date" name="eff" value="${today()}" min="${today()}" required></label>
     <label>Note for the version history (optional)<textarea name="note" rows="2"></textarea></label>
     <label>Signed copy (PDF, optional; you can add it later from History)<input type="file" name="signed" accept="application/pdf,.pdf"></label>
+    ${ackFields()}
     ${C.memo?`<label class="chk"><input type="checkbox" name="rescind" checked> <span>Rescind <b>${esc(C.memo.no)}</b>: this change makes it permanent, so it no longer needs to stand on its own.</span></label>`:''}
     <div class="err" id="ePub"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">${open?`Sign off the remaining ${open} and publish`:'Publish'}</button></div></form>`);
+  wireAck($('#fPub'));
   $('#fPub').onsubmit=async e=>{e.preventDefault();const f=e.target;
-    try{const r=await api('POST',`/api/docs/${SRV.doc.id}/publish?change=${C.id}`,{ignore_open_reviews:true,approve_rest:true,note:f.note.value,effective_on:f.eff.value,rescind_memo:!!(f.rescind&&f.rescind.checked)});
+    try{const r=await api('POST',`/api/docs/${SRV.doc.id}/publish?change=${C.id}`,{ignore_open_reviews:true,approve_rest:true,note:f.note.value,effective_on:f.eff.value,rescind_memo:!!(f.rescind&&f.rescind.checked),...ackBody(f)});
       let signed='';if(f.signed.files[0]){try{const fd=new FormData();fd.append('file',f.signed.files[0]);const up=await api('POST',`/api/docs/${SRV.doc.id}/files`,fd);await api('POST',`/api/docs/${SRV.doc.id}/versions/${r.version}/signed`,{file_id:up.id});signed=' The signed copy is attached.'}catch(x){signed=` The signed copy didn’t attach (${esc(x.message)}); add it from History.`}}
       closeGen();await openDoc(SRV.doc.id);
-      barNote(`${edL(r.edition,r.change_no)} (${esc(C.title)}) approved${r.effective_on?`; it takes effect ${esc(fmtDate(r.effective_on))}`:' and in effect now'}.${signed}${r.memo_rescinded?` ${esc(C.memo.no)} was rescinded.`:''}${r.conflicts?` <b>The full draft had also changed ${r.conflicts===1?'one of these subsections':r.conflicts+' of them'}: choose which text to keep.</b>`:' Its changes are in the full draft too.'}`)}
+      barNote(`${edL(r.edition,r.change_no)} (${esc(C.title)}) approved${r.effective_on?`; it takes effect ${esc(fmtDate(r.effective_on))}`:' and in effect now'}.${signed}${r.memo_rescinded?` ${esc(C.memo.no)} was rescinded.`:''}${r.conflicts?` <b>The full draft had also changed ${r.conflicts===1?'one of these subsections':r.conflicts+' of them'}: choose which text to keep.</b>`:' Its changes are in the full draft too.'}${ackNote(r)}`)}
     catch(x){$('#ePub').textContent=x.message}};
 }
 $('#pages').addEventListener('click',async e=>{
@@ -2620,7 +2669,7 @@ function srvBar(){
     ${v!=='change'&&(c.changes||SRV.changes.length)?`<button id="dbChg" title="Update a few subsections on their own, without waiting for the rest of the draft">Change drafts${SRV.changes.length?` (${SRV.changes.length})`:''}</button>`:''}
     ${v==='change'&&c.member&&['editing','submitted'].includes(ds)?'<button id="dbChgMore" title="Rename or cancel this change draft">…</button>':''}
     ${(dv||A&&A.expert)&&A?`<button class="pri" id="dbMyRev">${A.status==='submitted'?'Your report (sent)':A.expert?'Your review':'Write your report'}</button>`:''}
-    ${c.member||d.published_version?'<button id="dbHist">History</button>':''}${c.people?'<button id="dbPeople" title="Who works on this document, besides the department’s roles">People</button>':''}${c.settings?'<button id="dbSet">Settings</button>':''}
+    ${c.member||d.published_version?'<button id="dbHist">History</button>':''}${c.acks?'<button id="dbAck" title="Who has confirmed they’ve read the changes that required it">Acknowledgments</button>':''}${c.people?'<button id="dbPeople" title="Who works on this document, besides the department’s roles">People</button>':''}${c.settings?'<button id="dbSet">Settings</button>':''}
     <button id="dbPin" aria-pressed="${!!SRV.pinned}" title="${SRV.pinned?'Pinned to your home page. Click to unpin.':'Pin it to your home page'}">${SRV.pinned?'📌 Pinned':'📌 Pin'}</button>
     <button id="dbFollow" aria-pressed="${!!SRV.following}" title="${SRV.following?'You hear when a new version is published or a memo changes it. Click to stop.':'Hear when a new version is published or a memo changes this document'}">${SRV.following?'★ Following':'☆ Follow'}</button>${bellBtn()}
     ${note?`<div class="snote">${note}</div>`:''}${FLASH?`<div class="snote">${FLASH}</div>`:''}`;
@@ -2633,7 +2682,7 @@ function srvBar(){
   on('#dbSubmit',()=>stateDialog('submit'));on('#dbApprove',approveDialog);on('#dbReturn',()=>stateDialog('return'));on('#dbPublish',publishDialog);
   on('#dbPin',async()=>{try{const r=await api('PUT',`/api/docs/${d.id}/pin`,{pin:!SRV.pinned});SRV.pinned=r.pinned;srvBar()}catch(x){alertBar(x.message)}});
   on('#dbFollow',async()=>{try{const r=await api('PUT',`/api/docs/${d.id}/follow`,{follow:!SRV.following});SRV.following=r.following;srvBar()}catch(x){alertBar(x.message)}});
-  on('#dbHist',historyDialog);on('#dbSet',settingsDialog);on('#dbPeople',()=>peopleDialog());on('#dbRev',reviewsDialog);on('#dbMyRev',reportDialog);
+  on('#dbHist',historyDialog);on('#dbAck',acksDialog);ackBar();on('#dbSet',settingsDialog);on('#dbPeople',()=>peopleDialog());on('#dbRev',reviewsDialog);on('#dbMyRev',reportDialog);
 }
 async function stateDialog(kind){
   await flushSave();
@@ -2658,12 +2707,12 @@ async function publishDialog(){if(SRV.can.assign){await loadAsg();if(!await open
       <div id="fillWrap"${dated?'':' hidden'}>${noName||noDate?`<p class="sub2" style="margin:4px 0">${noName?`${noName} subsection${noName>1?'s have':' has'} no approver name`:''}${noName&&noDate?' and ':''}${noDate?`${noDate} ${noName?'':`subsection${noDate>1?'s':''} `}have no date`:''}. Fill them all in at once (optional; subsections that already have one keep it):</p>
         <div class="row2">${noName?`<label>Approved by<input name="fby" maxlength="120" placeholder="For example, the department director who approved it"></label>`:''}${noDate?`<label>Approval date<input type="date" name="fon"></label>`:''}</div>`:''}</div>
       <label id="effWrap"${dated?' hidden':''}>Takes effect on<input type="date" name="eff" value="${today()}" min="${today()}"></label>
-      <label>Note for the version history (optional)<textarea name="note" rows="2"></textarea></label><div class="err" id="ePub"></div>
+      <label>Note for the version history (optional)<textarea name="note" rows="2"></textarea></label>${ackFields()}<div class="err" id="ePub"></div>
       <div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Publish version 1</button></div></form>`);
-    const f=$('#fPub');f.querySelectorAll('[name=kind]').forEach(r=>r.onchange=()=>{$('#effWrap').hidden=f.kind.value==='baseline';$('#fillWrap').hidden=f.kind.value!=='baseline'});
+    const f=$('#fPub');wireAck(f);f.querySelectorAll('[name=kind]').forEach(r=>r.onchange=()=>{$('#effWrap').hidden=f.kind.value==='baseline';$('#fillWrap').hidden=f.kind.value!=='baseline'});
     f.onsubmit=async e=>{e.preventDefault();const base=f.kind.value==='baseline';
-      try{await api('POST',`/api/docs/${SRV.doc.id}/publish`,base?{ignore_open_reviews:true,baseline:true,note:f.note.value,fill_by:f.fby?f.fby.value.trim():'',fill_on:f.fon?f.fon.value:''}:{approve_rest:true,note:f.note.value,effective_on:f.eff.value});closeGen();await openDoc(SRV.doc.id);
-        barNote(`Edition 1, Change 0 is published${base?' as the approved baseline. From now on, every change is marked against it':''}.`)}catch(x){$('#ePub').textContent=x.message}};
+      try{const r=await api('POST',`/api/docs/${SRV.doc.id}/publish`,{...(base?{ignore_open_reviews:true,baseline:true,note:f.note.value,fill_by:f.fby?f.fby.value.trim():'',fill_on:f.fon?f.fon.value:''}:{approve_rest:true,note:f.note.value,effective_on:f.eff.value}),...ackBody(f)});closeGen();await openDoc(SRV.doc.id);
+        barNote(`Edition 1, Change 0 is published${base?' as the approved baseline. From now on, every change is marked against it':''}.${ackNote(r)}`)}catch(x){$('#ePub').textContent=x.message}};
     return;
   }
   if(SRV.doc.baseline_fixable&&!await correctChoice())return;
@@ -2673,10 +2722,11 @@ async function publishDialog(){if(SRV.can.assign){await loadAsg();if(!await open
     <form class="form" id="fPub"><label>Takes effect on<input type="date" name="eff" value="${today()}" min="${today()}" required></label>
     <label>Name of this change (optional; heads its part of the summary of changes)<input name="title" maxlength="200" placeholder="For example: Annual review 2026"></label>
     <label class="chk"><input type="checkbox" name="full"> <span><b>This was a full review.</b> The whole document was reviewed and is current. This starts Edition ${(lv.edition||1)+1} and sets Last reviewed; otherwise it’s ${edL(lv.edition,(lv.change_no||0)+1)}.</span></label>
-    <label>Note for the version history (optional)<textarea name="note" rows="2"></textarea></label><div class="err" id="ePub"></div>
+    <label>Note for the version history (optional)<textarea name="note" rows="2"></textarea></label>${ackFields()}<div class="err" id="ePub"></div>
     <div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">${open?`Sign off the remaining ${open} and publish`:'Publish'}</button></div></form>`);
-  $('#fPub').onsubmit=async e=>{e.preventDefault();try{const r=await api('POST',`/api/docs/${SRV.doc.id}/publish`,{ignore_open_reviews:true,note:e.target.note.value,effective_on:e.target.eff.value,approve_rest:true,title:e.target.title.value,full_review:e.target.full.checked});closeGen();await openDoc(SRV.doc.id);
-    barNote(`${edL(r.edition,r.change_no)} approved${r.effective_on?`; it takes effect ${esc(fmtDate(r.effective_on))}`:' and in effect now'}. ${r.changed} changed subsection${r.changed===1?'':'s'}.`)}catch(x){$('#ePub').textContent=x.message}};
+  wireAck($('#fPub'));
+  $('#fPub').onsubmit=async e=>{e.preventDefault();try{const r=await api('POST',`/api/docs/${SRV.doc.id}/publish`,{ignore_open_reviews:true,note:e.target.note.value,effective_on:e.target.eff.value,approve_rest:true,title:e.target.title.value,full_review:e.target.full.checked,...ackBody(e.target)});closeGen();await openDoc(SRV.doc.id);
+    barNote(`${edL(r.edition,r.change_no)} approved${r.effective_on?`; it takes effect ${esc(fmtDate(r.effective_on))}`:' and in effect now'}. ${r.changed} changed subsection${r.changed===1?'':'s'}.${ackNote(r)}`)}catch(x){$('#ePub').textContent=x.message}};
 }
 // Version 1 was imported and nothing newer is out yet: fix import mistakes in place, or issue version 2.
 function correctChoice(){return new Promise(done=>{
@@ -3146,6 +3196,9 @@ async function route(){
     const sgm=/^doc-(\d+)-(suggestions|mysuggestions)$/.exec(h);
     if(sgm){await openDoc(+sgm[1],sgm[2]==='suggestions'?{}:{view:'published'});history.replaceState(null,'','#doc-'+sgm[1]);if(SRV&&SRV.doc.id===+sgm[1])(sgm[2]==='suggestions'&&SRV.can.edit?suggestionsDialog:mySuggestionsDialog)();return}
     // RM-25: the dashboard links to the changes since a version, and search to a subsection
+    const ak=/^doc-(\d+)-ack-(\d+)$/.exec(h);
+    if(ak){await openAck(+ak[1],+ak[2]);history.replaceState(null,'','#doc-'+ak[1]);return}
+    if(ACKING){ACKING=null;ackBar()}
     const since=/^doc-(\d+)-since-(\d+)$/.exec(h);
     if(since){await openDoc(+since[1],{view:'published',compare:+since[2]});history.replaceState(null,'','#doc-'+since[1]);return}
     const at=/^doc-(\d+)-at-([\w-]+)$/.exec(h);

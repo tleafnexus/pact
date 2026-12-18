@@ -23,6 +23,7 @@ const CATS = {
   memos: 'Memos: new memos, yearly reviews, expiry',
   access: 'Read access and changes to your roles',
   following: 'Documents you follow',
+  acks: 'Changes you’re asked to confirm you’ve read',
   account: 'Your account (password changes, sign-in problems)',
   admin: 'Site administration: backup problems (site admins only)',
 };
@@ -289,5 +290,5 @@ function startScheduler() {
   return setInterval(() => tick(), 5 * 60e3);
 }
 
-module.exports = { CATS, notify, flushMail, sendDigests, reminders, tick, startScheduler, prefsOf, validEmail, mailSettings, getSetting, putSetting, sendMail,
+module.exports = { once, CATS, notify, flushMail, sendDigests, reminders, tick, startScheduler, prefsOf, validEmail, mailSettings, getSetting, putSetting, sendMail,
   setTestTransport, noteOrigin, siteUrl, makeToken, checkToken, useToken, deptMembers, docMembers, followersOf, deciders, once, GRANT_PERM };

@@ -444,6 +444,32 @@ const migrations = [
       t.string('ended_how', 30).nullable();
     });
   },
+  // RM-26 read and acknowledge: what was required when a version was published (ack_reqs), and the
+  // people asked, fixed at that moment, with when each confirmed (ack_people). due_on on a person is
+  // their own due date when they were asked later (they joined after it was published).
+  async function readAndAcknowledge(k) {
+    await k.schema.createTable('ack_reqs', t => {
+      t.increments('id');
+      t.integer('doc_id').notNullable().references('docs.id').onDelete('CASCADE');
+      t.integer('version').notNullable();
+      t.string('label', 60).notNullable();
+      t.text('who').notNullable();
+      t.string('due_on', 10).notNullable();
+      t.integer('created_by').nullable();
+      t.string('created_at', 30).notNullable();
+    });
+    await k.schema.createTable('ack_people', t => {
+      t.integer('req_id').notNullable().references('ack_reqs.id').onDelete('CASCADE');
+      t.integer('user_id').notNullable().references('users.id').onDelete('CASCADE');
+      t.string('added_at', 30).notNullable();
+      t.string('why', 20).nullable();
+      t.string('due_on', 10).nullable();
+      t.string('acked_at', 30).nullable();
+      t.string('acked_name', 120).nullable();
+      t.primary(['req_id', 'user_id']);
+    });
+    await k.schema.alterTable('docs', t => { t.boolean('ack_onboard').notNullable().defaultTo(false); });
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.
