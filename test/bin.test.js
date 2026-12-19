@@ -47,6 +47,12 @@ test('suggestions: only on published text the reader can see, with a reason', as
   assert.equal((await V('GET', `/api/docs/${docId}`)).body.can_suggest, true);
   assert.equal((await V('POST', `/api/docs/${docId}/suggestions`, { block: 'b1', text: 'Wear the new uniform.', why: '' })).status, 400, 'needs a reason');
   assert.equal((await V('POST', `/api/docs/${docId}/suggestions`, { block: 'u1', why: 'whole thing' })).status, 400, 'a paragraph, not a subsection');
+  // RM-36: another department can read it but not suggest, unless it's shared with them and the approvers allow it
+  assert.equal((await O('GET', `/api/docs/${docId}`)).body.can_suggest, false);
+  assert.equal((await O('POST', `/api/docs/${docId}/suggestions`, { block: 'i1', why: 'Polos aren’t tucked in' })).status, 403);
+  const ollie = (await db('users').where({ username: 'ollie' }).first()).id;
+  assert.equal((await A('POST', `/api/docs/${docId}/people`, { role: 'reader', user_id: ollie })).status, 200);
+  assert.equal((await A('PUT', `/api/docs/${docId}/suggest-shared`, { on: true })).status, 200);
   assert.equal((await O('POST', `/api/docs/${docId}/suggestions`, { block: 'b2', why: 'wrong number' })).status, 400, 'can’t suggest on a part you can’t see');
   const s1 = await V('POST', `/api/docs/${docId}/suggestions`, { block: 'b1', text: 'Wear the **new** uniform.', why: 'New vendor in July' });
   assert.equal(s1.status, 200);

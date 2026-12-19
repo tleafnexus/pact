@@ -470,6 +470,10 @@ const migrations = [
     });
     await k.schema.alterTable('docs', t => { t.boolean('ack_onboard').notNullable().defaultTo(false); });
   },
+  // RM-36.1: also accept suggestions from the people a document is shared with read-only.
+  async function suggestShared(k) {
+    await k.schema.alterTable('docs', t => { t.boolean('suggest_shared').notNullable().defaultTo(false); });
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.

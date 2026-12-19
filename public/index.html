@@ -3138,6 +3138,7 @@ async function peopleDialog(tab){let P,people;try{[P,people]=await Promise.all([
     ${shares.length?`<table class="tbl"><thead><tr><th>Person</th><th>Can read</th><th>Until</th><th></th></tr></thead><tbody>${shares.map(x=>pplRow(x,`<td>${x.subs?partsLbl(x.subs):'The whole document'}${!x.subs?(x.restricted?', including department-only parts':', except department-only parts'):''}</td>
       <td>${x.ends_on?esc(fmtDate(x.ends_on)):'No end date'}${x.lapsed?' <span class="tag warn">Ended</span>':''}</td><td style="white-space:nowrap"><button data-shchg="${x.id}">Change…</button><button data-rm="${x.id}">Remove</button></td>`)).join('')}</tbody></table>`:''}
     <p><button id="shAdd">Share read-only…</button></p>
+    ${SRV.can.approve?`<label class="chk"><input type="checkbox" id="shSug"${P.suggest_shared?' checked':''}> <span>People it’s shared with can also suggest changes (for a document another agency helps maintain)</span></label>`:''}
     ${P.delegations.length?`<h3 class="h3s">Approving for someone who is away</h3><ul class="chainol">${P.delegations.map(x=>`<li><b>${esc(x.delegate)}</b> approves for ${esc(x.approver)}, ${esc(fmtDate(x.starts_on))} to ${esc(fmtDate(x.ends_on))}${x.running?' <span class="tag good">now</span>':''}</li>`).join('')}</ul><p class="mut13">Set up under Account → Approving while you’re away, or by an admin.</p>`:''}
     <h3 class="h3s">Approval chain</h3>
     <p class="mut13" style="margin:0 0 6px">When set, a draft or change draft publishes only after every person here approves it. Each gets a notice when it’s their turn. Leave it empty to publish as usual: any approver signs off and publishes.</p>
@@ -3202,6 +3203,7 @@ function shareDialog(x){const d=SRV.doc,people=PPL.people;
 }
 function pplWire(P,people){const el=$('#genBody');
   if($('#shAdd'))$('#shAdd').onclick=()=>shareDialog(null);
+  const sg=$('#shSug');if(sg)sg.onchange=async()=>{try{await api('PUT',`/api/docs/${SRV.doc.id}/suggest-shared`,{on:sg.checked})}catch(e){sg.checked=!sg.checked;alertBar(e.message)}};
   if($('#exAdd'))$('#exAdd').onclick=()=>expertDialog(null);
   el.querySelectorAll('[data-exchg]').forEach(b=>b.onclick=()=>expertDialog(P.people.find(y=>y.id==b.dataset.exchg)));
   el.querySelectorAll('[data-shchg]').forEach(b=>b.onclick=()=>shareDialog(P.people.find(y=>y.id==b.dataset.shchg)));

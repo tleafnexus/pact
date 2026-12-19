@@ -465,7 +465,7 @@ app.get('/api/docs/:id', wrap(async (req, res) => {
     following: !!(await db('follows').where({ doc_id: doc.id, user_id: req.user.id }).first()),
     pinned: !!(await db('pins').where({ doc_id: doc.id, user_id: req.user.id }).first()),
     suggestions: await suggestionsFor(req, doc, acc, view),
-    can_suggest: !!doc.published_version && (acc.readPublished || acc.member),
+    can_suggest: !!acc.suggest,
   });
 }));
 
@@ -1146,7 +1146,8 @@ async function sgRow(req, sid) {
 }
 app.post('/api/docs/:id/suggestions', wrap(async (req, res) => {
   const { doc, acc } = await ctxDoc(req, req.params.id);
-  if (!doc.published_version || !(acc.readPublished || acc.member)) fail(403, 'You can suggest changes to a published document you can read.');
+  if (!doc.published_version || !acc.readPublished) fail(403, 'You can suggest changes to a published document you can read.');
+  if (!acc.suggest) fail(403, `Suggest a change is for ${(await db('departments').where({ id: doc.dept_id }).first()).code} and the people who work on this document. To raise something, contact the department.`);
   let content = await versionContent(doc.id, doc.published_version);
   content = visibleTo(acc, content).content;
   const L = changes.labels(content), block = str(req.body.block, 40), hit = L.get(block);

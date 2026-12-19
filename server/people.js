@@ -109,6 +109,15 @@ module.exports = function mount(app, H) {
     return { o, role };
   }
 
+  // RM-36.1: the document's approvers can also take suggestions from the people it's shared with.
+  app.put('/api/docs/:id/suggest-shared', wrap(async (req, res) => {
+    const { doc, acc } = await H.ctxDoc(req, req.params.id);
+    if (!acc.approve) H.fail(403, 'Only this document’s approvers can change who may suggest changes.');
+    const on = !!req.body.on;
+    await db('docs').where({ id: doc.id }).update({ suggest_shared: on });
+    await H.audit(req, doc.dept_id, 'doc.suggest_shared', `doc:${doc.id}`, { on });
+    res.json({ ok: true });
+  }));
   app.get('/api/docs/:id/people', wrap(async (req, res) => {
     const { doc } = await managed(req, req.params.id);
     res.json(await H.panel(doc));
@@ -120,7 +129,7 @@ module.exports = function mount(app, H) {
     const out = [];
     for (const d of ds) { const p = await db('users').where({ id: d.approver_id }).first(); if (p && docAccess(await makeCtx(p, { noDelegation: true }), doc).approve) out.push({ id: d.id, approver: dnm[d.approver_id], delegate: dnm[d.delegate_id], starts_on: d.starts_on, ends_on: d.ends_on, scope: d.scope, running: running(d) }); }
     const chain = J(doc.chain, null), cn = chain ? await names(chain.steps) : {};
-    return { people: await peopleOf(doc), chain: chain ? { mode: chain.mode, steps: chain.steps.map(id => ({ user_id: id, name: cn[id] || '' })) } : null, delegations: out, dept_id: doc.dept_id };
+    return { suggest_shared: !!doc.suggest_shared, people: await peopleOf(doc), chain: chain ? { mode: chain.mode, steps: chain.steps.map(id => ({ user_id: id, name: cn[id] || '' })) } : null, delegations: out, dept_id: doc.dept_id };
   };
 
   app.post('/api/docs/:id/people', wrap(async (req, res) => {

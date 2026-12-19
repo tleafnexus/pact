@@ -148,6 +148,14 @@ function docAccess(ctx, doc) {
     acc.seeRestricted = acc.seeRestricted || pa.seeRestricted;
   }
   acc.readPublished = acc.readPublished || (!!doc.published_version && acc.approve);
+  // RM-36: Suggest a change is for people tied to the document: members of its department (any role,
+  // directly or through a group) and people who hold a part on it (a document role, a place in its
+  // approval chain, a subject-matter expert place). Read-access holders, other readers and, for
+  // documents published to everyone, any account can read but not suggest. People it's shared with
+  // read-only can, when its approvers turn that on (RM-36.1). Reviews are separate and unchanged.
+  const chain = typeof doc.chain === 'string' ? J(doc.chain, null) : doc.chain;
+  const inChain = !!(ctx.user && chain && Array.isArray(chain.steps) && chain.steps.includes(ctx.user.id));
+  acc.suggest = !!doc.published_version && acc.readPublished && (member || docRole || !!expert || inChain || acc.approve || (!!share && !!doc.suggest_shared));
   acc.any = acc.readPublished || acc.readDraft;
   return acc;
 }
