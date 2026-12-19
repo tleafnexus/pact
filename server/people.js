@@ -534,7 +534,7 @@ module.exports = function mount(app, H) {
     const rows = await db('delegations').where(q => q.where('starts_on', '<=', t).orWhereNotNull('ended_at')).andWhere('created_at', '>=', H.addDays(t, -400));
     for (const d of rows) {
       const nm = await names([d.approver_id, d.delegate_id]);
-      const cancelled = d.ended_at && d.ended_at.slice(0, 10) < d.starts_on; // ended before it began
+      const cancelled = d.ended_at && H.localDay(d.ended_at) < d.starts_on; // ended before it began (in local time)
       if (cancelled) { await N.once(`dlg-end:${d.id}`, () => dlgTell(d, null, `The delegation for ${nm[d.approver_id]} to ${nm[d.delegate_id]} (${d.starts_on} to ${d.ends_on}) was cancelled before it started`)); continue; }
       if (d.starts_on <= t) await N.once(`dlg-start:${d.id}`, () => dlgTell(d, null, `${nm[d.delegate_id]} is now approving for ${nm[d.approver_id]}, until ${d.ends_on}`));
       if (d.ended_at || d.ends_on < t) await N.once(`dlg-end:${d.id}`, async () => {

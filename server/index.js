@@ -71,7 +71,7 @@ function checkContent(c) {
    Layout, organization, document name, accent color, font, logo, approval line, contents, cover,
    back page, page numbers and the change-marking cut-offs: a setting of the document, not part of
    what it says. Changing it publishes nothing and applies at once to every view and printout. */
-const BUILTIN_HEADER = { layout: 'classic', accent: '#285952', font: 'arial', logoMode: 'dept', appr: true, toc: true, cover: true, back: 'auto', pgnum: 'cont', pgOf: false, coverDue: false, chgAll: 50, rwPct: 60 };
+const BUILTIN_HEADER = { layout: 'classic', accent: '#285952', font: 'arial', logoMode: 'dept', appr: true, toc: true, cover: true, back: 'auto', pgnum: 'cont', pgOf: false, coverDue: false, chgAll: 50, rwPct: 60, duplex: 'double', blankNote: true };
 const DEFAULT_KEYS = Object.keys(BUILTIN_HEADER); // what a department or county default can set
 const TYPE_NAME = { sop: 'SOP', training: 'Training', reference: 'Reference', other: '' };
 function cleanHeader(h) {
@@ -96,7 +96,7 @@ async function defaultHeader(deptId, type, q = db) {
   return { ...BUILTIN_HEADER, ...pick(county), ...pick(dept), org: d ? d.name : '', doc: TYPE_NAME[type] ?? '' };
 }
 const HEAD_LABEL = { layout: 'layout', org: 'organization', doc: 'document name', accent: 'accent color', font: 'page font', logo: 'logo', logoMode: 'logo', appr: 'approval line', toc: 'table of contents',
-  cover: 'cover page', coverTitle: 'cover title', coverSub: 'cover subtitle', back: 'blank back page', pgnum: 'page numbers', pgOf: '“of N”', coverDue: 'next review due on the cover', chgAll: 'whole-paragraph shading cut-off', rwPct: '“rewritten” cut-off' };
+  cover: 'cover page', coverTitle: 'cover title', coverSub: 'cover subtitle', back: 'blank back page', pgnum: 'page numbers', pgOf: '“of N”', coverDue: 'next review due on the cover', duplex: 'printed one- or double-sided', blankNote: '“intentionally left blank” on blank pages', subRight: 'each subsection on a right-hand page', chgAll: 'whole-paragraph shading cut-off', rwPct: '“rewritten” cut-off' };
 function headerDiff(a, b) {
   const out = {};
   for (const k of new Set([...Object.keys(a || {}), ...Object.keys(b || {})])) {
@@ -207,7 +207,10 @@ async function openChanges(doc) {
 }
 
 /* ----- editions and dates (RM-11) ----- */
-const vday = r => r.effective_on || String(r.published_at).slice(0, 10);
+// The day a version was published, in the server's time zone (TZ), not UTC: published in the evening
+// in Denver is still that day, not the next.
+const localDay = iso => { const t = new Date(iso); if (isNaN(t)) return String(iso).slice(0, 10); const p = n => String(n).padStart(2, '0'); return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`; };
+const vday = r => r.effective_on || localDay(r.published_at);
 const addMonths = (d, n) => { const t = new Date(d + 'T12:00:00Z'); const day = t.getUTCDate(); t.setUTCDate(1); t.setUTCMonth(t.getUTCMonth() + n); const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate(); t.setUTCDate(Math.min(day, last)); return t.toISOString().slice(0, 10); };
 // Dates for the cover, as of version v: Adopted, Last reviewed (the start of the current
 // edition), Last changed (the newest version that changed something), and Next review due.
@@ -1991,7 +1994,7 @@ app.post('/api/admin/mail/test', wrap(async (req, res) => {
 }));
 
 /* ---------------- RM-21 people and access (server/people.js) ---------------- */
-const H = { wrap, need, fail, str, isDate, now, audit, ctxDoc, getDoc, names, docLink, docLinkC, target, versionContent, docDates, addDays, addMonths, reviewsOf, today, cidOf, adminDepts, mustAdmin, setDeptRole, uid, B, memosOf, chainView, versionState, enumLabel };
+const H = { localDay, wrap, need, fail, str, isDate, now, audit, ctxDoc, getDoc, names, docLink, docLinkC, target, versionContent, docDates, addDays, addMonths, reviewsOf, today, cidOf, adminDepts, mustAdmin, setDeptRole, uid, B, memosOf, chainView, versionState, enumLabel };
 require('./dashboard')(app, H);
 require('./people')(app, H);
 require('./roles')(app, H);
