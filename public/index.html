@@ -322,7 +322,15 @@ mark.chw .pic img{outline:4px solid #d9d9d9}
   #repPrint .pr-sg{break-inside:avoid}#repPrint .pr-sg thead th{background:#eee}#repPrint .pr-r{margin:4px 0 8px;padding-left:8px;border-left:3px solid #999;break-inside:avoid}#repPrint .pr-who{font-weight:700}
   #repPrint .pr-dept{font-size:9pt;border:1px solid #000;padding:0 4px;margin-left:6px}#repPrint .pr-left{font-style:italic;color:#444}#repPrint .pr-person+.pr-person{break-before:page}#repPrint .pr-m{color:#444}
   #repPrint mark,#repPrint del{background:none}}
-.sgb{display:block;margin:2px 0 4px auto;font-size:12.5px;padding:2px 8px;opacity:0;transition:opacity .1s}.pp:hover>div>.sgb,.pt:hover>.sgb,li:hover>.sgb,.sgb:focus{opacity:1}@media (hover:none){.sgb{opacity:1}}
+/* RM-38: Suggest takes no space. It sits in the right margin beside the paragraph or item the pointer
+   is over (only the innermost one), or that has keyboard focus, so the reading view is spaced like the
+   printed page. On touch screens, tapping a paragraph or item selects it and shows its one button. */
+.pp>div,.pt,.lst li{position:relative}
+.sgb{position:absolute;top:0;left:100%;margin:0 0 0 8px;display:inline-flex;align-items:center;gap:3px;min-height:0;font-size:12px;line-height:1.3;padding:2px 7px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .1s;z-index:2;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.pp:hover:not(:has(li:hover))>div>.sgb,.pt:hover:not(:has(li:hover))>.sgb,li:hover:not(:has(li:hover))>.sgb,.sgb:focus,.sgb:focus-visible{opacity:1;pointer-events:auto}
+@media (max-width:760px){.sgb{left:auto;right:0;top:auto;bottom:100%;margin:0 0 2px}}
+@media (hover:none){.sgb:not(.sgsel>.sgb):not(.sgsel>div>.sgb){opacity:0!important;pointer-events:none!important}.sgsel{outline:2px solid #7d9c97;outline-offset:3px;border-radius:3px}
+  .sgsel>.sgb,.sgsel>div>.sgb{opacity:1!important;pointer-events:auto!important;left:auto;right:0;top:auto;bottom:100%;margin:0 0 6px;font-size:14px;padding:5px 10px}}
 @media print{.sgb,.rsg{display:none!important}}
 .rsg{margin:4px 0 8px;padding:7px 10px;border-left:4px solid #6a4fb3;background:color-mix(in srgb,#6a4fb3 9%,transparent);border-radius:4px;font-size:14px}.rsg button{margin-top:4px;font-size:13px;padding:2px 10px}.rsgt{background:color-mix(in srgb,#6a4fb3 14%,transparent)}.rsgw{font-size:13px;color:var(--mut);margin-top:2px}
 .sgl li{margin:0 0 12px;list-style:none}.sgl{padding:0}.sgl .m{font-size:13px;color:var(--mut)}.recs{display:grid;gap:6px;margin:8px 0}.recs .rc{font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:6px}
@@ -895,7 +903,7 @@ const listHTML=(items,d,off=0)=>items.length?`<ol class="lst">${items.map((it,i)
 /* ----- suggested changes from readers (RM-09) ----- */
 // Readers suggest on the version in effect; editors see open suggestions beside the text of the full draft.
 const canSG=()=>!!SRV&&SRV.can_suggest&&(SRV.view==='published'||(SRV.view==='version'&&SRV.version===SRV.doc.published_version));
-const sgBtn=id=>canSG()?`<button class="sgb" data-sugg="${id}" title="Suggest new wording for this, with a reason">Suggest a change</button>`:'';
+const sgBtn=id=>canSG()?`<button class="sgb" data-sugg="${id}" title="Suggest new wording for this, with a reason" aria-label="Suggest a change"><span aria-hidden="true">✎</span>Suggest</button>`:'';
 const openSG=()=>SRV&&SRV.view==='draft'&&(SRV.can.edit||SRV.assignment)?SRV.suggestions.filter(x=>x.status==='open'):[];
 function rsgNote(id){const L=openSG().filter(x=>x.block===id);if(!L.length)return'';
   return L.map(x=>`<div class="rsg"><b>💬 ${esc(x.by)} suggests</b>${x.text?`: <span class="rsgt">${fmt(x.text)}</span>`:' a change'}<div class="rsgw">Why: ${esc(x.why)}</div>${x.recs.length?`<div class="rsgw">${x.recs.map(r=>`${esc(r.name)} recommends: ${esc(REC[r.rec])}`).join(' · ')}</div>`:''}${SRV.can.edit?`<button data-sgdec="${x.id}">Decide…</button>`:''}</div>`).join('')}
@@ -2502,6 +2510,10 @@ async function refreshReview(){try{const d=await api('GET',`/api/docs/${SRV.doc.
 const reopen=()=>openDoc(SRV.doc.id,CV()?{change:SRV.change.id}:SRV.view==='draft'?{}:SRV.view==='version'?{version:SRV.version}:{view:SRV.view});
 
 /* ----- suggested changes from readers (RM-09): dialogs ----- */
+// RM-38.2: on touch screens, tapping a paragraph or list item selects it and shows its Suggest button.
+document.addEventListener('click',e=>{if(!matchMedia('(hover:none)').matches||e.target.closest('[data-sugg],a,button,input,select,textarea,label'))return;
+  const t=e.target.closest('#pages .lst li,#pages .pp,#pages .pt');document.querySelectorAll('.sgsel').forEach(x=>{if(x!==t)x.classList.remove('sgsel')});
+  if(t&&t.querySelector(':scope>.sgb,:scope>div>.sgb'))t.classList.toggle('sgsel')});
 document.addEventListener('click',e=>{const a=e.target.closest('[data-sugg]');if(a){e.preventDefault();suggestDialog(a.dataset.sugg);return}
   const d=e.target.closest('[data-sgdec]');if(d){e.preventDefault();decideDialog(+d.dataset.sgdec)}});
 function suggestDialog(id){const L=locate(id);if(!L)return;refMap();const lab=XM[id]||'';
