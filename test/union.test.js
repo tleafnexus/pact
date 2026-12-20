@@ -127,3 +127,27 @@ test('union representatives see the records, with a CSV, and can be told', async
   assert.equal((await notes('rob')).filter(n => /labor relations/.test(n.title)).length, 0);
   assert.equal((await db('audit').where({ action: 'labor.answer' })).length, 3);
 });
+
+test('site admins assign unions from either side, and rename departments', async () => {
+  const fin = (await A('POST', '/api/admin/depts', { code: 'FIN', name: 'Finance' })).body.id;
+  assert.equal((await U.dana.c('GET', '/api/admin/dept-unions')).status, 403);
+  assert.equal((await U.dana.c('PUT', `/api/admin/unions/${id('YSC')}/depts`, { dept_ids: [fin] })).status, 403);
+  assert.equal((await A('PUT', `/api/admin/unions/${id('YSC')}/depts`, { dept_ids: [fin, ecc] })).status, 200);
+  let du = (await A('GET', '/api/admin/dept-unions')).body;
+  assert.ok(du.find(d => d.id === fin).union_ids.includes(id('YSC'))); assert.equal(du.find(d => d.id === fin).on, false, 'assigning doesn’t turn the reminders on');
+  assert.ok(du.find(d => d.id === ecc).union_ids.includes(id('YSC')));
+  // from the department's side, without touching its reworded reminder
+  await U.dana.c('PUT', `/api/depts/${ecc}/union`, { remind: 'Meet and confer first with {unions}.' });
+  assert.equal((await A('PUT', `/api/depts/${ecc}/union`, { union_ids: [id('MDC')] })).status, 200);
+  const s = (await U.dana.c('GET', `/api/depts/${ecc}/union`)).body;
+  assert.deepEqual(s.union_ids, [id('MDC')]); assert.equal(s.remind, 'Meet and confer first with {unions}.'); assert.equal(s.on, true);
+  // removing a department's last union turns its reminders off
+  await A('PUT', `/api/admin/unions/${id('MDC')}/depts`, { dept_ids: [] });
+  du = (await A('GET', '/api/admin/dept-unions')).body;
+  assert.equal(du.find(d => d.id === ecc).on, false);
+  // renaming
+  assert.equal((await U.dana.c('PUT', `/api/admin/depts/${fin}`, { name: 'Finance Dept' })).status, 403);
+  assert.equal((await A('PUT', `/api/admin/depts/${fin}`, { code: 'ecc' })).status, 409);
+  assert.equal((await A('PUT', `/api/admin/depts/${fin}`, { code: 'fin', name: 'Finance and Budget' })).status, 200);
+  assert.equal((await db('departments').where({ id: fin }).first()).name, 'Finance and Budget');
+});

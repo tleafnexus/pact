@@ -108,7 +108,7 @@ function mount(app, H) {
     const unions = await db('unions');
     // the unions of the departments this person belongs to (Union shop, RM-05.1)
     const mine = new Set();
-    for (const d of await db('departments').where({ union_shop: true })) if (ctx.perms[d.id] || u.is_admin) J(d.union_ids, []).forEach(id => mine.add(id));
+    for (const d of await db('departments')) if (ctx.perms[d.id]) J(d.union_ids, []).forEach(id => mine.add(id));
     const out = [];
     for (const d of docs) {
       const c = J((await db('doc_versions').where({ doc_id: d.id, version: d.published_version }).first() || {}).content, { secs: [] });

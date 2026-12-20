@@ -66,6 +66,29 @@ function mount(app, H) {
     res.json({ ok: true });
   }));
 
+  // Site admins: every department with its unions, and assigning a union's departments in one go.
+  app.get('/api/admin/dept-unions', wrap(async (req, res) => {
+    siteAdmin(req);
+    res.json((await db('departments').orderBy('code')).map(d => ({ id: d.id, code: d.code, name: d.name, on: !!d.union_shop, union_ids: J(d.union_ids, []) })));
+  }));
+  app.put('/api/admin/unions/:id/depts', wrap(async (req, res) => {
+    siteAdmin(req);
+    const u = await db('unions').where({ id: Number(req.params.id) }).first();
+    if (!u) fail(404, 'That union is gone.');
+    const want = new Set((req.body.dept_ids || []).map(Number));
+    const changed = [];
+    for (const d of await db('departments')) {
+      const ids = J(d.union_ids, []), has = ids.includes(u.id);
+      if (has === want.has(d.id)) continue;
+      const next = has ? ids.filter(x => x !== u.id) : [...ids, u.id];
+      // a department left with no unions can't keep the union shop reminders on
+      await db('departments').where({ id: d.id }).update({ union_ids: JSON.stringify(next), union_shop: d.union_shop && next.length > 0 });
+      changed.push(`${has ? '-' : '+'}${d.code}`);
+    }
+    if (changed.length) await audit(req, null, 'union.depts', `union:${u.id}`, { union: uname(u), changes: changed });
+    res.json({ ok: true, changed: changed.length });
+  }));
+
   /* ----- a department's setting ----- */
   app.get('/api/depts/:did/union', wrap(async (req, res) => {
     const did = Number(req.params.did);
@@ -80,19 +103,24 @@ function mount(app, H) {
     const did = Number(req.params.did);
     await mustAdmin(req, did);
     const b = req.body || {};
+    const d = await db('departments').where({ id: did }).first();
     const known = new Set((await db('unions').select('id')).map(u => u.id));
-    const ids = [...new Set((b.union_ids || []).map(Number))].filter(id => known.has(id));
-    if (b.on && !ids.length) fail(400, 'Choose at least one union that represents this department’s employees.');
-    const remind = str(b.remind, 600), question = str(b.question, 600);
-    if (remind && !remind.includes('{unions}')) fail(400, 'Keep {unions} in the reminder; PACT puts the union names there.');
-    await db('departments').where({ id: did }).update({ union_shop: !!b.on, union_ids: JSON.stringify(ids), union_remind: remind || null, union_question: question || null, union_notify: !!b.notify });
+    // only what's sent changes, so a site admin can assign unions without touching the wording
+    const ids = b.union_ids !== undefined ? [...new Set((b.union_ids || []).map(Number))].filter(id => known.has(id)) : J(d.union_ids, []);
+    const on = b.on !== undefined ? !!b.on : !!d.union_shop;
+    if (on && !ids.length) fail(400, 'Choose at least one union that represents this department’s employees.');
+    const up = { union_shop: on, union_ids: JSON.stringify(ids) };
+    if (b.remind !== undefined) { const remind = str(b.remind, 600); if (remind && !remind.includes('{unions}')) fail(400, 'Keep {unions} in the reminder; PACT puts the union names there.'); up.union_remind = remind || null; }
+    if (b.question !== undefined) up.union_question = str(b.question, 600) || null;
+    if (b.notify !== undefined) up.union_notify = !!b.notify;
+    await db('departments').where({ id: did }).update(up);
     // which read-access holders are union representatives, and for which union
     for (const g of Array.isArray(b.reps) ? b.reps : []) {
       const uid = g.union_id ? Number(g.union_id) : null;
       if (uid && !known.has(uid)) continue;
       await db('grants').where({ id: Number(g.id), dept_id: did }).update({ union_id: uid });
     }
-    await audit(req, did, 'dept.union_shop', `dept:${did}`, { on: !!b.on, unions: ids.length, notify: !!b.notify });
+    await audit(req, did, 'dept.union_shop', `dept:${did}`, { on, unions: ids.length, notify: up.union_notify });
     res.json({ ok: true });
   }));
 

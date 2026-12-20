@@ -1823,6 +1823,18 @@ app.put('/api/site/logo', wrap(async (req, res) => {
 
 app.put('/api/admin/depts/:did', wrap(async (req, res) => {
   const deptId = Number(req.params.did);
+  // a site admin renames a department (its code and name)
+  if (req.body.code !== undefined || req.body.name !== undefined) {
+    need(req); if (!req.user.is_admin) fail(403, 'Only site admins can rename departments.');
+    const d = await db('departments').where({ id: deptId }).first();
+    if (!d) fail(404, 'Department not found.');
+    const code = req.body.code !== undefined ? str(req.body.code, 20).toUpperCase() : d.code, name = req.body.name !== undefined ? str(req.body.name, 200) : d.name;
+    if (!code || !name) fail(400, 'Enter a short code and a name.');
+    if (code !== d.code && await db('departments').where({ code }).first()) fail(409, 'That code is taken.');
+    await db('departments').where({ id: deptId }).update({ code, name });
+    await audit(req, deptId, 'dept.rename', `dept:${deptId}`, { from: `${d.code} ${d.name}`, to: `${code} ${name}` });
+    if (req.body.grant_role === undefined) return res.json({ ok: true });
+  }
   await mustAdmin(req, deptId);
   const role = req.body.grant_role;
   if (!['editor', 'approver', 'admin'].includes(role)) fail(400, 'Choose editors, approvers or admins.');

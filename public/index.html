@@ -1557,6 +1557,15 @@ function setTheme(t,save=true){const r=document.documentElement;if(t)r.dataset.t
   if(save&&typeof ME!=='undefined'&&ME)api('PUT','/api/me/prefs',{theme:t||null}).then(()=>{ME.user.theme=t||null}).catch(()=>{})}
 document.addEventListener('click',e=>{if(e.target.closest('#bTheme,[data-theme-btn]')){const i=THEMES.indexOf(curTheme());setTheme(THEMES[(i+1)%3])}});
 setTimeout(()=>setTheme(curTheme(),false));
+// Site admins: rename a department and set which unions represent its employees.
+function deptEditDialog(d,UL){gen(`<h2>Edit ${esc(d.code)}</h2><form class="form" id="fDE"><div class="row2"><label>Code<input name="code" required maxlength="20" value="${esc(d.code)}" style="max-width:140px"></label><label style="flex:1">Name<input name="name" required maxlength="200" value="${esc(d.name)}"></label></div>
+    <div><b>Unions that represent its employees</b><div class="lun" style="margin-top:4px">${UL.filter(u=>!u.retired||d.union_ids.includes(u.id)).map(u=>`<label class="chk"><input type="checkbox" data-de="${u.id}"${d.union_ids.includes(u.id)?' checked':''}> <span>${esc(u.name)}${u.code?` (${esc(u.code)})`:''}${u.retired?' <span class="tag">Retired</span>':''}</span></label>`).join('')}</div></div>
+    <label class="chk"><input type="checkbox" name="on"${d.on?' checked':''}> <span><b>Union shop reminders and question</b>: remind about meet and confer and ask when publishing. Have the wording checked by labor relations or HR first; the department’s admins can reword it in Admin → Documents → Union shop.</span></label>
+    <div class="err" id="eDE"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Save</button></div></form>`);
+  $('#fDE').onsubmit=async e=>{e.preventDefault();const f=e.target;try{
+    if(f.code.value!==d.code||f.name.value!==d.name)await api('PUT',`/api/admin/depts/${d.id}`,{code:f.code.value,name:f.name.value});
+    await api('PUT',`/api/depts/${d.id}/union`,{union_ids:[...f.querySelectorAll('[data-de]:checked')].map(x=>+x.dataset.de),on:f.on.checked});
+    ME=await api('GET','/api/me');closeGen();viewAdmin()}catch(x){$('#eDE').textContent=x.message}}}
 /* RM-39 agreements (CBAs): the signed agreement governs; PACT's text is a searchable copy of it. */
 const AGR=()=>SRV&&SRV.agreement;
 const agrLab=s=>`Article ${esc(s.num||'')}${s.title?'. '+esc(s.title):''}`;
@@ -2411,21 +2420,27 @@ async function viewAdmin(section){
     const again=async()=>{ME=await api('GET','/api/me');viewAdmin()};
     el.querySelectorAll('[data-ty]').forEach(b=>b.onclick=()=>typeDialog(L.find(t=>t.id===+b.dataset.ty),did,again));
     if($('#tyNewC'))$('#tyNewC').onclick=()=>typeDialog(null,null,again);if($('#tyNewD'))$('#tyNewD').onclick=()=>typeDialog(null,did,again)}
-  if(adminTab==='unions'){const L=await api('GET','/api/unions');
+  if(adminTab==='unions'){const [L,DU]=await Promise.all([api('GET','/api/unions'),api('GET','/api/admin/dept-unions')]);const dOf=u=>DU.filter(d=>d.union_ids.includes(u.id));
     el.innerHTML=`<p class="lede">The unions PACT knows, spelled one way everywhere. Departments pick theirs in Documents → Union shop. A union in use can be renamed (records keep the name as it was when answered) or retired (no longer offered, kept on old records), not deleted.</p>
       <form class="row2" id="fUn" style="margin:0 0 14px"><input name="name" placeholder="Name" required maxlength="120"><input name="code" placeholder="Local number or short code" maxlength="30"><button class="pri">Add union</button><span class="err" id="eUn"></span></form>
-      <table class="tbl"><thead><tr><th>Name</th><th>Local or code</th><th></th></tr></thead><tbody>${L.map(u=>`<tr><td><input data-un-n="${u.id}" value="${esc(u.name)}" maxlength="120"></td><td><input data-un-c="${u.id}" value="${esc(u.code||'')}" maxlength="30"></td>
+      <table class="tbl"><thead><tr><th>Name</th><th>Local or code</th><th>Departments</th><th></th></tr></thead><tbody>${L.map(u=>`<tr><td><input data-un-n="${u.id}" value="${esc(u.name)}" maxlength="120"></td><td><input data-un-c="${u.id}" value="${esc(u.code||'')}" maxlength="30"></td>
+        <td>${dOf(u).map(d=>esc(d.code)).join(', ')||'<span class="mut13">None</span>'} <button class="lnk" data-un-d="${u.id}">Change…</button></td>
         <td style="white-space:nowrap"><button data-un-save="${u.id}">Save</button><button data-un-ret="${u.id}">${u.retired?'Bring back':'Retire'}</button>${u.retired?' <span class="tag">Retired</span>':''}</td></tr>`).join('')}</tbody></table>`;
     const err=m=>$('#eUn').textContent=m;
     $('#fUn').onsubmit=async e=>{e.preventDefault();try{await api('POST','/api/admin/unions',{name:e.target.name.value,code:e.target.code.value});viewAdmin()}catch(x){err(x.message)}};
     el.querySelectorAll('[data-un-save]').forEach(b=>b.onclick=async()=>{const i=b.dataset.unSave;try{await api('PUT',`/api/admin/unions/${i}`,{name:el.querySelector(`[data-un-n="${i}"]`).value,code:el.querySelector(`[data-un-c="${i}"]`).value});b.textContent='Saved'}catch(x){err(x.message)}});
+    el.querySelectorAll('[data-un-d]').forEach(b=>b.onclick=()=>{const u=L.find(x=>x.id===+b.dataset.unD);
+      gen(`<h2>Departments represented by ${esc(u.name)}${u.code?` (${esc(u.code)})`:''}</h2><p class="sub2">Tick the departments whose employees this union represents. Its agreements show for those departments, and their union shop (if it’s on) names it. Turning the reminders and question on stays with each department (Admin → Documents → Union shop), or Edit on the department.</p>
+        <form class="form" id="fUD"><div class="lun">${DU.map(d=>`<label class="chk"><input type="checkbox" data-ud="${d.id}"${d.union_ids.includes(u.id)?' checked':''}> <span>${esc(d.code)} · ${esc(d.name)}</span></label>`).join('')}</div>
+        <div class="err" id="eUD"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Save</button></div></form>`);
+      $('#fUD').onsubmit=async e=>{e.preventDefault();try{await api('PUT',`/api/admin/unions/${u.id}/depts`,{dept_ids:[...document.querySelectorAll('[data-ud]:checked')].map(x=>+x.dataset.ud)});closeGen();viewAdmin()}catch(x){$('#eUD').textContent=x.message}}});
     el.querySelectorAll('[data-un-ret]').forEach(b=>b.onclick=async()=>{const u=L.find(x=>x.id===+b.dataset.unRet);try{await api('PUT',`/api/admin/unions/${u.id}`,{retired:!u.retired});viewAdmin()}catch(x){err(x.message)}})}
   if(adminTab==='union'){if(!D||!mine.some(d=>d.id===D)){el.innerHTML='<p class="lede">Pick one of your departments above.</p>'}else{
     const [X,L]=await Promise.all([api('GET',`/api/depts/${D}/union`),api('GET','/api/unions')]);
     const live=L.filter(u=>!u.retired||X.union_ids.includes(u.id));
     el.innerHTML=`<p class="lede">For departments with represented employees. When it’s on, starting drafts, sending for approval and issuing memos show a reminder, and publishing (or adopting a memo) asks whether meet and confer was needed. The answer is kept with that version or memo. PACT doesn’t decide what counts as a change in working conditions; it reminds, asks and keeps the answer.</p>
       <div class="warnbox" style="margin-bottom:12px">Before turning it on, have the wording of the reminder and the question checked by the county’s labor relations or HR: these records may be used before the labor board or in arbitration. Both can be reworded below to match each agreement’s language.</div>
-      <form class="form" id="fUs"><label class="chk"><input type="checkbox" name="on"${X.on?' checked':''}> <span><b>Union shop</b>: this department’s employees are represented</span></label>
+      <form class="form" id="fUs"><label class="chk"><input type="checkbox" name="on"${X.on?' checked':''}> <span><b>Union shop reminders and question</b> for this department’s documents</span></label>
       <div><b>Unions that represent its employees</b><div class="lun" style="margin-top:4px">${live.map(u=>`<label class="chk"><input type="checkbox" data-us="${u.id}"${X.union_ids.includes(u.id)?' checked':''}> <span>${esc(u.name)}${u.code?` (${esc(u.code)})`:''}${u.retired?' <span class="tag">Retired</span>':''}</span></label>`).join('')}</div></div>
       <label>Reminder <span class="mut13">({unions} is replaced by the union names)</span><textarea name="remind" rows="2" placeholder="${esc(X.default_remind)}">${esc(X.remind)}</textarea></label>
       <label>Question asked when publishing<textarea name="question" rows="2" placeholder="${esc(X.default_question)}">${esc(X.question)}</textarea></label>
@@ -2571,9 +2586,11 @@ async function viewAdmin(section){
       $('#fRs').onsubmit=async e=>{e.preventDefault();try{await api('PUT',`/api/admin/users/${x.dataset.reset}`,{password:e.target.p.value});closeGen()}catch(er){$('#eRs').textContent=er.message}}});
     el.querySelectorAll('[data-act2]').forEach(x=>x.onclick=()=>api('PUT',`/api/admin/users/${x.dataset.act2}`,{active:x.dataset.on==='1'}).then(viewAdmin,er=>alert2(er)));
     el.querySelectorAll('[data-sa]').forEach(x=>x.onclick=()=>api('PUT',`/api/admin/users/${x.dataset.sa}`,{is_admin:x.dataset.on==='1'}).then(viewAdmin,er=>alert2(er)))}
-  if(adminTab==='depts'){
+  if(adminTab==='depts'){const [DU,UL]=await Promise.all([api('GET','/api/admin/dept-unions'),api('GET','/api/unions')]);
     el.innerHTML=`<div class="box"><b>Add a department</b><form class="form" id="fDept" style="grid-template-columns:140px minmax(0,1fr) auto;align-items:end;margin-top:10px"><label>Code<input name="code" required maxlength="20" placeholder="For example: PW"></label><label>Name<input name="name" required placeholder="For example: Public Works"></label><button class="pri">Add</button><div class="err" id="eDept" style="grid-column:1/-1"></div></form></div>
-      <table class="tbl"><thead><tr><th>Code</th><th>Name</th></tr></thead><tbody>${ME.depts.map(d=>`<tr><td>${esc(d.code)}</td><td>${esc(d.name)}</td></tr>`).join('')}</tbody></table>`;
+      <table class="tbl"><thead><tr><th>Code</th><th>Name</th><th>Unions that represent its employees</th><th></th></tr></thead><tbody>${DU.map(d=>`<tr><td>${esc(d.code)}</td><td>${esc(d.name)}</td>
+        <td>${d.union_ids.length?d.union_ids.map(i=>{const u=UL.find(x=>x.id===i);return u?esc(u.code||u.name):''}).join(', '):'<span class="mut13">None</span>'}${d.on?' <span class="tag good">Union shop on</span>':''}</td><td><button data-dedit="${d.id}">Edit…</button></td></tr>`).join('')}</tbody></table>`;
+    el.querySelectorAll('[data-dedit]').forEach(b=>b.onclick=()=>deptEditDialog(DU.find(d=>d.id===+b.dataset.dedit),UL));
     $('#fDept').onsubmit=async e=>{e.preventDefault();try{await api('POST','/api/admin/depts',Object.fromEntries(new FormData(e.target)));ME=await api('GET','/api/me');viewAdmin()}catch(x){$('#eDept').textContent=x.message}}}
   // RM-14.5 / 14.6: default headers for new documents, and applying a department's to its documents.
   if(adminTab==='headers'||adminTab==='county'){const H=await api('GET','/api/header-default'),county=adminTab==='county';
