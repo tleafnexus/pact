@@ -17,6 +17,7 @@ const PERMS = [
   { key: 'header', group: 'Header and logo', label: 'Document header, department default header and logo' },
   { key: 'people', group: 'People and access', label: 'Members and roles, access requests, union access, groups, looking people up' },
   { key: 'delete', group: 'Delete and restore', label: 'Delete and restore documents' },
+  { key: 'correct', group: 'Reference documents', label: 'Correct reference documents: bring in agreements (such as CBAs), proofread them and fix transcription errors' },
 ];
 const KEYS = PERMS.map(p => p.key);
 const ALL = new Set(KEYS);
@@ -31,7 +32,8 @@ const PRESETS = [
   { key: 'editor', name: 'Editor', description: 'Changes drafts and change drafts, writes memos and decides suggested changes.', perms: EDITOR },
   { key: 'approver', name: 'Approver', description: 'Everything an editor does, plus reviews, approving and publishing, memo decisions, document settings and the header.', perms: APPROVER },
   { key: 'access', name: 'Access manager', description: 'Sets people up: members and roles, access requests and groups. Can read, but not edit or approve.', perms: [...VIEWER, 'people'] },
-  { key: 'admin', name: 'Department admin', description: 'Every department permission, including deleting and restoring documents.', perms: KEYS },
+  // Correct reference documents is given on purpose (HR or labor relations), not with every department admin.
+  { key: 'admin', name: 'Department admin', description: 'Every department permission, including deleting and restoring documents.', perms: KEYS.filter(k => k !== 'correct') },
 ];
 const clean = list => [...new Set((Array.isArray(list) ? list : []).filter(k => ALL.has(k)))].sort((a, b) => KEYS.indexOf(a) - KEYS.indexOf(b));
 

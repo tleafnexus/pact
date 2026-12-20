@@ -25,6 +25,7 @@ function mount(app, H) {
 
   // The type a document in this department may use (county-wide, or the department's own), or null.
   H.docType = async (key, deptId) => {
+    if (key === 'agreement') return null; // agreements come in through the Agreements page (RM-39)
     const r = await db('doc_types').where({ key: String(key || ''), retired: false }).first();
     return r && (r.dept_id == null || r.dept_id === Number(deptId)) ? r : null;
   };
@@ -41,7 +42,7 @@ function mount(app, H) {
     need(req);
     const did = Number(req.query.dept) || null;
     const rows = await db('doc_types').where(q => { q.whereNull('dept_id'); if (did) q.orWhere({ dept_id: did }); }).orderBy('dept_id').orderBy('id');
-    res.json(rows.filter(r => req.query.all || !r.retired).map(out));
+    res.json(rows.filter(r => r.key !== 'agreement' && (req.query.all || !r.retired)).map(out));
   }));
 
   app.post('/api/doc-types', wrap(async (req, res) => {

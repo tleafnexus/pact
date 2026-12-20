@@ -390,6 +390,7 @@ app.post('/api/docs', wrap(async (req, res) => {
   const deptId = Number(b.dept_id);
   const ctx = await makeCtx(req.user);
   if (!can(ctx, deptId, 'edit')) fail(403, 'You need to be able to edit in that department.');
+  if (b.type === 'agreement') fail(400, 'Agreements are brought in from the Agreements page.');
   const T = await H.docType(b.type, deptId);
   const type = T ? T.key : 'sop';
   const visibility = b.visibility === 'department' || b.visibility === 'all' ? b.visibility : (T && T.visibility) || 'all';
@@ -463,8 +464,9 @@ app.get('/api/docs/:id', wrap(async (req, res) => {
       baseline_fixable: acc.approve && view === 'draft' ? await baselineFixable(doc) : undefined },
     view, version, versionInfo, rev: view === 'draft' ? doc.draft_rev : view === 'change' ? change.rev : null, base, review, assignment, change, conflicts,
     union: acc.member || acc.docRole || acc.approve ? await H.unionShop(doc.dept_id) : null,
+    agreement: await H.agreementInfo(req, doc, acc),
     can: { edit: acc.edit && (view === 'draft' ? doc.draft_state === 'editing' : view === 'change' ? change.state === 'editing' : false), approve: acc.approve, delete: acc.delete, settings: acc.settings, readDraft: acc.readDraft, memos: acc.memoWrite, memo_decide: acc.memoDecide, suggestions: acc.suggestions, reviews: acc.reviews, decide: acc.approve, member: acc.member,
-      assign: acc.reviews && (view === 'draft' || (view === 'change' && SUB_STATE[change.state])), changes: acc.edit && !!doc.latest_version, people: acc.people, labor: await H.laborCan(req, doc, acc), acks: (acc.approve || acc.people) && !!(await db('ack_reqs').where({ doc_id: doc.id }).first()), acting_for: !acc.ownApprove && acc.delegatedFor.length ? acc.delegatedFor[0].name : null },
+      assign: acc.reviews && (view === 'draft' || (view === 'change' && SUB_STATE[change.state])), changes: acc.edit && !!doc.latest_version, people: acc.people, correct: !!acc.correct, labor: !H.isAgreement(doc) && await H.laborCan(req, doc, acc), acks: (acc.approve || acc.people) && !!(await db('ack_reqs').where({ doc_id: doc.id }).first()), acting_for: !acc.ownApprove && acc.delegatedFor.length ? acc.delegatedFor[0].name : null },
     dates: await docDates(doc, view === 'draft' || view === 'change' ? doc.latest_version : version),
     changes: acc.member ? await openChanges(doc) : undefined,
     review_months: doc.review_months, adopted_on: acc.settings ? doc.adopted_on : undefined,
@@ -1541,7 +1543,7 @@ const upload = multer({
 });
 app.post('/api/docs/:id/files', wrap(async (req, res, next) => {
   const { doc, acc } = await ctxDoc(req, req.params.id);
-  if (!acc.edit) fail(403, 'You need editor access to upload files.');
+  if (!acc.edit && !acc.correct) fail(403, 'You need editor access to upload files.');
   await new Promise((ok, bad) => upload.single('file')(req, res, e => (e ? bad(new HttpError(400, e.code === 'LIMIT_FILE_SIZE' ? 'Files can be up to 25 MB.' : 'That upload didn’t work.')) : ok())));
   if (!req.file) fail(400, 'Upload a PDF, PNG, JPG or WebP file.');
   const isPic = /^image\//.test(req.file.mimetype);
@@ -1576,6 +1578,8 @@ app.get('/api/files/:fid', wrap(async (req, res) => {
       const sv = await db('doc_versions').where({ doc_id: doc.id, signed_file: f.id }).first();
       if (sv && sv.version <= (doc.published_version || 0) && (!acc.onlySubs && (acc.seeRestricted || !sv.signed_restricted))) ok = true;
     }
+    // the signed copy of an agreement (RM-39), for everyone who can read it
+    if (!ok && doc.agr_signed_file === f.id && acc.readPublished) ok = true;
     // an attachment to a labor relations record (RM-05.5), for those who can see the record
     if (!ok && H.laborFileOk && await H.laborFileOk(req, doc, acc, f.id)) ok = true;
     if (!ok && doc.published_version) {
@@ -2015,7 +2019,7 @@ app.post('/api/admin/mail/test', wrap(async (req, res) => {
 }));
 
 /* ---------------- RM-21 people and access (server/people.js) ---------------- */
-const H = { localDay, wrap, need, fail, str, isDate, now, audit, ctxDoc, getDoc, names, docLink, docLinkC, target, versionContent, docDates, addDays, addMonths, reviewsOf, today, cidOf, adminDepts, mustAdmin, setDeptRole, uid, B, memosOf, chainView, versionState, enumLabel };
+const H = { createDoc, localDay, wrap, need, fail, str, isDate, now, audit, ctxDoc, getDoc, names, docLink, docLinkC, target, versionContent, docDates, addDays, addMonths, reviewsOf, today, cidOf, adminDepts, mustAdmin, setDeptRole, uid, B, memosOf, chainView, versionState, enumLabel };
 require('./dashboard')(app, H);
 require('./people')(app, H);
 require('./roles')(app, H);
@@ -2024,6 +2028,7 @@ VA.mount(app, H);
 require('./acks').mount(app, H);
 require('./union').mount(app, H);
 require('./doctypes').mount(app, H);
+require('./agreements').mount(app, H);
 
 /* ---------------- errors, static files ---------------- */
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));

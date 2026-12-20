@@ -548,6 +548,68 @@ const migrations = [
       { key: 'other', name: 'Other', visibility: 'department', template: null },
     ].map(r => ({ ...r, dept_id: null, retired: false, builtin: true, created_at: at })));
   },
+  // RM-39 agreements (CBAs): the union, term and signed copy on the document; proofreading per
+  // article; transcription corrections; and readers' reports of transcription errors.
+  async function agreements(k) {
+    await k.schema.alterTable('docs', t => {
+      t.integer('agr_union_id').nullable();
+      t.string('agr_term_start', 10).nullable();
+      t.string('agr_term_end', 10).nullable();
+      t.string('agr_signed_on', 10).nullable();
+      t.string('agr_signed_file', 40).nullable();
+      t.string('agr_official_url', 500).nullable();
+      t.string('agr_source', 20).nullable();
+    });
+    await k.schema.createTable('agr_articles', t => {
+      t.integer('doc_id').notNullable().references('docs.id').onDelete('CASCADE');
+      t.string('sec_id', 40).notNullable();
+      t.integer('page').nullable();
+      t.integer('proofread_by').nullable();
+      t.string('proofread_name', 120).nullable();
+      t.string('proofread_at', 30).nullable();
+      t.string('corrected_name', 120).nullable();
+      t.string('corrected_at', 30).nullable();
+      t.primary(['doc_id', 'sec_id']);
+    });
+    await k.schema.createTable('agr_confirms', t => {
+      t.increments('id');
+      t.integer('doc_id').notNullable().references('docs.id').onDelete('CASCADE');
+      t.string('sec_id', 40).notNullable();
+      t.integer('user_id').notNullable();
+      t.string('name', 120).notNullable();
+      t.string('union_name', 120).nullable();
+      t.string('at', 30).notNullable();
+    });
+    await k.schema.createTable('agr_corrections', t => {
+      t.increments('id');
+      t.integer('doc_id').notNullable().references('docs.id').onDelete('CASCADE');
+      t.string('sec_id', 40).notNullable();
+      t.string('node_id', 40).notNullable();
+      t.integer('page').nullable();
+      t.text('old_text').notNullable();
+      t.text('new_text').notNullable();
+      t.integer('by_id').notNullable();
+      t.string('by_name', 120).notNullable();
+      t.string('at', 30).notNullable();
+    });
+    await k.schema.createTable('agr_reports', t => {
+      t.increments('id');
+      t.integer('doc_id').notNullable().references('docs.id').onDelete('CASCADE');
+      t.string('sec_id', 40).notNullable();
+      t.string('node_id', 40).notNullable();
+      t.text('quote').nullable();
+      t.text('says').notNullable();
+      t.integer('page').nullable();
+      t.integer('user_id').notNullable();
+      t.string('user_name', 120).notNullable();
+      t.string('status', 20).notNullable();
+      t.text('answer').nullable();
+      t.string('decided_by_name', 120).nullable();
+      t.string('decided_at', 30).nullable();
+      t.string('created_at', 30).notNullable();
+    });
+    await k('doc_types').insert({ key: 'agreement', name: 'Agreement', visibility: 'all', template: null, dept_id: null, retired: false, builtin: true, created_at: new Date().toISOString() });
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.

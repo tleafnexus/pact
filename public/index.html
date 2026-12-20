@@ -73,6 +73,8 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
 .reqnote{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:12px 16px;margin:0 0 20px;border-radius:var(--rad);background:var(--warn);color:var(--warnt);border:1px solid var(--warnl)}
 #shell.on{display:block}
 #ackBar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:45;width:min(920px,calc(100vw - 24px));display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:12px 16px;border-radius:var(--rad);background:var(--raised);color:var(--ink);border-left:5px solid var(--att);box-shadow:0 8px 28px rgba(0,0,0,.28);font-size:15px}#ackBar span{flex:1 1 380px}@media print{#ackBar{display:none!important}}
+.agrban{font-size:12.5px;color:#444;border:1px solid #c9c9c4;background:#f6f6f3;border-radius:6px;padding:5px 10px;margin:0 0 14px}.agrban a{color:#0b4f8a}.agrh{font-size:20px;margin:0 0 4px;position:relative}.agrs{font-size:16px;margin:16px 0 6px;position:relative}.agrproof{font:13px var(--pf,Arial,sans-serif);color:#555;margin:0 0 12px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}.agrproof .np{color:#8a3a20;font-weight:600}.agrproof .lnk{color:#0b4f8a}.agrmeta{text-align:center;color:#444;margin:-8px 0 14px}.agrq{margin:8px 0;padding:6px 12px;border-left:3px solid var(--line);background:var(--card)}
+.agrfix{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}@media(max-width:900px){.agrfix{grid-template-columns:1fr}}.agrtx{display:grid;gap:8px;align-content:start;max-height:62vh;overflow:auto;padding-right:6px}.agrfl{display:grid;gap:2px;align-content:start;font-size:13px;color:var(--mut)}.agrfl input,.agrfl textarea{font-size:15px;padding:6px 8px;color:var(--ink)}.agrpdf{display:grid;gap:6px;align-content:start}.agrpdf iframe{width:100%;height:58vh;border:1px solid var(--line);border-radius:6px;background:#fff}
 .polblk{width:100%;border-collapse:collapse;margin:0 0 18px;font-size:13px}.polblk th,.polblk td{border:1px solid #888;padding:4px 8px;text-align:left}.polblk th{background:#e3e3e3;width:16%;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .labor{border:1px solid var(--line);border-radius:var(--rad);padding:8px 14px 12px;margin:6px 0;display:grid;gap:6px}.labor legend{font-weight:700;padding:0 6px}.labor .lq{margin:0;font-weight:600}.labor .lsub{margin-left:28px;display:grid;gap:6px}.labor .lnk{justify-self:start}.lun{display:grid;gap:2px}.lrec{font-size:13px;margin-top:6px}.lcorr{font-size:13px;margin-top:4px;padding-left:10px;border-left:3px solid var(--warnl)}.unote{margin:0 0 12px}
 .ackf{border:0;padding:0;margin:4px 0 0}.ackf #ackOpts{margin:8px 0 0 28px;display:grid;gap:8px}.ackpick{margin-left:28px;display:grid;gap:4px}
@@ -1135,6 +1137,7 @@ function renderPreview(){refMap();setTimeout(toTopPaint,0);
   const n=new Set(CI.order),rest=S.refs.filter(r=>!n.has(r.key)),cited=CI.order.map(k=>S.refs.find(r=>r.key===k)).filter(Boolean);
   const refLine=r=>[`<i>${esc(r.title)}</i>`,esc(r.by),esc(r.ver),r.url?(webURL(r.url)?`<a href="${esc(webURL(r.url))}" target="_blank" rel="noopener noreferrer">${esc(r.url)}</a>`:esc(r.url)):''].filter(Boolean).join('. ');
   const wc=S.refs.length?`<section class="page wc" id="r-wc"><h2>Works cited</h2><p>Numbers match the bracketed citations in the text.</p><ol>${cited.map(r=>`<li id="wc-${esc(r.key)}"><b>[${CI.order.indexOf(r.key)+1}]</b><div>${refLine(r)}<div class="u">Cited in ${CI.used[r.key].join(', ')}</div></div></li>`).join('')}</ol>${rest.length?`<p style="margin-top:16px">Also referenced</p><ol>${rest.map(r=>`<li><b>·</b><div>${refLine(r)}</div></li>`).join('')}</ol>`:''}</section>`:'';
+  if(AGR()){$('#pvSel').innerHTML=`<option value="all">Whole agreement</option>`+S.secs.map(s=>`<option value="${s.id}">${agrLab(s)}</option>`).join('');$('#pvSel').value=f;$('#pages').innerHTML=agreementHTML(f);return}
   $('#pages').innerHTML=(f==='all'?coverHTML()+summaryHTML()+tocHTML():'')+S.secs.map((s,si)=>f!=='all'&&f!==s.id?'':s.subs.map((u,ui)=>u.placeholder?`<section class="page phd" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<b>${subNum(si,ui)||'Preamble'}</b> Restricted to ${esc(SRV?SRV.doc.dept_code:'department')} staff.</section>`
     :`<section class="page" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<button class="cp" data-act="copy" data-id="${u.id}">Copy text</button>${(r=>r?signoff(r):'')(DV()&&SRV.review&&SRV.review.find(x=>x.id===u.id))}${rvNotes(u.id)}${(c=>c?`<div class="rvn cov">${c}</div>`:'')(covLine(u.id))}${s.restricted||u.restricted?'<div class="deptonly">Department only</div>':''}${si===0&&ui===0?policyBlock():''}${header(si,s,ui,u)}${f==='all'&&S.meta.toc!==false?'<div class="tocl"><a href="#r-toc">Contents</a></div>':''}${(rw=>rw?`<div class="rwnote">${esc(rw)}</div><div class="rwbody">${(RWON=1,bodyHTML(si,ui,u))}</div>${(RWON=0,'')}`:bodyHTML(si,ui,u))(rwNote(u))}</section>`).join('')).join('')+(f==='all'?wc+backHTML():'');
 }
@@ -1554,6 +1557,109 @@ function setTheme(t,save=true){const r=document.documentElement;if(t)r.dataset.t
   if(save&&typeof ME!=='undefined'&&ME)api('PUT','/api/me/prefs',{theme:t||null}).then(()=>{ME.user.theme=t||null}).catch(()=>{})}
 document.addEventListener('click',e=>{if(e.target.closest('#bTheme,[data-theme-btn]')){const i=THEMES.indexOf(curTheme());setTheme(THEMES[(i+1)%3])}});
 setTimeout(()=>setTheme(curTheme(),false));
+/* RM-39 agreements (CBAs): the signed agreement governs; PACT's text is a searchable copy of it. */
+const AGR=()=>SRV&&SRV.agreement;
+const agrLab=s=>`Article ${esc(s.num||'')}${s.title?'. '+esc(s.title):''}`;
+const signedLink=p=>{const A=AGR();return A&&A.signed_file?`<a href="/api/files/${encodeURIComponent(A.signed_file)}${p?'#page='+p:''}" target="_blank" rel="noopener">Open the signed PDF${p?` (page ${p})`:''}</a>`:'<i>The signed PDF isn’t attached yet.</i>'};
+function agrItems(items,d){return items&&items.length?`<ol class="lst">${items.map((it,i)=>`<li id="r-${it.id}"><span>${marker(d,i)}</span><span>${fmt(it.text)}${agrRep(it.id)}${agrItems(it.items,d+1)}</span></li>`).join('')}</ol>`:''}
+const agrRep=id=>`<button class="sgb" data-agrrep="${id}" title="Report a transcription error: the text here doesn’t match the signed agreement" aria-label="Report a transcription error"><span aria-hidden="true">⚑</span>Report</button>`;
+function agreementHTML(f){const A=AGR();
+  const proof=s=>{const a=A.articles[s.id]||{};return`<div class="agrproof">${a.proofread_at?`Proofread by ${esc(a.proofread_by)}, ${esc(fmtDate(day(a.proofread_at)))}`:'<span class="np">Not proofread</span>'}${a.confirms&&a.confirms.length?`, confirmed by ${a.confirms.map(c=>`${esc(c.name)} (${esc(c.union)})`).join(', ')}`:''}${a.corrected_at&&(!a.proofread_at||a.corrected_at>a.proofread_at)?` · corrected by ${esc(a.corrected_by)}, ${esc(fmtDate(day(a.corrected_at)))}`:''}
+    ${SRV.can.correct?`<button class="lnk" data-agrfix="${s.id}">Proofread or correct</button>`:''}${A.rep&&!(a.confirms||[]).some(c=>c.name===ME.user.name)?`<button class="lnk" data-agrok="${s.id}">Looks right to me</button>`:''}</div>`};
+  const ban=s=>`<div class="agrban">Searchable copy. The signed agreement governs. ${signedLink((A.articles[s.id]||{}).page)}${A.official_url?` · <a href="${esc(A.official_url)}" target="_blank" rel="noopener noreferrer">the county’s official copy</a>`:''}</div>`;
+  const toc=`<section class="page toc" id="r-toc"><h2>${esc(SRV.doc.title)}</h2><p class="agrmeta">${A.union?esc(A.union.label):''}${A.term_start?` · ${esc(fmtDate(A.term_start))} to ${esc(fmtDate(A.term_end||''))}`:''} · ${A.proofread.done} of ${A.proofread.total} articles proofread</p>${ban({id:''})}
+    ${S.secs.map(s=>`<div class="tsec"><a href="#r-${s.id}" data-go="${s.subs[0]?.id||s.id}">${agrLab(s)}</a></div>`).join('')}</section>`;
+  return(f==='all'?toc:'')+S.secs.filter(s=>f==='all'||f===s.id).map(s=>`<section class="page agr" id="r-${s.subs[0]?.id||s.id}"><span id="r-${s.id}"></span>${ban(s)}<h2 class="agrh" id="n-${s.id}">${agrLab(s)}${agrRep(s.id)}</h2>${proof(s)}
+    ${s.subs.map(u=>`${u.title||u.num?`<h3 class="agrs" id="r-${u.id}">${u.num?`Section ${esc(u.num)}${u.title?'. ':''}`:''}${esc(u.title||'')}${agrRep(u.id)}</h3>`:''}${u.blocks.map(b=>`<div class="pt" id="r-${b.id}"><p>${fmt(b.text)}</p>${agrRep(b.id)}${agrItems(b.items,0)}</div>`).join('')}`).join('')}</section>`).join('')}
+// Find any text in the agreement by id: article or section title, paragraph or list item.
+function agrNode(id){for(const s of S.secs){if(s.id===id)return{s,o:s,f:'title',lab:agrLab(s)};for(const u of s.subs){if(u.id===id)return{s,o:u,f:'title',lab:`${agrLab(s)}, Section ${u.num||''}`};
+  const w=(its,p)=>{for(const it of its||[]){if(it.id===id)return it;const r=w(it.items);if(r)return r}return null};for(const b of u.blocks){if(b.id===id)return{s,o:b,f:'text',lab:`${agrLab(s)}${u.num?', Section '+u.num:''}`};const it=w(b.items);if(it)return{s,o:it,f:'text',lab:`${agrLab(s)}${u.num?', Section '+u.num:''}`}}}}return null}
+// RM-39.5: readers report a transcription error.
+function agrReportDialog(id){const n=agrNode(id);if(!n)return;
+  gen(`<h2>Report a transcription error</h2><p class="sub2">${n.lab}. If PACT’s copy doesn’t match the signed agreement (${signedLink((AGR().articles[n.s.id]||{}).page)}), say what the signed copy says. It goes to the people who correct this agreement, and you’ll hear back either way.</p>
+    <blockquote class="agrq">${fmt(n.o[n.f]||'')}</blockquote><form class="form" id="fRep"><label>What the signed copy says<textarea name="says" rows="4" required maxlength="4000"></textarea></label>
+    <label>Page in the signed copy, if you know it<input type="number" name="page" min="1" style="max-width:120px"></label><div class="err" id="eRep"></div>
+    <div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Send</button></div></form>`);
+  $('#fRep').onsubmit=async e=>{e.preventDefault();try{await api('POST',`/api/agreements/${SRV.doc.id}/reports`,{node:id,says:e.target.says.value,page:+e.target.page.value||null});closeGen();barNote('Sent. You’ll get a notice when it’s corrected or answered.')}catch(x){$('#eRep').textContent=x.message}}}
+// RM-39.3/39.4: proofread and correct an article beside the signed PDF page.
+function agrFixDialog(sid){const A=AGR(),s=S.secs.find(x=>x.id===sid);if(!s)return;const a=A.articles[sid]||{};
+  const fields=[{id:s.id,lab:'Article title',t:s.title,one:1},...s.subs.flatMap(u=>[...(u.title||u.num?[{id:u.id,lab:`Section ${u.num||''} title`,t:u.title,one:1}]:[]),...u.blocks.flatMap(b=>{const out=[{id:b.id,lab:u.num?`Section ${u.num}, paragraph`:'Paragraph',t:b.text}];const w=(its,d)=>(its||[]).forEach((it,i)=>{out.push({id:it.id,lab:`  item ${marker(d,i)}`,t:it.text});w(it.items,d+1)});w(b.items,0);return out})])];
+  gen(`<h2>${agrLab(s)}</h2><p class="sub2">Compare with the signed agreement and fix anything that doesn’t match. A correction fixes the copy, never the meaning: no new version, no change marks, and each one is recorded with the page you checked, the old and new text, your name and the time.</p>
+    <form id="fFix"><div class="agrfix"><div class="agrtx">${fields.map(x=>`<label class="agrfl"><span>${esc(x.lab)}</span>${x.one?`<input data-fid="${x.id}" value="${esc(x.t||'')}">`:`<textarea data-fid="${x.id}" rows="${Math.min(8,Math.max(2,Math.ceil((x.t||'').length/80)))}">${esc(x.t||'')}</textarea>`}</label>`).join('')}</div>
+    <div class="agrpdf">${A.signed_file?`<label class="dep">Page <input type="number" id="fixPg" min="1" value="${a.page||1}" style="width:80px"></label><iframe id="fixPdf" title="Signed agreement" src="/api/files/${encodeURIComponent(A.signed_file)}#page=${a.page||1}"></iframe>`:'<p class="warnbox">No signed PDF is attached yet. Attach it in Agreement details to check against it here.</p><label class="dep">Page <input type="number" id="fixPg" min="1" style="width:80px"></label>'}</div></div>
+    <p class="mut13">${a.proofread_at?`Proofread by ${esc(a.proofread_by)}, ${esc(fmtDate(day(a.proofread_at)))}.`:'Not proofread yet.'}</p>
+    <div class="err" id="eFix"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button type="button" id="fixSave">Save corrections</button><button class="pri">Save and mark the article proofread</button></div></form>`);
+  const pg=()=>+$('#fixPg').value||null;
+  if($('#fixPdf'))$('#fixPg').onchange=()=>{$('#fixPdf').src=`/api/files/${encodeURIComponent(A.signed_file)}#page=${pg()||1}`};
+  const save=async proof=>{const changes=[...document.querySelectorAll('[data-fid]')].map(x=>({id:x.dataset.fid,text:x.value})).filter(c=>{const f=fields.find(y=>y.id===c.id);return f&&(f.t||'')!==c.text});
+    try{let n=0;if(changes.length)n=(await api('POST',`/api/agreements/${SRV.doc.id}/correct`,{page:pg(),changes})).corrected;
+      if(proof)await api('POST',`/api/agreements/${SRV.doc.id}/articles/${sid}/proofread`,{page:pg()});closeGen();await openDoc(SRV.doc.id);
+      barNote(`${n?`${n} correction${n===1?'':'s'} saved. `:''}${proof?`${agrLab(s)} is marked proofread.`:''}`)}catch(x){$('#eFix').textContent=x.message}};
+  $('#fixSave').onclick=()=>save(false);$('#fFix').onsubmit=e=>{e.preventDefault();save(true)}}
+document.addEventListener('click',async e=>{const r=e.target.closest('[data-agrrep]');if(r){e.preventDefault();agrReportDialog(r.dataset.agrrep);return}
+  const f=e.target.closest('[data-agrfix]');if(f){agrFixDialog(f.dataset.agrfix);return}
+  const k=e.target.closest('[data-agrok]');if(k){try{await api('POST',`/api/agreements/${SRV.doc.id}/articles/${k.dataset.agrok}/confirm`,{});await openDoc(SRV.doc.id)}catch(x){alertBar(x.message)}}});
+// Agreement details: union, term, signed copy, corrections and reports.
+async function agrDialog(tab){const A=AGR(),id=SRV.doc.id;let C=[],R=[];try{[C,R]=await Promise.all([api('GET',`/api/agreements/${id}/corrections`),api('GET',`/api/agreements/${id}/reports`)])}catch(x){}
+  const U=SRV.can.correct?await api('GET','/api/unions'):[];const open=R.filter(r=>r.status==='open');
+  gen(`<h2>Agreement</h2><p class="sub2">${esc(SRV.doc.title)} · ${A.union?esc(A.union.label):'no union set'} · ${A.term_start?`${esc(fmtDate(A.term_start))} to ${esc(fmtDate(A.term_end||''))}`:'no term set'} · ${A.proofread.done} of ${A.proofread.total} articles proofread · brought in ${A.source==='scan'?'from a scan':A.source==='json'?'from an agreement exchange file':'from the electronic original'}</p>
+    <p>The signed agreement governs; this is a searchable copy. ${A.signed_file?signedLink():'<b>No signed PDF attached yet.</b>'}${A.official_url?` · <a href="${esc(A.official_url)}" target="_blank" rel="noopener noreferrer">The county’s official copy</a>`:''}</p>
+    ${SRV.can.correct?`<details class="box"${tab==='edit'||!A.signed_file?' open':''}><summary><b>Details</b></summary><form class="form" id="fAg"><label>Title<input name="title" value="${esc(SRV.doc.title)}" required maxlength="200"></label>
+      <label>Union<select name="union">${U.filter(u=>!u.retired||u.id===(A.union||{}).id).map(u=>`<option value="${u.id}"${A.union&&A.union.id===u.id?' selected':''}>${esc(u.name)}${u.code?` (${esc(u.code)})`:''}</option>`).join('')}</select></label>
+      <div class="row2"><label>Term starts<input type="date" name="ts" value="${esc(A.term_start||'')}"></label><label>Term ends<input type="date" name="te" value="${esc(A.term_end||'')}"></label></div>
+      <label>Link to the county’s official copy (optional)<input name="url" value="${esc(A.official_url||'')}" placeholder="https://"></label>
+      <label>${A.signed_file?'Replace the signed PDF':'Attach the signed PDF'}<input type="file" name="pdf" accept="application/pdf"></label><div class="err" id="eAg"></div><div class="dfoot"><button class="pri">Save details</button></div></form></details>`:''}
+    <h3 class="h3s">Reports of transcription errors${open.length?` <span class="tag warn">${open.length} open</span>`:''}</h3>
+    ${R.length?R.map(r=>`<div class="box"><b>Article ${esc(r.article)}</b> · ${esc(r.by)}, ${esc(fmtDate(day(r.at)))}${r.page?` · page ${r.page}`:''}<blockquote class="agrq">${fmt(r.quote||'')}</blockquote><p><b>The signed copy says:</b> ${esc(r.says)}</p>
+      ${r.status==='open'?(SRV.can.correct?`<div class="row2"><button data-agrgo="${esc(r.node)}">Open it to correct</button><button data-agrans="${r.id}" data-st="fixed">Mark corrected</button><button data-agrans="${r.id}" data-st="declined">Keep the text…</button></div>`:'<span class="tag">Waiting</span>')
+        :`<p class="mut13">${r.status==='fixed'?'Corrected':'Kept as it is'} by ${esc(r.decided_by)}, ${esc(fmtDate(day(r.decided_at)))}${r.answer?`: ${esc(r.answer)}`:''}</p>`}</div>`).join(''):'<p class="mut13">None.</p>'}
+    <h3 class="h3s">Transcription corrections</h3>${C.length?`<table class="tbl"><thead><tr><th>Article</th><th>Was</th><th>Now</th><th>Page</th><th>By</th></tr></thead><tbody>${C.map(c=>`<tr><td>${esc(c.article)}</td><td>${esc(c.old)}</td><td>${esc(c.text)}</td><td>${c.page||''}</td><td>${esc(c.by)}<br><span class="mut13">${esc(fmtDate(day(c.at)))}</span></td></tr>`).join('')}</tbody></table>`:'<p class="mut13">None yet.</p>'}
+    <div class="err" id="eAg2"></div><div class="dfoot"><button class="pri" data-close>Close</button></div>`);
+  const f=$('#fAg');if(f)f.onsubmit=async e=>{e.preventDefault();try{const b={title:f.title.value,union_id:+f.union.value,term_start:f.ts.value,term_end:f.te.value,official_url:f.url.value};
+    if(f.pdf.files[0]){const fd=new FormData();fd.append('file',f.pdf.files[0]);b.signed_file=(await upFile(fd)).id}
+    await api('PUT',`/api/agreements/${id}`,b);closeGen();await openDoc(id);agrDialog()}catch(x){$('#eAg').textContent=x.message}};
+  document.querySelectorAll('[data-agrgo]').forEach(b=>b.onclick=()=>{const n=agrNode(b.dataset.agrgo);closeGen();if(n)agrFixDialog(n.s.id)});
+  document.querySelectorAll('[data-agrans]').forEach(b=>b.onclick=async()=>{const st=b.dataset.st;const ans=st==='declined'?prompt('Why does the text stay as it is? (The reader sees this.)'):'';if(st==='declined'&&!ans)return;
+    try{await api('POST',`/api/agreements/${id}/reports/${b.dataset.agrans}`,{status:st,answer:ans});agrDialog()}catch(x){$('#eAg2').textContent=x.message}})}
+// RM-39.12: the agreement exchange file (docs/agreement-exchange-format.md), as PACT content.
+function agrFromJSON(j,unions){if(!j||j.format!=='pact-agreement')throw new Error('That isn’t an agreement exchange file (format "pact-agreement").');
+  if((j.format_version|0)>1)throw new Error(`That file is format version ${j.format_version}; this PACT reads version 1. Update PACT first.`);
+  const a=j.agreement||{},P=t=>({id:uid(),type:'p',text:String(t||''),items:[]});
+  const secs=(a.articles||[]).map(x=>({id:uid(),num:String(x.number??''),title:String(x.title||''),restricted:false,subs:[...((x.text||[]).length?[{id:uid(),num:'',title:'',by:'',date:'',restricted:false,blocks:x.text.map(P)}]:[]),
+    ...(x.sections||[]).map(y=>({id:uid(),num:String(y.number??''),title:String(y.title||''),by:'',date:'',restricted:false,blocks:(y.text||[]).map(P)}))]}));
+  if(!secs.length)throw new Error('The file has no articles.');
+  const un=a.union_code?unions.find(u=>(u.code||'').toLowerCase()===String(a.union_code).toLowerCase()):null;
+  return{title:a.title||'',union_id:un?un.id:null,term_start:(a.term||{}).start||'',term_end:(a.term||{}).end||'',version_name:a.version_name||'',signed_on:a.signed_on||'',secs,pdf:(j.attachments||[]).find(x=>x.role==='signed'&&x.mime==='application/pdf')}}
+// RM-39.8: the Agreements page.
+async function viewAgreements(){const [X,U]=await Promise.all([api('GET','/api/agreements'),api('GET','/api/unions')]);
+  const by={};X.agreements.forEach(a=>(by[a.union||'No union']=by[a.union||'No union']||[]).push(a));
+  showShell(`${topBar()}<div class="sh-main"><h2>Agreements</h2><p class="lede">Agreements approved outside PACT, such as collective bargaining agreements, kept as searchable copies. The signed agreement governs.</p>
+    ${X.can_add?'<p><button class="pri" id="agNew">+ Bring in an agreement</button></p>':''}
+    ${Object.keys(by).length?Object.entries(by).map(([u,L])=>`<h3 class="h3s">${esc(u)}</h3><div class="dl">${L.map(a=>`<a class="drow" href="#doc-${a.id}"><span class="t">${esc(a.title)}</span>${a.mine?'<span class="tag good">Your department</span>':''}<span class="tag${a.current?'':' warn'}">${a.current?'Current':'Expired'}</span><span class="mut13">${a.term_start?`${esc(fmtDate(a.term_start))} to ${esc(fmtDate(a.term_end||''))}`:''} · ${a.proofread.done} of ${a.proofread.total} articles proofread</span></a>`).join('')}</div>`).join(''):'<p class="lede">No agreements yet.</p>'}</div>`);
+  if($('#agNew'))$('#agNew').onclick=()=>agrNewDialog(U)}
+function agrNewDialog(U){const ds=ME.depts.filter(d=>ME.user.is_admin||hasP(d,'correct'));let IN=null,PDF=null;
+  gen(`<h2>Bring in an agreement</h2><p class="sub2">From the electronic original whenever there is one (the Word file from HR or labor relations), or from an agreement exchange file. It comes in read-only, as a searchable copy; then each article is proofread against the signed PDF.</p>
+    <form class="form" id="fAgN"><label>From<select name="from"><option value="docx">The Word file (.docx)</option><option value="json">An agreement exchange file (.json)</option><option value="bf" disabled>From BargainFlow (coming soon)</option></select></label>
+    <label>File<input type="file" name="file" accept=".docx,.json,application/json,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required></label><div id="agOut"></div>
+    <label>Title<input name="title" required maxlength="200" placeholder="For example: MDC Collective Bargaining Agreement 2025–2028"></label>
+    <label>Kept by<select name="dept">${ds.map(d=>`<option value="${d.id}">${esc(d.code)} · ${esc(d.name)}</option>`).join('')}</select></label>
+    <label>Union<select name="union" required><option value="">Choose…</option>${U.filter(u=>!u.retired).map(u=>`<option value="${u.id}">${esc(u.name)}${u.code?` (${esc(u.code)})`:''}</option>`).join('')}</select></label>
+    <div class="row2"><label>Term starts<input type="date" name="ts"></label><label>Term ends<input type="date" name="te"></label></div>
+    <label>The signed PDF<input type="file" name="pdf" accept="application/pdf"></label>
+    <label>Link to the county’s official copy (optional)<input name="url" placeholder="https://"></label>
+    <div class="err" id="eAgN"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Bring it in</button></div></form>`);
+  const f=$('#fAgN');
+  f.file.onchange=async()=>{const x=f.file.files[0];IN=null;PDF=null;$('#eAgN').textContent='';$('#agOut').innerHTML='';if(!x)return;
+    try{if(f.from.value==='json'){const j=agrFromJSON(JSON.parse(await x.text()),U);IN={source:'json',...j};PDF=j.pdf||null;
+        if(j.title)f.title.value=j.title;if(j.union_id)f.union.value=j.union_id;if(j.term_start)f.ts.value=j.term_start;if(j.term_end)f.te.value=j.term_end}
+      else{const D=await importDocx(await x.arrayBuffer(),x.name,{});IN={source:'electronic',secs:D.content.secs};if(!f.title.value)f.title.value=D.title||''}
+      $('#agOut').innerHTML=`<p class="ok">${IN.secs.length} article${IN.secs.length===1?'':'s'} found: ${IN.secs.slice(0,6).map(s=>esc(s.num?`Article ${s.num}`:s.title)).join(', ')}${IN.secs.length>6?', …':''}.${PDF?' The signed PDF is in the file.':''}</p>`}
+    catch(er){$('#eAgN').textContent=er.message||'PACT couldn’t read that file.'}};
+  f.onsubmit=async e=>{e.preventDefault();if(!IN){$('#eAgN').textContent='Choose the file first.';return}
+    try{const r=await api('POST','/api/agreements',{dept_id:+f.dept.value,title:f.title.value,union_id:+f.union.value||null,term_start:f.ts.value,term_end:f.te.value,official_url:f.url.value,source:IN.source,version_name:IN.version_name,signed_on:IN.signed_on,content:{secs:IN.secs}});
+      let fd=null;if(f.pdf.files[0]){fd=new FormData();fd.append('file',f.pdf.files[0])}else if(PDF&&PDF.data_base64){const b=Uint8Array.from(atob(PDF.data_base64),c=>c.charCodeAt(0));fd=new FormData();fd.append('file',new Blob([b],{type:'application/pdf'}),PDF.name||'signed.pdf')}
+      if(fd){const up=await fetch(`/api/docs/${r.id}/files`,{method:'POST',headers:{'X-PACT':'1'},body:fd,credentials:'same-origin'}).then(x=>x.json());if(up.id)await api('PUT',`/api/agreements/${r.id}`,{signed_file:up.id})}
+      closeGen();location.hash='doc-'+r.id}catch(x){$('#eAgN').textContent=x.message}}}
 /* RM-34 document types and templates */
 const docTypes=deptId=>((ME&&ME.doc_types)||[]).filter(t=>!t.retired&&(t.dept_id==null||t.dept_id===deptId));
 const typeLabel=k=>{const t=((ME&&ME.doc_types)||[]).find(x=>x.key===k);return t?t.name:typeName[k]||k};
@@ -1756,7 +1862,7 @@ function alertBar(t){const n=$('#docbar .snote')||null;if(n){n.textContent=t;n.c
 function gen(html,cls){$('#genBody').className='dlg'+(cls?' '+cls:'');$('#genBody').innerHTML=html;$('#ovGen').classList.add('open');$('#genBody').querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$('#ovGen').classList.remove('open'));const f=$('#genBody input,#genBody textarea,#genBody select');if(f)setTimeout(()=>f.focus())}
 const closeGen=()=>$('#ovGen').classList.remove('open');
 const topBar=()=>`<div class="sh-top"><h1><a class="homel" href="#home" title="Home">PACT</a> <small>Policy Approval &amp; Creation Tracker</small></h1><span class="sp"></span><button class="thm" data-theme-btn title="Light or dark" aria-label="Light or dark">${themeLabel()}</button>
-  ${ME?`${bellBtn()}<span class="who">${esc(ME.user.name)}</span><button data-go="home">Documents</button>${adminSections().length?'<button data-go="admin">Admin</button>':''}<button data-go="account">Account</button><button data-go="logout">Sign out</button>`:''}</div>`;
+  ${ME?`${bellBtn()}<span class="who">${esc(ME.user.name)}</span><button data-go="home">Documents</button><button data-go="agreements">Agreements</button>${adminSections().length?'<button data-go="admin">Admin</button>':''}<button data-go="account">Account</button><button data-go="logout">Sign out</button>`:''}</div>`;
 document.addEventListener('click',e=>{const b=e.target.closest('#shell [data-go]');if(!b)return;const g=b.dataset.go;
   if(g==='logout')api('POST','/api/logout').finally(()=>{ME=null;location.hash='';route()});else location.hash=g==='home'?'home':g});
 
@@ -2552,7 +2658,7 @@ async function openDoc(id,opt={}){if(!SRV||SRV.doc.id!==id)FLASH=null;
   const q=opt.version?`?version=${opt.version}`:opt.view==='published'?'?view=published':opt.change?`?change=${opt.change}`:'';
   let d;try{d=await api('GET',`/api/docs/${id}${q}`)}catch(x){showShell(`${topBar()}<div class="sh-main"><h2>Can’t open that document</h2><p class="lede">${esc(x.message)}</p><button data-go="home">Back to documents</button></div>`);return}
   SRV={doc:d.doc,view:d.view,version:d.version,versionInfo:d.versionInfo,rev:d.rev,can:d.can,filtered:d.filtered,base:d.base,review:d.review||[],assignment:d.assignment||null,asg:[],following:!!d.following,
-    change:d.change||null,conflicts:d.conflicts||[],can_header:!!d.can_header,suggestions:d.suggestions||[],can_suggest:!!d.can_suggest,dates:d.dates||null,changes:d.changes||[],review_months:d.review_months,adopted_on:d.adopted_on,chain:d.chain||null,shared:d.shared||null,coverage:d.coverage||null,pinned:!!d.pinned,union:d.union||null};
+    change:d.change||null,conflicts:d.conflicts||[],can_header:!!d.can_header,suggestions:d.suggestions||[],can_suggest:!!d.can_suggest,dates:d.dates||null,changes:d.changes||[],review_months:d.review_months,adopted_on:d.adopted_on,chain:d.chain||null,shared:d.shared||null,coverage:d.coverage||null,pinned:!!d.pinned,union:d.union||null,agreement:d.agreement||null};
   document.body.classList.toggle('chgmode',d.view==='change');
   SRV.baseSig=d.base?new Map(d.base.secs.flatMap(s=>s.subs.map(u=>[u.id,JSON.stringify([u.title,u.blocks,!!u.restricted])]))):null;
   S=norm(d.content);S.memos=d.memos||[];sel=S.secs[0]?.id;loadCollapse();hist=[];fut=[];blocked=false;dirty=false;snooze=false;
@@ -2816,7 +2922,7 @@ function srvBar(){
     ${v!=='change'&&(c.changes||SRV.changes.length)?`<button id="dbChg" title="Update a few subsections on their own, without waiting for the rest of the draft">Change drafts${SRV.changes.length?` (${SRV.changes.length})`:''}</button>`:''}
     ${v==='change'&&c.member&&['editing','submitted'].includes(ds)?'<button id="dbChgMore" title="Rename or cancel this change draft">…</button>':''}
     ${(dv||A&&A.expert)&&A?`<button class="pri" id="dbMyRev">${A.status==='submitted'?'Your report (sent)':A.expert?'Your review':'Write your report'}</button>`:''}
-    ${c.member||d.published_version?'<button id="dbHist">History</button>':''}${c.labor?'<button id="dbLab" title="Meet and confer answers for each version and memo">Labor record</button>':''}${c.acks?'<button id="dbAck" title="Who has confirmed they’ve read the changes that required it">Acknowledgments</button>':''}${c.people?'<button id="dbPeople" title="Who works on this document, besides the department’s roles">People</button>':''}${c.settings?'<button id="dbSet">Settings</button>':''}
+    ${c.member||d.published_version?'<button id="dbHist">History</button>':''}${AGR()?`<button id="dbAgr">Agreement${AGR().open_reports?` <span class="badge">${AGR().open_reports}</span>`:''}</button>`:''}${c.labor?'<button id="dbLab" title="Meet and confer answers for each version and memo">Labor record</button>':''}${c.acks?'<button id="dbAck" title="Who has confirmed they’ve read the changes that required it">Acknowledgments</button>':''}${c.people?'<button id="dbPeople" title="Who works on this document, besides the department’s roles">People</button>':''}${c.settings?'<button id="dbSet">Settings</button>':''}
     <button id="dbPin" aria-pressed="${!!SRV.pinned}" title="${SRV.pinned?'Pinned to your home page. Click to unpin.':'Pin it to your home page'}">${SRV.pinned?'📌 Pinned':'📌 Pin'}</button>
     <button id="dbFollow" aria-pressed="${!!SRV.following}" title="${SRV.following?'You hear when a new version is published or a memo changes it. Click to stop.':'Hear when a new version is published or a memo changes this document'}">${SRV.following?'★ Following':'☆ Follow'}</button>${bellBtn()}
     ${note?`<div class="snote">${note}</div>`:''}${FLASH?`<div class="snote">${FLASH}</div>`:''}`;
@@ -2829,7 +2935,7 @@ function srvBar(){
   on('#dbSubmit',()=>stateDialog('submit'));on('#dbApprove',approveDialog);on('#dbReturn',()=>stateDialog('return'));on('#dbPublish',publishDialog);
   on('#dbPin',async()=>{try{const r=await api('PUT',`/api/docs/${d.id}/pin`,{pin:!SRV.pinned});SRV.pinned=r.pinned;srvBar()}catch(x){alertBar(x.message)}});
   on('#dbFollow',async()=>{try{const r=await api('PUT',`/api/docs/${d.id}/follow`,{follow:!SRV.following});SRV.following=r.following;srvBar()}catch(x){alertBar(x.message)}});
-  on('#dbHist',historyDialog);on('#dbAck',acksDialog);on('#dbLab',laborDialog);ackBar();on('#dbSet',settingsDialog);on('#dbPeople',()=>peopleDialog());on('#dbRev',reviewsDialog);on('#dbMyRev',reportDialog);
+  on('#dbHist',historyDialog);on('#dbAck',acksDialog);on('#dbLab',laborDialog);on('#dbAgr',()=>agrDialog());$('#bMemos').hidden=$('#bRefs').hidden=!!AGR();ackBar();on('#dbSet',settingsDialog);on('#dbPeople',()=>peopleDialog());on('#dbRev',reviewsDialog);on('#dbMyRev',reportDialog);
 }
 async function stateDialog(kind){
   await flushSave();
@@ -3391,6 +3497,8 @@ async function route(){
     const sgm=/^doc-(\d+)-(suggestions|mysuggestions)$/.exec(h);
     if(sgm){await openDoc(+sgm[1],sgm[2]==='suggestions'?{}:{view:'published'});history.replaceState(null,'','#doc-'+sgm[1]);if(SRV&&SRV.doc.id===+sgm[1])(sgm[2]==='suggestions'&&SRV.can.edit?suggestionsDialog:mySuggestionsDialog)();return}
     // RM-25: the dashboard links to the changes since a version, and search to a subsection
+    const rp=/^doc-(\d+)-reports$/.exec(h);
+    if(rp){await openDoc(+rp[1]);history.replaceState(null,'','#doc-'+rp[1]);if(AGR())agrDialog();return}
     const lb=/^doc-(\d+)-labor$/.exec(h);
     if(lb){await openDoc(+lb[1]);history.replaceState(null,'','#doc-'+lb[1]);if(SRV&&SRV.can.labor)laborDialog();return}
     const ak=/^doc-(\d+)-ack-(\d+)$/.exec(h);
@@ -3411,6 +3519,7 @@ async function route(){
     const am=/^admin(?:\/[a-z]+\/([a-z]+)|-(requests|backups))?$/.exec(h);
     if(am)return viewAdmin(am[1]||am[2]||null);
     if(h==='notifications')return viewNotify();
+    if(h==='agreements'){ME=await api('GET','/api/me');return viewAgreements()}
     // RM-24.4: #account/<section>; older links still work
     const ac=/^account(?:\/([a-z]+)|-(delegation))?$|^(delegation)$/.exec(h);
     if(ac)return viewAccount(false,ac[1]||(ac[2]||ac[3]?'away':'profile'));

@@ -157,6 +157,14 @@ function docAccess(ctx, doc) {
   const inChain = !!(ctx.user && chain && Array.isArray(chain.steps) && chain.steps.includes(ctx.user.id));
   acc.suggest = !!doc.published_version && acc.readPublished && (member || docRole || !!expert || inChain || acc.approve || (!!share && !!doc.suggest_shared));
   acc.any = acc.readPublished || acc.readDraft;
+  // RM-39: an agreement (CBA) is read-only for everyone: no drafts, change drafts, suggestions, reviews,
+  // approval chains or memos. People with Correct reference documents bring it in, proofread it and fix
+  // transcription errors; everyone with an account reads it.
+  if (doc.type === 'agreement') {
+    Object.assign(acc, { edit: false, readDraft: false, approve: false, ownApprove: false, reviews: false, suggestions: false, suggest: false, memoWrite: false, memoDecide: false, header: false,
+      readPublished: !!doc.published_version, seeRestricted: true });
+    acc.correct = can(ctx, doc.dept_id, 'correct');
+  }
   return acc;
 }
 
