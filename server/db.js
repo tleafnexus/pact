@@ -524,6 +524,30 @@ const migrations = [
       t.string('at', 30).notNullable();
     });
   },
+  // RM-34 document types: county-wide ones (dept_id null, kept by site admins) and a department's own
+  // (kept by its admins), each with an optional starting template. docs.type holds the type's key.
+  async function docTypes(k) {
+    await k.schema.createTable('doc_types', t => {
+      t.increments('id');
+      t.string('key', 40).notNullable().unique();
+      t.integer('dept_id').nullable().references('departments.id').onDelete('CASCADE');
+      t.string('name', 80).notNullable();
+      t.text('template').nullable();
+      t.string('visibility', 20).notNullable().defaultTo('all');
+      t.boolean('retired').notNullable().defaultTo(false);
+      t.boolean('builtin').notNullable().defaultTo(false);
+      t.string('created_at', 30).notNullable();
+    });
+    const at = new Date().toISOString();
+    const sec = (title, subs) => ({ title, subs });
+    await k('doc_types').insert([
+      { key: 'sop', name: 'SOP', visibility: 'all', template: null },
+      { key: 'policy', name: 'Policy', visibility: 'all', template: JSON.stringify({ policy: true, secs: [sec('Purpose', ['Purpose']), sec('Scope', ['Scope']), sec('Policy', ['Policy']), sec('Procedure', ['Procedure'])] }) },
+      { key: 'training', name: 'Training guide', visibility: 'department', template: null },
+      { key: 'reference', name: 'Reference', visibility: 'department', template: null },
+      { key: 'other', name: 'Other', visibility: 'department', template: null },
+    ].map(r => ({ ...r, dept_id: null, retired: false, builtin: true, created_at: at })));
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.

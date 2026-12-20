@@ -95,7 +95,7 @@ async function defaultHeader(deptId, type, q = db) {
   const pick = o => Object.fromEntries(Object.entries(o || {}).filter(([k]) => DEFAULT_KEYS.includes(k)));
   return { ...BUILTIN_HEADER, ...pick(county), ...pick(dept), org: d ? d.name : '', doc: TYPE_NAME[type] ?? '' };
 }
-const HEAD_LABEL = { layout: 'layout', org: 'organization', doc: 'document name', accent: 'accent color', font: 'page font', logo: 'logo', logoMode: 'logo', appr: 'approval line', toc: 'table of contents',
+const HEAD_LABEL = { policy: 'policy header block', polNo: 'policy number', layout: 'layout', org: 'organization', doc: 'document name', accent: 'accent color', font: 'page font', logo: 'logo', logoMode: 'logo', appr: 'approval line', toc: 'table of contents',
   cover: 'cover page', coverTitle: 'cover title', coverSub: 'cover subtitle', back: 'blank back page', pgnum: 'page numbers', pgOf: '“of N”', coverDue: 'next review due on the cover', duplex: 'printed one- or double-sided', blankNote: '“intentionally left blank” on blank pages', subRight: 'each subsection on a right-hand page', chgAll: 'whole-paragraph shading cut-off', rwPct: '“rewritten” cut-off' };
 function headerDiff(a, b) {
   const out = {};
@@ -216,14 +216,15 @@ const addMonths = (d, n) => { const t = new Date(d + 'T12:00:00Z'); const day = 
 // edition), Last changed (the newest version that changed something), and Next review due.
 async function docDates(doc, v) {
   if (!v) return null;
-  const rows = await db('doc_versions').where({ doc_id: doc.id }).andWhere('version', '<=', v).orderBy('version').select('version', 'edition', 'change_no', 'effective_on', 'published_at', 'changed', 'full_review', 'title');
+  const rows = await db('doc_versions').where({ doc_id: doc.id }).andWhere('version', '<=', v).orderBy('version').select('version', 'edition', 'change_no', 'effective_on', 'published_at', 'changed', 'full_review', 'title', 'published_by', 'published_for');
   if (!rows.length) return null;
   const cur = rows[rows.length - 1];
   const start = [...rows].reverse().find(r => r.change_no === 0) || rows[0];
   const changed = [...rows].reverse().find(r => r.changed !== 0) || rows[0];
   const reviewed = vday(start), m = doc.review_months || 0;
   return { edition: cur.edition || 1, change_no: cur.change_no || 0, edition_start: start.version, adopted: doc.adopted_on || vday(rows[0]), last_reviewed: reviewed,
-    last_changed: vday(changed), next_due: m ? addMonths(reviewed, m) : null, review_months: m };
+    last_changed: vday(changed), next_due: m ? addMonths(reviewed, m) : null, review_months: m, effective: vday(cur),
+    approved_by: (await names([cur.published_for || cur.published_by]))[cur.published_for || cur.published_by] || '' };
 }
 async function nextNumbers(doc, fullReview) {
   const last = doc.latest_version ? await db('doc_versions').where({ doc_id: doc.id, version: doc.latest_version }).first() : null;
@@ -261,7 +262,7 @@ app.post('/api/setup', wrap(async (req, res) => {
     const [deptId] = (await trx('departments').insert({ code, name: dname, created_at: now() }).returning('id')).map(r => r.id ?? r);
     await trx('memberships').insert({ user_id: userId, dept_id: deptId, role: 'admin' });
     await trx('member_roles').insert({ user_id: userId, dept_id: deptId, role_id: (await trx('roles').where({ key: 'admin' }).first()).id, added_at: now() });
-    if (b.sample && b.sample.content) await createDoc(trx, { userId, deptId, title: str(b.sample.title) || 'Sample document', type: ['sop', 'training', 'reference', 'other'].includes(b.sample.type) ? b.sample.type : 'other', visibility: 'all', content: b.sample.content });
+    if (b.sample && b.sample.content) await createDoc(trx, { userId, deptId, title: str(b.sample.title) || 'Sample document', type: ['sop', 'policy', 'training', 'reference', 'other'].includes(b.sample.type) ? b.sample.type : 'other', visibility: 'all', content: b.sample.content });
   });
   req.user = { id: userId };
   await audit(req, null, 'setup', username);
@@ -325,6 +326,7 @@ app.get('/api/me', wrap(async (req, res) => {
     requests_waiting: waiting.length, perms: PERMS,
     county_logo_v: county && county.value ? county.updated_at : null,
     view_as: req.viewAs ? { ...req.viewAs, outside: await outsideCount(req, ctx) } : null,
+    doc_types: H.docTypes ? await H.docTypes() : [],
   });
 }));
 
@@ -388,12 +390,19 @@ app.post('/api/docs', wrap(async (req, res) => {
   const deptId = Number(b.dept_id);
   const ctx = await makeCtx(req.user);
   if (!can(ctx, deptId, 'edit')) fail(403, 'You need to be able to edit in that department.');
-  const type = ['sop', 'training', 'reference', 'other'].includes(b.type) ? b.type : 'sop';
-  const visibility = b.visibility === 'department' ? 'department' : type === 'sop' && b.visibility !== 'department' ? 'all' : 'department';
+  const T = await H.docType(b.type, deptId);
+  const type = T ? T.key : 'sop';
+  const visibility = b.visibility === 'department' || b.visibility === 'all' ? b.visibility : (T && T.visibility) || 'all';
   const title = str(b.title) || 'Untitled document';
   const content = b.content || { meta: b.meta || {}, secs: [], refs: [] };
   let id;
   await db.transaction(async trx => { id = await createDoc(trx, { userId: req.user.id, deptId, title, type, visibility, content, keepHeader: !!b.keep_header }); });
+  // RM-34: a type whose template has the policy header block starts with it, in place of a cover and contents
+  const tpl = T && D.J(T.template, null);
+  if (tpl && tpl.policy && !b.keep_header) {
+    const row = await db('docs').where({ id }).first();
+    await db('docs').where({ id }).update({ header: JSON.stringify({ ...D.J(row.header, {}), policy: true, cover: false, toc: false }) });
+  }
   await audit(req, deptId, 'doc.create', `doc:${id}`, { title, type, visibility });
   res.json({ id });
 }));
@@ -496,7 +505,7 @@ app.put('/api/docs/:id/settings', wrap(async (req, res) => {
   const up = {};
   if (req.body.title !== undefined) up.title = str(req.body.title) || doc.title;
   if (['all', 'department'].includes(req.body.visibility)) up.visibility = req.body.visibility;
-  if (['sop', 'training', 'reference', 'other'].includes(req.body.type)) up.type = req.body.type;
+  if (req.body.type !== undefined && req.body.type !== doc.type) { const T = await H.docType(req.body.type, doc.dept_id); if (!T) fail(400, 'That document type isn’t available in this department.'); up.type = T.key; }
   if (req.body.review_months !== undefined) { const m = parseInt(req.body.review_months, 10); if (![0, 6, 12, 24, 36, 60].includes(m)) fail(400, 'Pick a review cycle from the list.'); up.review_months = m; }
   if (req.body.adopted_on !== undefined) { if (req.body.adopted_on && !isDate(req.body.adopted_on)) fail(400, 'The adopted date isn’t a date.'); up.adopted_on = req.body.adopted_on || null; }
   if (!Object.keys(up).length) return res.json({ ok: true });
@@ -2014,6 +2023,7 @@ require('./theme')(app, H);
 VA.mount(app, H);
 require('./acks').mount(app, H);
 require('./union').mount(app, H);
+require('./doctypes').mount(app, H);
 
 /* ---------------- errors, static files ---------------- */
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));

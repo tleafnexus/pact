@@ -73,6 +73,7 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
 .reqnote{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:12px 16px;margin:0 0 20px;border-radius:var(--rad);background:var(--warn);color:var(--warnt);border:1px solid var(--warnl)}
 #shell.on{display:block}
 #ackBar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:45;width:min(920px,calc(100vw - 24px));display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:12px 16px;border-radius:var(--rad);background:var(--raised);color:var(--ink);border-left:5px solid var(--att);box-shadow:0 8px 28px rgba(0,0,0,.28);font-size:15px}#ackBar span{flex:1 1 380px}@media print{#ackBar{display:none!important}}
+.polblk{width:100%;border-collapse:collapse;margin:0 0 18px;font-size:13px}.polblk th,.polblk td{border:1px solid #888;padding:4px 8px;text-align:left}.polblk th{background:#e3e3e3;width:16%;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .labor{border:1px solid var(--line);border-radius:var(--rad);padding:8px 14px 12px;margin:6px 0;display:grid;gap:6px}.labor legend{font-weight:700;padding:0 6px}.labor .lq{margin:0;font-weight:600}.labor .lsub{margin-left:28px;display:grid;gap:6px}.labor .lnk{justify-self:start}.lun{display:grid;gap:2px}.lrec{font-size:13px;margin-top:6px}.lcorr{font-size:13px;margin-top:4px;padding-left:10px;border-left:3px solid var(--warnl)}.unote{margin:0 0 12px}
 .ackf{border:0;padding:0;margin:4px 0 0}.ackf #ackOpts{margin:8px 0 0 28px;display:grid;gap:8px}.ackpick{margin-left:28px;display:grid;gap:4px}
 #vaBar{position:sticky;top:0;z-index:60;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:center;padding:8px 16px;background:var(--att);color:var(--onatt);font-size:15px}#vaBar button{background:var(--raised);color:var(--ink);border-color:transparent;min-height:32px;padding:3px 14px;font-weight:600}#vaBar .vaw{opacity:.95}
@@ -447,6 +448,8 @@ body.chgmode #outline .grip,body.chgmode [data-act=addsec]{display:none}
     <div class="fgrid">
       <label>Organization<input type="text" data-m="org" id="f_org"></label>
       <label>Document name<input type="text" data-m="doc" id="f_doc"></label>
+      <label>Policy number <span class="mut13">(shows in the policy header block)</span><input type="text" data-m="polNo" id="f_polno" maxlength="60"></label>
+      <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_policy" data-m="policy"> Policy header block on the first page</span></label>
       <label>First section number<input type="number" min="1" data-m="start" id="f_start"></label>
       <label>Accent color (modern and preamble headers)<span style="display:flex;gap:6px;align-items:center"><input type="color" data-m="accent" id="f_accent"><span id="swatches" style="display:flex;gap:4px"></span></span></label>
       <label>Page font<select data-m="font" id="f_font"><option value="arial">Arial (county standard)</option><option value="calibri">Calibri (county standard)</option><option value="source">Source Sans (web font)</option></select></label>
@@ -1133,7 +1136,7 @@ function renderPreview(){refMap();setTimeout(toTopPaint,0);
   const refLine=r=>[`<i>${esc(r.title)}</i>`,esc(r.by),esc(r.ver),r.url?(webURL(r.url)?`<a href="${esc(webURL(r.url))}" target="_blank" rel="noopener noreferrer">${esc(r.url)}</a>`:esc(r.url)):''].filter(Boolean).join('. ');
   const wc=S.refs.length?`<section class="page wc" id="r-wc"><h2>Works cited</h2><p>Numbers match the bracketed citations in the text.</p><ol>${cited.map(r=>`<li id="wc-${esc(r.key)}"><b>[${CI.order.indexOf(r.key)+1}]</b><div>${refLine(r)}<div class="u">Cited in ${CI.used[r.key].join(', ')}</div></div></li>`).join('')}</ol>${rest.length?`<p style="margin-top:16px">Also referenced</p><ol>${rest.map(r=>`<li><b>·</b><div>${refLine(r)}</div></li>`).join('')}</ol>`:''}</section>`:'';
   $('#pages').innerHTML=(f==='all'?coverHTML()+summaryHTML()+tocHTML():'')+S.secs.map((s,si)=>f!=='all'&&f!==s.id?'':s.subs.map((u,ui)=>u.placeholder?`<section class="page phd" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<b>${subNum(si,ui)||'Preamble'}</b> Restricted to ${esc(SRV?SRV.doc.dept_code:'department')} staff.</section>`
-    :`<section class="page" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<button class="cp" data-act="copy" data-id="${u.id}">Copy text</button>${(r=>r?signoff(r):'')(DV()&&SRV.review&&SRV.review.find(x=>x.id===u.id))}${rvNotes(u.id)}${(c=>c?`<div class="rvn cov">${c}</div>`:'')(covLine(u.id))}${s.restricted||u.restricted?'<div class="deptonly">Department only</div>':''}${header(si,s,ui,u)}${f==='all'&&S.meta.toc!==false?'<div class="tocl"><a href="#r-toc">Contents</a></div>':''}${(rw=>rw?`<div class="rwnote">${esc(rw)}</div><div class="rwbody">${(RWON=1,bodyHTML(si,ui,u))}</div>${(RWON=0,'')}`:bodyHTML(si,ui,u))(rwNote(u))}</section>`).join('')).join('')+(f==='all'?wc+backHTML():'');
+    :`<section class="page" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<button class="cp" data-act="copy" data-id="${u.id}">Copy text</button>${(r=>r?signoff(r):'')(DV()&&SRV.review&&SRV.review.find(x=>x.id===u.id))}${rvNotes(u.id)}${(c=>c?`<div class="rvn cov">${c}</div>`:'')(covLine(u.id))}${s.restricted||u.restricted?'<div class="deptonly">Department only</div>':''}${si===0&&ui===0?policyBlock():''}${header(si,s,ui,u)}${f==='all'&&S.meta.toc!==false?'<div class="tocl"><a href="#r-toc">Contents</a></div>':''}${(rw=>rw?`<div class="rwnote">${esc(rw)}</div><div class="rwbody">${(RWON=1,bodyHTML(si,ui,u))}</div>${(RWON=0,'')}`:bodyHTML(si,ui,u))(rwNote(u))}</section>`).join('')).join('')+(f==='all'?wc+backHTML():'');
 }
 function plain(id){
   const L=locate(id),s=L.owner,si=S.secs.indexOf(s),ui=L.i,u=L.n;let pn=0;
@@ -1264,7 +1267,7 @@ document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('.o
 document.querySelectorAll('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.target===o)o.classList.remove('open')}));
 
 function drawHead(){
-  const m=S.meta;$('#f_org').value=m.org||'';$('#f_doc').value=m.doc||'';$('#f_start').value=m.start||1;$('#f_accent').value=m.accent||'#1d4f7a';$('#f_font').value=m.font||'arial';document.documentElement.style.setProperty('--pf',FONTS[m.font]||FONTS.arial);
+  const m=S.meta;$('#f_org').value=m.org||'';$('#f_doc').value=m.doc||'';$('#f_polno').value=m.polNo||'';$('#f_policy').checked=!!m.policy;$('#f_start').value=m.start||1;$('#f_accent').value=m.accent||'#1d4f7a';$('#f_font').value=m.font||'arial';document.documentElement.style.setProperty('--pf',FONTS[m.font]||FONTS.arial);
   $('#swatches').innerHTML=BRAND.map(([n,c])=>`<button type="button" class="sw" data-sw="${c}" title="${n} ${c}" aria-label="${n}" style="background:${c}"${(m.accent||'').toLowerCase()===c?' aria-pressed="true"':''}></button>`).join('');$('#f_appr').checked=!!m.appr;$('#f_chg').value=m.chgAll??50;$('#f_rw').value=m.rwPct??60;$('#f_due').checked=m.coverDue===true;$('#f_toc').checked=m.toc!==false;$('#f_cover').checked=m.cover!==false;$('#f_back').value=backMode();$('#f_pgn').value=m.pgnum||'cont';$('#f_pgof').checked=!!m.pgOf;$('#f_dup').value=m.duplex==='single'?'single':'double';$('#f_bnote').checked=m.blankNote!==false;$('#f_subr').checked=!!m.subRight;$('#f_subr').disabled=m.duplex==='single';$('#f_ctitle').value=m.coverTitle||'';$('#f_csub').value=m.coverSub||'';
   document.querySelectorAll('#lays button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lay===(m.layout||'classic')));
   const lm=logoMode();$('#lmWrap').hidden=!SRV;$('#f_lmode').value=lm;$('#lfWrap').hidden=!!SRV&&lm!=='own';$('#logoRm').hidden=!!SRV;
@@ -1301,7 +1304,7 @@ async function headerHistoryDialog(){let L;try{L=await api('GET',`/api/docs/${SR
       <td>${r.changes.map(c=>`<div><b>${esc(c.label[0].toUpperCase()+c.label.slice(1))}:</b> ${esc(v(c.from))} → ${esc(v(c.to))}</div>`).join('')}</td></tr>`).join('')}</tbody></table>`:'<p>No header changes yet.</p>'}
     <div class="dfoot"><button class="pri" data-close>Close</button></div>`)}
 $('#lays').onclick=e=>{const b=e.target.closest('[data-lay]');if(!b)return;snap();S.meta.layout=b.dataset.lay;drawHead();renderAll();hsave('layout')};
-$('#ovHead').addEventListener('input',e=>{const k=e.target.dataset.m;if(!k)return;snap();S.meta[k]=['appr','toc','cover','coverDue','pgOf','blankNote','subRight'].includes(k)?e.target.checked:k==='rwPct'?Math.min(100,Math.max(10,parseInt(e.target.value)||60)):k==='chgAll'?Math.min(100,Math.max(0,parseInt(e.target.value)||0)):k==='start'?Math.max(1,parseInt(e.target.value)||1):e.target.value;
+$('#ovHead').addEventListener('input',e=>{const k=e.target.dataset.m;if(!k)return;snap();S.meta[k]=['appr','toc','cover','coverDue','pgOf','blankNote','subRight','policy'].includes(k)?e.target.checked:k==='rwPct'?Math.min(100,Math.max(10,parseInt(e.target.value)||60)):k==='chgAll'?Math.min(100,Math.max(0,parseInt(e.target.value)||0)):k==='start'?Math.max(1,parseInt(e.target.value)||1):e.target.value;
   const keep=e.target;drawHead();hState();keep.focus();renderAll();hsave(k)});
 $('#f_logo').onchange=e=>{const f=e.target.files[0];if(!f)return;if(f.size>1.5e6){$('#hpv').insertAdjacentHTML('afterbegin','<p style="color:var(--badt)">That image is over 1.5 MB. Please use a smaller logo.</p>');return}
   const r=new FileReader();r.onload=()=>{snap();S.meta.logo=r.result;if(SRV)S.meta.logoMode='own';drawHead();hState();renderAll();hsave('logo')};r.readAsDataURL(f)};
@@ -1551,6 +1554,30 @@ function setTheme(t,save=true){const r=document.documentElement;if(t)r.dataset.t
   if(save&&typeof ME!=='undefined'&&ME)api('PUT','/api/me/prefs',{theme:t||null}).then(()=>{ME.user.theme=t||null}).catch(()=>{})}
 document.addEventListener('click',e=>{if(e.target.closest('#bTheme,[data-theme-btn]')){const i=THEMES.indexOf(curTheme());setTheme(THEMES[(i+1)%3])}});
 setTimeout(()=>setTheme(curTheme(),false));
+/* RM-34 document types and templates */
+const docTypes=deptId=>((ME&&ME.doc_types)||[]).filter(t=>!t.retired&&(t.dept_id==null||t.dept_id===deptId));
+const typeLabel=k=>{const t=((ME&&ME.doc_types)||[]).find(x=>x.key===k);return t?t.name:typeName[k]||k};
+// A new document's sections from its type's template, each subsection starting with one empty paragraph.
+const tplSecs=tpl=>(tpl&&tpl.secs||[]).map(s=>({id:uid(),title:s.title,restricted:false,subs:(s.subs.length?s.subs:[s.title]).map(t=>({id:uid(),title:t,by:'',date:'',restricted:false,blocks:[{id:uid(),type:'p',text:'',items:[]}]}))}));
+// The outline text box: a line per section; indented lines are its subsections.
+const tplToText=tpl=>(tpl&&tpl.secs||[]).map(s=>[s.title,...s.subs.map(u=>'    '+u)].join('\n')).join('\n');
+const textToTpl=(txt,policy)=>{const secs=[];txt.split('\n').forEach(l=>{if(!l.trim())return;if(/^\s/.test(l)&&secs.length)secs[secs.length-1].subs.push(l.trim());else secs.push({title:l.trim(),subs:[]})});return{policy:!!policy,secs}};
+// The policy header block, at the top of the first page.
+function policyBlock(){if(!S.meta.policy)return'';const D=SRV&&SRV.dates||{},v=x=>x?esc(fmtDate(x)):'—';
+  return`<table class="polblk"><tbody><tr><th>Policy number</th><td>${esc(S.meta.polNo||'—')}</td><th>Effective</th><td>${v(D.adopted)}</td></tr>
+    <tr><th>Revised</th><td>${D.last_changed&&D.last_changed!==D.adopted?v(D.last_changed):'—'}</td><th>Next review</th><td>${v(D.next_due)}</td></tr>
+    <tr><th>Approved by</th><td colspan="3">${esc(D.approved_by||'—')}</td></tr></tbody></table>`}
+function typeDialog(t,deptId,done){const site=ME.user.is_admin;t=t||{name:'',visibility:'all',template:null,dept_id:deptId};
+  gen(`<h2>${t.id?'Edit':'New'} document type</h2><p class="sub2">${t.dept_id?`For ${esc((ME.depts.find(d=>d.id===t.dept_id)||{}).code||'this department')} only.`:'For the whole county.'} New documents of this type start from its template; documents already made aren’t changed.</p>
+    <form class="form" id="fTy"><label>Name<input name="name" required maxlength="80" value="${esc(t.name)}" placeholder="For example: Training guide"></label>
+    <label>Who can read a new one once it’s published (can be changed per document)<select name="vis"><option value="all"${t.visibility!=='department'?' selected':''}>Everyone with a PACT account</option><option value="department"${t.visibility==='department'?' selected':''}>The department only</option></select></label>
+    <label class="chk"><input type="checkbox" name="policy"${t.template&&t.template.policy?' checked':''}> <span><b>Policy header block</b> at the top of the first page: policy number, effective, revised and next review dates, approved by</span></label>
+    <label>Starting sections <span class="mut13">(a line per section; indent a line to make it a subsection of the section above; leave empty for a blank start)</span><textarea name="outline" rows="9" style="font:14px ui-monospace,Menlo,monospace">${esc(tplToText(t.template))}</textarea></label>
+    <div class="err" id="eTy"></div><div class="dfoot">${t.id&&!(t.key==='sop')?`<button type="button" id="tyRet" style="margin-right:auto">${t.retired?'Bring back':'Retire'}</button>`:''}<button type="button" data-close>Cancel</button><button class="pri">Save</button></div></form>`);
+  const f=$('#fTy');
+  if($('#tyRet'))$('#tyRet').onclick=async()=>{try{await api('PUT',`/api/doc-types/${t.id}`,{retired:!t.retired});closeGen();done()}catch(x){$('#eTy').textContent=x.message}};
+  f.onsubmit=async e=>{e.preventDefault();const body={name:f.name.value,visibility:f.vis.value,template:textToTpl(f.outline.value,f.policy.checked)};
+    try{if(t.id)await api('PUT',`/api/doc-types/${t.id}`,body);else await api('POST','/api/doc-types',{...body,dept_id:t.dept_id||null});closeGen();done()}catch(x){$('#eTy').textContent=x.message}}}
 /* RM-05 union shop: the reminder, the meet and confer question, and the labor relations record. */
 const unionNote=()=>SRV&&SRV.union?`<p class="warnbox unote">${esc(SRV.union.remind)}</p>`:'';
 // The question, asked before the publish (or adopt) button works.
@@ -1920,7 +1947,7 @@ async function viewHome(){
   const deptBox=(dp,tag,btn,empty)=>`<div class="dl"><div class="dh"><span>${esc(dp.code)} · ${esc(dp.name)}</span><span class="row2">${tag}${btn}</span></div>
     ${listOf(dp).map(row).join('')||`<div class="drow" style="cursor:default;color:var(--mut)">${empty}</div>`}</div>`;
   const row=d=>`<div class="drow" data-doc="${d.id}" role="link" tabindex="0"><span class="t">${esc(d.title)}</span>
-    <span class="tag">${typeName[d.type]||d.type}</span>${d.visibility==='department'?'<span class="tag dept">Department only</span>':''}
+    <span class="tag">${esc(typeLabel(d.type))}</span>${d.visibility==='department'?'<span class="tag dept">Department only</span>':''}
     ${d.published_version?`<span class="tag good">Published v${d.published_version}</span>`:'<span class="tag">Not published</span>'}
     ${d.can.readDraft&&d.draft_state==='submitted'?'<span class="tag warn">Waiting for approval</span>':''}${d.open_memos?`<span class="tag">${d.open_memos} memo${d.open_memos>1?'s':''}</span>`:''}</div>`;
   showShell(`${topBar()}<div class="sh-main">
@@ -2149,13 +2176,14 @@ function docxChoices(r){const ch=r.choices||{};let h='';
   return h?`<div class="form dxch">${h}</div>`:''}
 function newDocDialog(deptId){
   gen(`<h2>New document</h2><form class="form" id="fNew"><label>Title<input name="title" required placeholder="For example: Standard Operating Procedures"></label>
-  <label>Type<select name="type"><option value="sop">SOP</option><option value="training">Training</option><option value="reference">Reference</option><option value="other">Other</option></select></label>
+  <label>Type<select name="type">${docTypes(deptId).map(t=>`<option value="${esc(t.key)}">${esc(t.name)}${t.dept_id?' (this department)':''}</option>`).join('')}</select></label>
   <label>Who can read it once it’s published<select name="visibility"><option value="all">Everyone with a PACT account</option><option value="department">This department only</option></select></label>
-  <label>Start from<select name="from"><option value="blank">A blank document</option><option value="sample">A sample policy</option><option value="docx">A Word document (.docx)</option><option value="json">A PACT data file (.json)</option></select></label>
+  <label>Start from<select name="from"><option value="blank" id="frBlank">A blank document</option><option value="sample">A sample policy</option><option value="docx">A Word document (.docx)</option><option value="json">A PACT data file (.json)</option></select></label>
   <div id="docxWrap" hidden><label>Word document<input type="file" id="docxFile" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label><p class="sub2" style="margin:4px 0 0">Older .doc files: open them in Word and use File → Save As → Word Document (.docx) first.</p><div id="docxOut"></div></div>
   <label id="jsonWrap" hidden>Open the .json file, or paste its contents<textarea name="json" rows="5" style="font:13px ui-monospace,monospace"></textarea><input type="file" id="jsonFile" accept=".json,application/json"><span class="chk" style="display:flex;gap:8px;align-items:baseline;margin-top:4px"><input type="checkbox" name="keephead"> <span>Keep the file’s own header (layout, colors, logo…). Otherwise it starts from the department’s default header.</span></span></label>
   <div class="err" id="eNew"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Create</button></div></form>`);
-  const f=$('#fNew');f.type.onchange=()=>{f.visibility.value=f.type.value==='sop'?'all':'department'};
+  const f=$('#fNew'),TY=()=>docTypes(deptId).find(t=>t.key===f.type.value)||{};
+  f.type.onchange=()=>{const t=TY();f.visibility.value=t.visibility||'all';$('#frBlank').textContent=t.template?`The ${t.name} template`:'A blank document'};f.type.onchange();
   let DX=null;
   f.from.onchange=()=>{$('#jsonWrap').hidden=f.from.value!=='json';$('#docxWrap').hidden=f.from.value!=='docx'};
   $('#docxFile').onchange=async e=>{const x=e.target.files[0];DX=null;$('#docxOut').innerHTML='';$('#eNew').textContent='';if(!x)return;
@@ -2170,9 +2198,9 @@ function newDocDialog(deptId){
   f.onsubmit=async e=>{e.preventDefault();let content;
     if(f.from.value==='docx'&&!DX){$('#eNew').textContent='Choose a Word document first.';return}
     try{if(f.from.value==='sample')content=sampleContent();else if(f.from.value==='docx'){content={...DX.content,meta:{...sampleContent().meta,org:ME.depts.find(d=>d.id===deptId).name}}}else if(f.from.value==='json'){content=JSON.parse(f.json.value);if(!Array.isArray(content.secs))throw 0}
-      else{content={meta:{...sampleContent().meta,org:ME.depts.find(d=>d.id===deptId).name},secs:[],refs:[],memos:[]}}
+      else{const T=TY().template;content={meta:{...sampleContent().meta,org:ME.depts.find(d=>d.id===deptId).name,policy:!!(T&&T.policy),...(T&&T.policy?{cover:false,toc:false}:{})},secs:tplSecs(T),refs:[],memos:[]}}
       if(f.from.value!=='json'){content.meta.logo='';content.meta.logoMode='dept'}
-      if(f.from.value!=='json'){content.meta.doc={sop:'SOP',training:'Training',reference:'Reference',other:''}[f.type.value]}
+      if(f.from.value!=='json'){const t=TY();content.meta.doc=t.key==='other'?'':t.name||''}
       if(f.from.value==='docx'){content.meta.start=DX.start;content.meta.coverTitle=''}}
     catch(x){$('#eNew').textContent='That isn’t valid PACT data.';return}
     try{const r=await api('POST','/api/docs',{dept_id:deptId,title:f.title.value,type:f.type.value,visibility:f.visibility.value,content,keep_header:f.from.value==='json'&&f.keephead.checked});
@@ -2237,7 +2265,7 @@ const ADMIN_GROUPS=[['attention','Needs attention'],['people','People'],['docume
 function adminSections(){if(!ME)return[];const site=ME.user.is_admin,adm=isAdminAny(),grant=canGrantAny(),hdr=canLogoAny(),any=adm||grant||hdr;
   return[['attention','attention','Needs attention',any,false],
     ['people','people','People and roles',adm,true],['people','roles','Roles',adm,true],['people','groups','Groups',adm,true],['people','requests',`Access requests${ME.requests_waiting?` (${ME.requests_waiting})`:''}`,adm||grant,true],['people','grants','Read access',adm||grant,true],['people','delegations','Delegations',adm,false],['people','access','Who has access',adm,true],
-    ['documents','experts','Subject-matter experts',any&&ME.depts.some(d=>['edit','approve','reviews','people'].some(p=>hasP(d,p))),true],['documents','bin','Recycle bin',anyP('delete'),true],['documents','union','Union shop',adm,true],
+    ['documents','experts','Subject-matter experts',any&&ME.depts.some(d=>['edit','approve','reviews','people'].some(p=>hasP(d,p))),true],['documents','bin','Recycle bin',anyP('delete'),true],['documents','union','Union shop',adm,true],['documents','types','Document types',adm||site,true],
     ['branding','headers','Default header',hdr,true],['branding','logos','Logos',hdr,true],
     ['records','log','Activity log',adm,true],['records','csv','Access list (CSV)',adm,true],
     ['site','depts','Departments',site,false],['site','county','County header and logo',site,false],['site','mail','Email',site,false],['site','backups','Backups',site,false],['site','theme','Color theme',site,false],['site','unions','Unions',site,false]].filter(x=>x[3])}
@@ -2268,6 +2296,15 @@ async function viewAdmin(section){
   try{
   if(adminTab==='attention'){const L=(await api('GET','/api/admin/attention')).items;
     el.innerHTML=L.length?`<div class="dl">${L.map(x=>`<a class="drow attn" href="${esc(x.link)}"><span class="t">${esc(x.text)}</span>${x.dept?`<span class="tag">${esc(x.dept)}</span>`:''}<span class="row2"><span class="tag warn">${x.count}</span></span></a>`).join('')}</div>`:'<p class="lede">Nothing needs attention. 🎉</p>';}
+  if(adminTab==='types'){const did=D&&mine.some(d=>d.id===D)?D:null;const L=await api('GET',`/api/doc-types?all=1${did?'&dept='+did:''}`);
+    const row=t=>`<div class="drow" style="cursor:default"><span class="t">${esc(t.name)}${t.builtin?' <span class="tag">Built-in</span>':''}${t.retired?' <span class="tag">Retired</span>':''}</span><span class="mut13">${t.template?`${t.template.secs.length} starting section${t.template.secs.length===1?'':'s'}${t.template.policy?', policy header block':''}`:'Blank start'} · ${t.visibility==='department'?'department only':'everyone'}</span>${(t.dept_id?true:site)?`<span class="row2"><button data-ty="${t.id}">Edit</button></span>`:''}</div>`;
+    const county=L.filter(t=>t.dept_id==null),own=L.filter(t=>t.dept_id!=null);
+    el.innerHTML=`<p class="lede">A type names what a document is (SOP, Policy, Training guide…) and gives new documents a starting template. County-wide types are kept by site admins; each department can add its own. Types in use are retired, not deleted.</p>
+      <h3 class="h3s">For the whole county</h3><div class="dl">${county.map(row).join('')}</div>${site?'<p><button id="tyNewC">+ County-wide type</button></p>':''}
+      ${did?`<h3 class="h3s">${esc((ME.depts.find(d=>d.id===did)||{}).code||'')} only</h3>${own.length?`<div class="dl">${own.map(row).join('')}</div>`:'<p class="mut13">None yet.</p>'}<p><button id="tyNewD">+ Type for this department</button></p>`:'<p class="mut13">Pick one of your departments above to add types of its own.</p>'}`;
+    const again=async()=>{ME=await api('GET','/api/me');viewAdmin()};
+    el.querySelectorAll('[data-ty]').forEach(b=>b.onclick=()=>typeDialog(L.find(t=>t.id===+b.dataset.ty),did,again));
+    if($('#tyNewC'))$('#tyNewC').onclick=()=>typeDialog(null,null,again);if($('#tyNewD'))$('#tyNewD').onclick=()=>typeDialog(null,did,again)}
   if(adminTab==='unions'){const L=await api('GET','/api/unions');
     el.innerHTML=`<p class="lede">The unions PACT knows, spelled one way everywhere. Departments pick theirs in Documents → Union shop. A union in use can be renamed (records keep the name as it was when answered) or retired (no longer offered, kept on old records), not deleted.</p>
       <form class="row2" id="fUn" style="margin:0 0 14px"><input name="name" placeholder="Name" required maxlength="120"><input name="code" placeholder="Local number or short code" maxlength="30"><button class="pri">Add union</button><span class="err" id="eUn"></span></form>
@@ -3304,7 +3341,7 @@ function approveDialog(){const CH=SRV.chain,C=CV();
 }
 function settingsDialog(){const d=SRV.doc;
   gen(`<h2>Document settings</h2><form class="form" id="fDs"><label>Title<input name="title" value="${esc(d.title)}" required></label>
-    <label>Type<select name="type">${Object.entries(typeName).map(([k,l])=>`<option value="${k}"${d.type===k?' selected':''}>${l}</option>`).join('')}</select></label>
+    <label>Type<select name="type">${[...docTypes(d.dept_id),...(docTypes(d.dept_id).some(t=>t.key===d.type)?[]:[{key:d.type,name:typeLabel(d.type)+' (retired)'}])].map(t=>`<option value="${esc(t.key)}"${d.type===t.key?' selected':''}>${esc(t.name)}</option>`).join('')}</select></label>
     <label>Who can read the published version<select name="visibility"><option value="all"${d.visibility==='all'?' selected':''}>Everyone with a PACT account</option><option value="department"${d.visibility==='department'?' selected':''}>${esc(d.dept_code)} only</option></select></label>
     <p class="sub2">To keep only some sections inside the department, tick “Department only” on those sections in the editor instead.</p>
     <label>Full review cycle<select name="review_months">${[[12,'Every year'],[24,'Every 2 years'],[36,'Every 3 years'],[60,'Every 5 years'],[6,'Every 6 months'],[0,'No review cycle']].map(([v,l])=>`<option value="${v}"${(SRV.review_months??12)===v?' selected':''}>${l}</option>`).join('')}</select></label>
