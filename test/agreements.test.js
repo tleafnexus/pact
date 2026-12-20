@@ -75,7 +75,7 @@ test('corrections fix the copy in place and are recorded; proofreading is by art
   assert.equal(d.versionInfo ? d.versionInfo.version : 1, 1, 'no new version');
   assert.equal((await db('doc_versions').where({ doc_id: agr })).length, 1);
   const log = (await U.val.c('GET', `/api/agreements/${agr}/corrections`)).body;
-  assert.equal(log[0].article, '12'); assert.equal(log[0].page, 14); assert.equal(log[0].old, 'Overtime is paid at time and a haff.'); assert.equal(log[0].by, 'Lara Labor Relations');
+  assert.equal(log[0].article, 'Article 12'); assert.equal(log[0].page, 14); assert.equal(log[0].old, 'Overtime is paid at time and a haff.'); assert.equal(log[0].by, 'Lara Labor Relations');
   assert.equal((await U.lara.c('POST', `/api/agreements/${agr}/articles/a12/proofread`, { page: 14 })).status, 200);
   const info = (await U.val.c('GET', `/api/docs/${agr}`)).body.agreement;
   assert.equal(info.articles.a12.proofread_by, 'Lara Labor Relations'); assert.equal(info.articles.a12.page, 14); assert.deepEqual(info.proofread, { done: 1, total: 2 });

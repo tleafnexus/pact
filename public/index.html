@@ -73,6 +73,7 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
 .reqnote{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:12px 16px;margin:0 0 20px;border-radius:var(--rad);background:var(--warn);color:var(--warnt);border:1px solid var(--warnl)}
 #shell.on{display:block}
 #ackBar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:45;width:min(920px,calc(100vw - 24px));display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:12px 16px;border-radius:var(--rad);background:var(--raised);color:var(--ink);border-left:5px solid var(--att);box-shadow:0 8px 28px rgba(0,0,0,.28);font-size:15px}#ackBar span{flex:1 1 380px}@media print{#ackBar{display:none!important}}
+.agp p{display:grid;grid-template-columns:3.2em minmax(0,1fr)}.agn{font-weight:600}.lst.agnum li{grid-template-columns:3.6em minmax(0,1fr)}
 .agrban{font-size:12.5px;color:#444;border:1px solid #c9c9c4;background:#f6f6f3;border-radius:6px;padding:5px 10px;margin:0 0 14px}.agrban a{color:#0b4f8a}.agrh{font-size:20px;margin:0 0 4px;position:relative}.agrs{font-size:16px;margin:16px 0 6px;position:relative}.agrproof{font:13px var(--pf,Arial,sans-serif);color:#555;margin:0 0 12px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}.agrproof .np{color:#8a3a20;font-weight:600}.agrproof .lnk{color:#0b4f8a}.agrmeta{text-align:center;color:#444;margin:-8px 0 14px}.agrq{margin:8px 0;padding:6px 12px;border-left:3px solid var(--line);background:var(--card)}
 .agrfix{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}@media(max-width:900px){.agrfix{grid-template-columns:1fr}}.agrtx{display:grid;gap:8px;align-content:start;max-height:62vh;overflow:auto;padding-right:6px}.agrfl{display:grid;gap:2px;align-content:start;font-size:13px;color:var(--mut)}.agrfl input,.agrfl textarea{font-size:15px;padding:6px 8px;color:var(--ink)}.agrpdf{display:grid;gap:6px;align-content:start}.agrpdf iframe{width:100%;height:58vh;border:1px solid var(--line);border-radius:6px;background:#fff}
 .polblk{width:100%;border-collapse:collapse;margin:0 0 18px;font-size:13px}.polblk th,.polblk td{border:1px solid #888;padding:4px 8px;text-align:left}.polblk th{background:#e3e3e3;width:16%;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -1566,11 +1567,80 @@ function deptEditDialog(d,UL){gen(`<h2>Edit ${esc(d.code)}</h2><form class="form
     if(f.code.value!==d.code||f.name.value!==d.name)await api('PUT',`/api/admin/depts/${d.id}`,{code:f.code.value,name:f.name.value});
     await api('PUT',`/api/depts/${d.id}/union`,{union_ids:[...f.querySelectorAll('[data-de]:checked')].map(x=>+x.dataset.de),on:f.on.checked});
     ME=await api('GET','/api/me');closeGen();viewAdmin()}catch(x){$('#eDE').textContent=x.message}}}
+// RM-39.2: Word import for agreements. Unlike SOP import, the agreement's own numbering is kept exactly:
+// "ARTICLE 3 MANAGEMENT RIGHTS" is Article 3, and Word's automatic paragraph numbers (3.1, 3.1.1) are
+// worked out the way Word shows them and kept on each paragraph and item, so citations match the contract.
+// The title page and table of contents before the first heading are left out.
+async function importAgreementDocx(buf){
+  const z=await docxRead(buf),xml=await z.read('word/document.xml');if(!xml)throw new Error('That file has no Word document inside it.');
+  const D=xmlDoc(xml),St=xmlDoc(await z.read('word/styles.xml')||'<x/>'),Nm=xmlDoc(await z.read('word/numbering.xml')||'<x/>');
+  const styles={};[...St.getElementsByTagNameNS(W,'style')].forEach(s=>{if(s.getAttributeNS(W,'type')!=='paragraph')return;const p=w1(s,'pPr');
+    styles[s.getAttributeNS(W,'styleId')]={name:(wv(s,'name')||'').toLowerCase(),based:wv(s,'basedOn'),outline:p&&wv(p,'outlineLvl'),num:p&&w1(p,'numPr')}});
+  const sty=(id,f,d=0)=>{const s=styles[id];if(!s||d>8)return null;const v=f(s);return v!=null?v:sty(s.based,f,d+1)};
+  const headLevel=id=>sty(id,s=>{const m=/^heading\s*(\d)$/.exec(s.name);if(m)return+m[1];if(s.name==='title')return 0;if(s.outline!=null&&+s.outline<9)return+s.outline+1;return null});
+  const isToc=id=>!!sty(id,s=>/^toc|^table of contents/.test(s.name)?true:null);
+  // list formats per numId, with overrides and start values
+  const lv=l=>({fmt:wv(l,'numFmt')||'decimal',text:wv(l,'lvlText')??'',start:+(wv(l,'start')||1)});
+  const abs={};[...Nm.getElementsByTagNameNS(W,'abstractNum')].forEach(a=>{const L={};wk(a,'lvl').forEach(l=>{L[l.getAttributeNS(W,'ilvl')]=lv(l)});abs[a.getAttributeNS(W,'abstractNumId')]=L});
+  const nums={};[...Nm.getElementsByTagNameNS(W,'num')].forEach(n=>{const L=JSON.parse(JSON.stringify(abs[wv(n,'abstractNumId')]||{}));
+    wk(n,'lvlOverride').forEach(o=>{const k=o.getAttributeNS(W,'ilvl'),l=w1(o,'lvl'),so=wv(o,'startOverride');if(l)L[k]=lv(l);if(so!=null&&L[k])L[k].start=+so});nums[n.getAttributeNS(W,'numId')]=L});
+  const roman=n=>{let r='',v=[[1000,'m'],[900,'cm'],[500,'d'],[400,'cd'],[100,'c'],[90,'xc'],[50,'l'],[40,'xl'],[10,'x'],[9,'ix'],[5,'v'],[4,'iv'],[1,'i']];for(const[a,s]of v)while(n>=a){r+=s;n-=a}return r};
+  const letter=n=>{let s='';while(n>0){n--;s=String.fromCharCode(97+n%26)+s;n=Math.floor(n/26)}return s};
+  const fmtN=(n,f)=>f==='upperLetter'?letter(n).toUpperCase():f==='lowerLetter'?letter(n):f==='upperRoman'?roman(n).toUpperCase():f==='lowerRoman'?roman(n):String(n);
+  const counters={};
+  const label=(numId,ilvl)=>{const L=nums[numId];if(!L||!L[ilvl]||L[ilvl].fmt==='none')return null;const c=counters[numId]=counters[numId]||{};
+    c[ilvl]=c[ilvl]==null?L[ilvl].start:c[ilvl]+1;for(const k of Object.keys(c))if(+k>+ilvl)delete c[k];
+    if(L[ilvl].fmt==='bullet')return'';
+    return L[ilvl].text.replace(/%(\d)/g,(x,d)=>{const k=+d-1,l=L[k]||{fmt:'decimal',start:1};return fmtN(c[k]==null?l.start:c[k],l.fmt)}).trim()};
+  const text=p=>{let out='';const walk=el=>{for(const c of el.children){const k=c.localName;
+      if(k==='r'){const rp=w1(c,'rPr'),on=n=>{const x=w1(rp,n);if(!x)return false;const v=x.getAttributeNS(W,'val');return!(v==='0'||v==='false'||v==='none')};let t='';
+        for(const x of c.children){if(x.localName==='t')t+=x.textContent;else if(x.localName==='tab')t+=' ';else if(x.localName==='br'&&x.getAttributeNS(W,'type')!=='page')t+='\n'}
+        const core=t.trim();if(core&&on('b'))t=t.replace(core,`**${core}**`);else if(core&&on('i'))t=t.replace(core,`*${core}*`);out+=t}
+      else if(['hyperlink','smartTag','fldSimple','sdt','sdtContent','customXml','ins'].includes(k))walk(c)}};walk(p);
+    return out.replace(/\*\*(\s*)\*\*/g,'$1').replace(/(\S)\*(\s*)\*(\S)/g,'$1$2$3').replace(/[ \t]+/g,' ').replace(/ ?\n ?/g,'\n').trim()};
+  const ART=/^\s*article\s+([0-9]+[A-Za-z]?|[IVXLC]+)\b[\s.:\-–—]*(.*)$/i,APX=/^\s*appendix\s+([A-Z0-9]+)\b[\s.:\-–—]*(.*)$/i,SEC=/^\s*(?:section|sec\.)\s+([0-9]+(?:\.[0-9]+)*[A-Za-z]?)\b[\s.:\-–—]*(.*)$/i;
+  let joined=0;const secs=[],skipped={front:0,toc:0,empty:0};let sec=null,sub=null,base=null,last=null,stack=[];
+  const newSub=(title,num)=>{sub={id:uid(),num:num||'',title:title||'',by:'',date:'',restricted:false,blocks:[]};sec.subs.push(sub);last=null;stack=[];prev=null};
+  let prev=null; // the last paragraph or item written, to rejoin a sentence a PDF-to-Word conversion split in two
+  const para=(t,num,ilvl)=>{if(!sub)newSub('','');
+    if(num==null&&prev&&!/[.:;!?"”)\]]\s*$/.test(prev.text)&&/^[a-z(0-9]/.test(t)){prev.text+=' '+t;joined++;return}
+    prev=null;const done=x=>{prev=x;return x};
+    if(num!=null&&ilvl!=null&&base==null)base=ilvl;
+    const depth=num!=null&&ilvl!=null&&base!=null?ilvl-base:0;
+    if(depth<=0||!last){last=done({id:uid(),type:'p',text:t,items:[],...(num?{num}:{})});sub.blocks.push(last);stack=[last];return}
+    const it=done({id:uid(),text:t,items:[],...(num?{num}:{})});const parent=stack[Math.min(depth,stack.length)-1]||last;parent.items.push(it);stack=stack.slice(0,depth);stack[depth]=it};
+  // a table becomes a paragraph per row (cells joined with |); a heading line inside a cell is kept apart
+  const walkTable=tb=>wk(tb,'tr').flatMap(tr=>{const heads=[],cells=wk(tr,'tc').map(tc=>wk(tc,'p').map(text).filter(Boolean).filter(t=>{const b=t.replace(/\*+|_{2,}/g,'').trim();
+      if(b.length<120&&b===b.toUpperCase()&&(ART.test(b)||APX.test(b))){heads.push(t);return false}return true}).join(' ')).filter(Boolean);return[...heads,...(cells.length?[cells.join(' | ')]:[])]});
+  const body=D.getElementsByTagNameNS(W,'body')[0];
+  for(const el of body.children){
+    if(el.localName==='tbl'){for(const r of walkTable(el)){const bare=r.replace(/\*+|_{2,}/g,'').trim(),m=bare.length<120&&bare===bare.toUpperCase()&&(ART.exec(bare)||APX.exec(bare));
+        // an appendix heading set inside a table (as in some signed copies) still starts the appendix
+        if(m){const a=APX.test(bare);sec={id:uid(),num:m[1],kind:a?'appendix':'article',title:m[2].trim(),restricted:false,subs:[]};secs.push(sec);sub=null;base=null;continue}
+        if(!sec){skipped.front++;continue}para(r,null,null)}continue}
+    if(el.localName!=='p')continue;
+    const pp=w1(el,'pPr'),sid=pp&&wv(pp,'pStyle'),t=text(el);
+    if(sid&&isToc(sid)){skipped.toc++;continue}
+    const hl=sid?headLevel(sid):null;
+    let np=pp&&w1(pp,'numPr');if(!np&&sid)np=sty(sid,s=>s.num||null);
+    const numId=np&&wv(np,'numId'),ilvl=np?(wv(np,'ilvl')||'0'):null;
+    const lab=numId&&numId!=='0'?label(numId,ilvl):null;
+    if(!t){skipped.empty++;continue}
+    // a heading, or a short all-capitals "ARTICLE 22 …" line formatted by hand instead of with a heading style
+    const bare=t.replace(/\*+|_{2,}/g,'').trim(),looksHead=hl==null&&!lab&&bare.length<120&&bare===bare.toUpperCase()&&(ART.test(bare)||APX.test(bare));
+    if(hl===1||looksHead){const m=ART.exec(bare),a=!m&&APX.exec(bare);
+      sec={id:uid(),num:m?m[1]:a?a[1]:'',kind:a?'appendix':m?'article':'part',title:(m?m[2]:a?a[2]:bare).trim(),restricted:false,subs:[]};secs.push(sec);sub=null;base=null;prev=null;continue}
+    if(!sec){skipped.front++;continue}
+    if(hl&&hl>=2&&hl<=3&&t.length<160){const m=SEC.exec(t);newSub(m?m[2]:t,m?m[1]:'');continue}
+    para(t,lab||null,lab!=null?+ilvl:null)}
+  if(!secs.length)throw new Error('No articles found: PACT looks for headings like “ARTICLE 3 MANAGEMENT RIGHTS” (Heading 1 style).');
+  return{secs,skipped,joined,numbered:secs.reduce((n,s)=>n+s.subs.reduce((m,u)=>m+u.blocks.filter(b=>b.num).length,0),0)}}
 /* RM-39 agreements (CBAs): the signed agreement governs; PACT's text is a searchable copy of it. */
 const AGR=()=>SRV&&SRV.agreement;
-const agrLab=s=>`Article ${esc(s.num||'')}${s.title?'. '+esc(s.title):''}`;
+const agrName=s=>s.kind==='appendix'?`Appendix ${s.num}`:s.num?`Article ${s.num}`:s.title||'';
+const agrLab=s=>s.num?`${esc(agrName(s))}${s.title?'. '+esc(s.title):''}`:esc(s.title||'');
 const signedLink=p=>{const A=AGR();return A&&A.signed_file?`<a href="/api/files/${encodeURIComponent(A.signed_file)}${p?'#page='+p:''}" target="_blank" rel="noopener">Open the signed PDF${p?` (page ${p})`:''}</a>`:'<i>The signed PDF isn’t attached yet.</i>'};
-function agrItems(items,d){return items&&items.length?`<ol class="lst">${items.map((it,i)=>`<li id="r-${it.id}"><span>${marker(d,i)}</span><span>${fmt(it.text)}${agrRep(it.id)}${agrItems(it.items,d+1)}</span></li>`).join('')}</ol>`:''}
+function agrItems(items,d){return items&&items.length?`<ol class="lst${items.some(x=>x.num)?' agnum':''}">${items.map((it,i)=>`<li id="r-${it.id}"><span>${it.num!=null?esc(it.num):marker(d,i)}</span><span>${fmt(it.text)}${agrRep(it.id)}${agrItems(it.items,d+1)}</span></li>`).join('')}</ol>`:''}
 const agrRep=id=>`<button class="sgb" data-agrrep="${id}" title="Report a transcription error: the text here doesn’t match the signed agreement" aria-label="Report a transcription error"><span aria-hidden="true">⚑</span>Report</button>`;
 function agreementHTML(f){const A=AGR();
   const proof=s=>{const a=A.articles[s.id]||{};return`<div class="agrproof">${a.proofread_at?`Proofread by ${esc(a.proofread_by)}, ${esc(fmtDate(day(a.proofread_at)))}`:'<span class="np">Not proofread</span>'}${a.confirms&&a.confirms.length?`, confirmed by ${a.confirms.map(c=>`${esc(c.name)} (${esc(c.union)})`).join(', ')}`:''}${a.corrected_at&&(!a.proofread_at||a.corrected_at>a.proofread_at)?` · corrected by ${esc(a.corrected_by)}, ${esc(fmtDate(day(a.corrected_at)))}`:''}
@@ -1579,10 +1649,10 @@ function agreementHTML(f){const A=AGR();
   const toc=`<section class="page toc" id="r-toc"><h2>${esc(SRV.doc.title)}</h2><p class="agrmeta">${A.union?esc(A.union.label):''}${A.term_start?` · ${esc(fmtDate(A.term_start))} to ${esc(fmtDate(A.term_end||''))}`:''} · ${A.proofread.done} of ${A.proofread.total} articles proofread</p>${ban({id:''})}
     ${S.secs.map(s=>`<div class="tsec"><a href="#r-${s.id}" data-go="${s.subs[0]?.id||s.id}">${agrLab(s)}</a></div>`).join('')}</section>`;
   return(f==='all'?toc:'')+S.secs.filter(s=>f==='all'||f===s.id).map(s=>`<section class="page agr" id="r-${s.subs[0]?.id||s.id}"><span id="r-${s.id}"></span>${ban(s)}<h2 class="agrh" id="n-${s.id}">${agrLab(s)}${agrRep(s.id)}</h2>${proof(s)}
-    ${s.subs.map(u=>`${u.title||u.num?`<h3 class="agrs" id="r-${u.id}">${u.num?`Section ${esc(u.num)}${u.title?'. ':''}`:''}${esc(u.title||'')}${agrRep(u.id)}</h3>`:''}${u.blocks.map(b=>`<div class="pt" id="r-${b.id}"><p>${fmt(b.text)}</p>${agrRep(b.id)}${agrItems(b.items,0)}</div>`).join('')}`).join('')}</section>`).join('')}
+    ${s.subs.map(u=>`${u.title||u.num?`<h3 class="agrs" id="r-${u.id}">${u.num?`Section ${esc(u.num)}${u.title?'. ':''}`:''}${esc(u.title||'')}${agrRep(u.id)}</h3>`:''}${u.blocks.map(b=>`<div class="pt${b.num?' agp':''}" id="r-${b.id}"><p>${b.num?`<span class="agn">${esc(b.num)}</span>`:''}${fmt(b.text)}</p>${agrRep(b.id)}${agrItems(b.items,0)}</div>`).join('')}`).join('')}</section>`).join('')}
 // Find any text in the agreement by id: article or section title, paragraph or list item.
 function agrNode(id){for(const s of S.secs){if(s.id===id)return{s,o:s,f:'title',lab:agrLab(s)};for(const u of s.subs){if(u.id===id)return{s,o:u,f:'title',lab:`${agrLab(s)}, Section ${u.num||''}`};
-  const w=(its,p)=>{for(const it of its||[]){if(it.id===id)return it;const r=w(it.items);if(r)return r}return null};for(const b of u.blocks){if(b.id===id)return{s,o:b,f:'text',lab:`${agrLab(s)}${u.num?', Section '+u.num:''}`};const it=w(b.items);if(it)return{s,o:it,f:'text',lab:`${agrLab(s)}${u.num?', Section '+u.num:''}`}}}}return null}
+  const w=(its,p)=>{for(const it of its||[]){if(it.id===id)return it;const r=w(it.items);if(r)return r}return null};for(const b of u.blocks){if(b.id===id)return{s,o:b,f:'text',lab:`${agrLab(s)}${b.num?', '+esc(b.num):u.num?', Section '+u.num:''}`};const it=w(b.items);if(it)return{s,o:it,f:'text',lab:`${agrLab(s)}${u.num?', Section '+u.num:''}`}}}}return null}
 // RM-39.5: readers report a transcription error.
 function agrReportDialog(id){const n=agrNode(id);if(!n)return;
   gen(`<h2>Report a transcription error</h2><p class="sub2">${n.lab}. If PACT’s copy doesn’t match the signed agreement (${signedLink((AGR().articles[n.s.id]||{}).page)}), say what the signed copy says. It goes to the people who correct this agreement, and you’ll hear back either way.</p>
@@ -1592,7 +1662,7 @@ function agrReportDialog(id){const n=agrNode(id);if(!n)return;
   $('#fRep').onsubmit=async e=>{e.preventDefault();try{await api('POST',`/api/agreements/${SRV.doc.id}/reports`,{node:id,says:e.target.says.value,page:+e.target.page.value||null});closeGen();barNote('Sent. You’ll get a notice when it’s corrected or answered.')}catch(x){$('#eRep').textContent=x.message}}}
 // RM-39.3/39.4: proofread and correct an article beside the signed PDF page.
 function agrFixDialog(sid){const A=AGR(),s=S.secs.find(x=>x.id===sid);if(!s)return;const a=A.articles[sid]||{};
-  const fields=[{id:s.id,lab:'Article title',t:s.title,one:1},...s.subs.flatMap(u=>[...(u.title||u.num?[{id:u.id,lab:`Section ${u.num||''} title`,t:u.title,one:1}]:[]),...u.blocks.flatMap(b=>{const out=[{id:b.id,lab:u.num?`Section ${u.num}, paragraph`:'Paragraph',t:b.text}];const w=(its,d)=>(its||[]).forEach((it,i)=>{out.push({id:it.id,lab:`  item ${marker(d,i)}`,t:it.text});w(it.items,d+1)});w(b.items,0);return out})])];
+  const fields=[{id:s.id,lab:'Article title',t:s.title,one:1},...s.subs.flatMap(u=>[...(u.title||u.num?[{id:u.id,lab:`Section ${u.num||''} title`,t:u.title,one:1}]:[]),...u.blocks.flatMap(b=>{const out=[{id:b.id,lab:b.num?`${b.num}`:u.num?`Section ${u.num}, paragraph`:'Paragraph',t:b.text}];const w=(its,d)=>(its||[]).forEach((it,i)=>{out.push({id:it.id,lab:it.num?it.num:`  item ${marker(d,i)}`,t:it.text});w(it.items,d+1)});w(b.items,0);return out})])];
   gen(`<h2>${agrLab(s)}</h2><p class="sub2">Compare with the signed agreement and fix anything that doesn’t match. A correction fixes the copy, never the meaning: no new version, no change marks, and each one is recorded with the page you checked, the old and new text, your name and the time.</p>
     <form id="fFix"><div class="agrfix"><div class="agrtx">${fields.map(x=>`<label class="agrfl"><span>${esc(x.lab)}</span>${x.one?`<input data-fid="${x.id}" value="${esc(x.t||'')}">`:`<textarea data-fid="${x.id}" rows="${Math.min(8,Math.max(2,Math.ceil((x.t||'').length/80)))}">${esc(x.t||'')}</textarea>`}</label>`).join('')}</div>
     <div class="agrpdf">${A.signed_file?`<label class="dep">Page <input type="number" id="fixPg" min="1" value="${a.page||1}" style="width:80px"></label><iframe id="fixPdf" title="Signed agreement" src="/api/files/${encodeURIComponent(A.signed_file)}#page=${a.page||1}"></iframe>`:'<p class="warnbox">No signed PDF is attached yet. Attach it in Agreement details to check against it here.</p><label class="dep">Page <input type="number" id="fixPg" min="1" style="width:80px"></label>'}</div></div>
@@ -1619,7 +1689,7 @@ async function agrDialog(tab){const A=AGR(),id=SRV.doc.id;let C=[],R=[];try{[C,R
       <label>Link to the county’s official copy (optional)<input name="url" value="${esc(A.official_url||'')}" placeholder="https://"></label>
       <label>${A.signed_file?'Replace the signed PDF':'Attach the signed PDF'}<input type="file" name="pdf" accept="application/pdf"></label><div class="err" id="eAg"></div><div class="dfoot"><button class="pri">Save details</button></div></form></details>`:''}
     <h3 class="h3s">Reports of transcription errors${open.length?` <span class="tag warn">${open.length} open</span>`:''}</h3>
-    ${R.length?R.map(r=>`<div class="box"><b>Article ${esc(r.article)}</b> · ${esc(r.by)}, ${esc(fmtDate(day(r.at)))}${r.page?` · page ${r.page}`:''}<blockquote class="agrq">${fmt(r.quote||'')}</blockquote><p><b>The signed copy says:</b> ${esc(r.says)}</p>
+    ${R.length?R.map(r=>`<div class="box"><b>${esc(r.article)}</b> · ${esc(r.by)}, ${esc(fmtDate(day(r.at)))}${r.page?` · page ${r.page}`:''}<blockquote class="agrq">${fmt(r.quote||'')}</blockquote><p><b>The signed copy says:</b> ${esc(r.says)}</p>
       ${r.status==='open'?(SRV.can.correct?`<div class="row2"><button data-agrgo="${esc(r.node)}">Open it to correct</button><button data-agrans="${r.id}" data-st="fixed">Mark corrected</button><button data-agrans="${r.id}" data-st="declined">Keep the text…</button></div>`:'<span class="tag">Waiting</span>')
         :`<p class="mut13">${r.status==='fixed'?'Corrected':'Kept as it is'} by ${esc(r.decided_by)}, ${esc(fmtDate(day(r.decided_at)))}${r.answer?`: ${esc(r.answer)}`:''}</p>`}</div>`).join(''):'<p class="mut13">None.</p>'}
     <h3 class="h3s">Transcription corrections</h3>${C.length?`<table class="tbl"><thead><tr><th>Article</th><th>Was</th><th>Now</th><th>Page</th><th>By</th></tr></thead><tbody>${C.map(c=>`<tr><td>${esc(c.article)}</td><td>${esc(c.old)}</td><td>${esc(c.text)}</td><td>${c.page||''}</td><td>${esc(c.by)}<br><span class="mut13">${esc(fmtDate(day(c.at)))}</span></td></tr>`).join('')}</tbody></table>`:'<p class="mut13">None yet.</p>'}
@@ -1633,7 +1703,7 @@ async function agrDialog(tab){const A=AGR(),id=SRV.doc.id;let C=[],R=[];try{[C,R
 // RM-39.12: the agreement exchange file (docs/agreement-exchange-format.md), as PACT content.
 function agrFromJSON(j,unions){if(!j||j.format!=='pact-agreement')throw new Error('That isn’t an agreement exchange file (format "pact-agreement").');
   if((j.format_version|0)>1)throw new Error(`That file is format version ${j.format_version}; this PACT reads version 1. Update PACT first.`);
-  const a=j.agreement||{},P=t=>({id:uid(),type:'p',text:String(t||''),items:[]});
+  const a=j.agreement||{},I=x=>typeof x==='object'&&x?{id:uid(),text:String(x.text||''),items:(x.items||[]).map(I),...(x.number!=null?{num:String(x.number)}:{})}:{id:uid(),text:String(x||''),items:[]},P=x=>({...I(x),type:'p'});
   const secs=(a.articles||[]).map(x=>({id:uid(),num:String(x.number??''),title:String(x.title||''),restricted:false,subs:[...((x.text||[]).length?[{id:uid(),num:'',title:'',by:'',date:'',restricted:false,blocks:x.text.map(P)}]:[]),
     ...(x.sections||[]).map(y=>({id:uid(),num:String(y.number??''),title:String(y.title||''),by:'',date:'',restricted:false,blocks:(y.text||[]).map(P)}))]}));
   if(!secs.length)throw new Error('The file has no articles.');
@@ -1661,8 +1731,9 @@ function agrNewDialog(U){const ds=ME.depts.filter(d=>ME.user.is_admin||hasP(d,'c
   f.file.onchange=async()=>{const x=f.file.files[0];IN=null;PDF=null;$('#eAgN').textContent='';$('#agOut').innerHTML='';if(!x)return;
     try{if(f.from.value==='json'){const j=agrFromJSON(JSON.parse(await x.text()),U);IN={source:'json',...j};PDF=j.pdf||null;
         if(j.title)f.title.value=j.title;if(j.union_id)f.union.value=j.union_id;if(j.term_start)f.ts.value=j.term_start;if(j.term_end)f.te.value=j.term_end}
-      else{const D=await importDocx(await x.arrayBuffer(),x.name,{});IN={source:'electronic',secs:D.content.secs};if(!f.title.value)f.title.value=D.title||''}
-      $('#agOut').innerHTML=`<p class="ok">${IN.secs.length} article${IN.secs.length===1?'':'s'} found: ${IN.secs.slice(0,6).map(s=>esc(s.num?`Article ${s.num}`:s.title)).join(', ')}${IN.secs.length>6?', …':''}.${PDF?' The signed PDF is in the file.':''}</p>`}
+      else{const D=await importAgreementDocx(await x.arrayBuffer());IN={source:'electronic',secs:D.secs,skipped:D.skipped,numbered:D.numbered,joined:D.joined}}
+      const arts=IN.secs.filter(s=>s.kind!=='appendix'),apx=IN.secs.filter(s=>s.kind==='appendix');
+      $('#agOut').innerHTML=`<p class="ok">${arts.length} part${arts.length===1?'':'s'} found (${arts.slice(0,5).map(s=>esc(agrName(s))).join(', ')}${arts.length>5?', …':''})${apx.length?` and ${apx.length} appendix${apx.length===1?'':'es'}`:''}${IN.numbered?`, with ${IN.numbered} numbered paragraphs keeping the agreement’s own numbers`:''}.${IN.skipped&&(IN.skipped.front||IN.skipped.toc)?' The title page and table of contents were left out.':''}${IN.joined?` ${IN.joined} sentence${IN.joined===1?' that was':'s that were'} split across two lines (as happens when a PDF is converted to Word) ${IN.joined===1?'was':'were'} joined back together; check them when proofreading.`:''}${PDF?' The signed PDF is in the file.':''}</p>`}
     catch(er){$('#eAgN').textContent=er.message||'PACT couldn’t read that file.'}};
   f.onsubmit=async e=>{e.preventDefault();if(!IN){$('#eAgN').textContent='Choose the file first.';return}
     try{const r=await api('POST','/api/agreements',{dept_id:+f.dept.value,title:f.title.value,union_id:+f.union.value||null,term_start:f.ts.value,term_end:f.te.value,official_url:f.url.value,source:IN.source,version_name:IN.version_name,signed_on:IN.signed_on,content:{secs:IN.secs}});
@@ -3543,7 +3614,7 @@ async function route(){
     ME=await api('GET','/api/me');return viewHome();
   }catch(x){showShell(`${topBar()}<div class="sh-main"><h2>PACT can’t reach its server</h2><p class="lede">${esc(x.message)}</p><button onclick="location.reload()">Try again</button></div>`)}
 }
-window.srvBar=srvBar;
+window.srvBar=srvBar;window.importAgreementDocx=importAgreementDocx;window.agrName=agrName;
 (async function boot(){
   // On its own server PACT uses accounts and shared storage. Opened as a plain file (or inside
   // the Claude viewer) it falls back to the single-browser version.

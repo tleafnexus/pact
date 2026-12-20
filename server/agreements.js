@@ -19,6 +19,8 @@ const { J, makeCtx, can, deptsWith, today } = require('./access');
 
 const now = () => new Date().toISOString();
 const uname = u => (u ? (u.code ? `${u.name} (${u.code})` : u.name) : '');
+// "Article 3", "Appendix B", or a part's title (such as the opening "Agreement")
+const partName = s => (!s ? '' : s.kind === 'appendix' ? `Appendix ${s.num}` : s.num ? `Article ${s.num}` : s.title || 'the opening');
 
 // Every text in an agreement a correction can reach: article and section titles, paragraphs, list items.
 function findNode(content, id) {
@@ -40,7 +42,7 @@ function findNode(content, id) {
 const ART = /^\s*article\s+([0-9]+[A-Za-z]?|[IVXLC]+)\b[\s.:\-–—]*(.*)$/i, SEC = /^\s*(?:section|sec\.)\s+([0-9]+(?:\.[0-9]+)*[A-Za-z]?)\b[\s.:\-–—]*(.*)$/i, NUM = /^\s*([0-9]+(?:\.[0-9]+)*)[.)]?\s+(.+)$/;
 function numbered(content) {
   (content.secs || []).forEach((s, i) => {
-    if (s.num === undefined) { const m = ART.exec(s.title || '') || NUM.exec(s.title || ''); if (m) { s.num = m[1]; s.title = m[2].trim() || s.title; } else s.num = String(i + 1); }
+    if (s.num === undefined || s.num === null) { const m = ART.exec(s.title || '') || NUM.exec(s.title || ''); if (m) { s.num = m[1]; s.title = m[2].trim() || s.title; } else s.num = String(i + 1); }
     (s.subs || []).forEach((u, j) => {
       if (u.num === undefined) { const m = SEC.exec(u.title || '') || NUM.exec(u.title || ''); if (m) { u.num = m[1]; u.title = m[2].trim(); } else u.num = (s.subs.length > 1 || u.title) ? String(j + 1) : ''; }
       u.by = u.by || ''; u.date = u.date || '';
@@ -233,7 +235,7 @@ function mount(app, H) {
     const { doc } = await agreementDoc(req, req.params.id);
     const c = await current(doc);
     const rows = await db('agr_corrections').where({ doc_id: doc.id }).orderBy('id', 'desc').limit(500);
-    res.json(rows.map(r => ({ article: (c.secs.find(s => s.id === r.sec_id) || {}).num || '', page: r.page, old: r.old_text, text: r.new_text, by: r.by_name, at: r.at })));
+    res.json(rows.map(r => ({ article: partName(c.secs.find(s => s.id === r.sec_id)), page: r.page, old: r.old_text, text: r.new_text, by: r.by_name, at: r.at })));
   }));
 
   // RM-39.5: readers report transcription errors; correctors fix them or say why not.
@@ -248,7 +250,7 @@ function mount(app, H) {
     const [id] = await db('agr_reports').insert({ doc_id: doc.id, sec_id: n.sec.id, node_id: req.body.node, quote: String(n.obj[n.field] || '').slice(0, 2000), says, page, user_id: req.user.id, user_name: req.user.name, status: 'open', created_at: now() });
     await audit(req, doc.dept_id, 'agreement.report', `doc:${doc.id}`, { article: n.sec.num, page });
     await N.notify((await correctors(doc)).filter(i => i !== req.user.id), { cat: 'suggestions', kind: 'agreement.report', actor: req.user.id, doc_id: doc.id, link: `${docLink(doc.id)}-reports`,
-      title: `${req.user.name} reported a transcription error in Article ${n.sec.num} of “${doc.title}”` });
+      title: `${req.user.name} reported a transcription error in ${partName(n.sec)} of “${doc.title}”` });
     res.json({ ok: true, id });
   }));
   app.get('/api/agreements/:id/reports', wrap(async (req, res) => {
@@ -256,7 +258,7 @@ function mount(app, H) {
     const q = db('agr_reports').where({ doc_id: doc.id }).orderBy('id', 'desc');
     if (!acc.correct) q.andWhere({ user_id: req.user.id });
     const c = await current(doc);
-    res.json((await q).map(r => ({ id: r.id, article: (c.secs.find(s => s.id === r.sec_id) || {}).num || '', node: r.node_id, quote: r.quote, says: r.says, page: r.page, by: r.user_name, at: r.created_at, status: r.status, answer: r.answer, decided_by: r.decided_by_name, decided_at: r.decided_at })));
+    res.json((await q).map(r => ({ id: r.id, article: partName(c.secs.find(s => s.id === r.sec_id)), node: r.node_id, quote: r.quote, says: r.says, page: r.page, by: r.user_name, at: r.created_at, status: r.status, answer: r.answer, decided_by: r.decided_by_name, decided_at: r.decided_at })));
   }));
   app.post('/api/agreements/:id/reports/:rid', wrap(async (req, res) => {
     const { doc } = await agreementDoc(req, req.params.id, true);

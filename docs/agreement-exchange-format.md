@@ -63,6 +63,7 @@ proofreading in PACT is only a check against the signed PDF.
 | `articles[].title` | no | The article title, without the number. |
 | `articles[].text[]` | no | Paragraphs that come before the article's first section, or the whole article when it has no sections. |
 | `articles[].sections[]` | no | The sections, each with `number` (as printed, such as `"3"` or `"12.3"`), `title` and `text[]` (its paragraphs). |
+| a paragraph in any `text[]` | | Either a string, or `{ "number": "3.1", "text": "…", "items": [ { "number": "3.1.1", "text": "…" } ] }` for a numbered paragraph and its numbered items. Numbers are kept as printed. |
 | `attachments[]` | no | Files that come with the agreement. `role: "signed"` with `mime: "application/pdf"` is kept as the signed copy. `data_base64` holds the file's bytes. |
 
 Paragraph text is plain text. `**bold**`, `*italic*` and `__underline__` are kept as PACT formatting.
