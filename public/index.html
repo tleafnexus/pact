@@ -73,6 +73,7 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
 .reqnote{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:12px 16px;margin:0 0 20px;border-radius:var(--rad);background:var(--warn);color:var(--warnt);border:1px solid var(--warnl)}
 #shell.on{display:block}
 #ackBar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:45;width:min(920px,calc(100vw - 24px));display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:12px 16px;border-radius:var(--rad);background:var(--raised);color:var(--ink);border-left:5px solid var(--att);box-shadow:0 8px 28px rgba(0,0,0,.28);font-size:15px}#ackBar span{flex:1 1 380px}@media print{#ackBar{display:none!important}}
+.labor{border:1px solid var(--line);border-radius:var(--rad);padding:8px 14px 12px;margin:6px 0;display:grid;gap:6px}.labor legend{font-weight:700;padding:0 6px}.labor .lq{margin:0;font-weight:600}.labor .lsub{margin-left:28px;display:grid;gap:6px}.labor .lnk{justify-self:start}.lun{display:grid;gap:2px}.lrec{font-size:13px;margin-top:6px}.lcorr{font-size:13px;margin-top:4px;padding-left:10px;border-left:3px solid var(--warnl)}.unote{margin:0 0 12px}
 .ackf{border:0;padding:0;margin:4px 0 0}.ackf #ackOpts{margin:8px 0 0 28px;display:grid;gap:8px}.ackpick{margin-left:28px;display:grid;gap:4px}
 #vaBar{position:sticky;top:0;z-index:60;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:center;padding:8px 16px;background:var(--att);color:var(--onatt);font-size:15px}#vaBar button{background:var(--raised);color:var(--ink);border-color:transparent;min-height:32px;padding:3px 14px;font-weight:600}#vaBar .vaw{opacity:.95}
 @media print{#vaBar{display:none!important}}
@@ -1466,7 +1467,7 @@ function memoForm(){const m=editing,N=numMap();
     <label>Link or file location of the signed memo<input type="text" id="mLink" value="${esc(m.link)}" placeholder="Optional"></label>
     <label class="wide">What the memo says<textarea id="mBody">${esc(m.body)}</textarea></label>
     <div class="wide"><div style="font-size:14px;color:var(--mut);margin-bottom:4px">Which parts of the document does it change?</div><div class="tpick">${picks}</div></div></div>
-    <div class="dfoot"><span id="mErr" style="margin-right:auto;color:var(--badt);align-self:center"></span><button data-mact="cancel">Cancel</button><button class="pri" data-mact="save">Save memo</button></div>`;
+    ${SRV&&SRV.union?unionNote():''}<div class="dfoot"><span id="mErr" style="margin-right:auto;color:var(--badt);align-self:center"></span><button data-mact="cancel">Cancel</button><button class="pri" data-mact="save">Save memo</button></div>`;
   $('#mDate').onchange=()=>{if(!m._rv)$('#mReview').value=$('#mDate').value?addDays($('#mDate').value,365):''};
   $('#mReview').onchange=()=>m._rv=1;
   if(SRV)$('#mFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#mFileNote').textContent='Uploading…';
@@ -1484,6 +1485,7 @@ async function srvMemo(a,b,m){
       const r=await api('PUT',`/api/docs/${SRV.doc.id}/memos/${e2.id}`,{data});const i=S.memos.findIndex(x=>x.id===r.id);if(i<0)S.memos.unshift(r);else S.memos[i]=r;editing=null}
     else if(a==='purge'){if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Click again to delete for good';return}
       await api('DELETE',`/api/docs/${SRV.doc.id}/memos/${m.id}`);S.memos=S.memos.filter(x=>x!==m)}
+    else if(a==='adopt'&&SRV.union){adoptMemoDialog(m,r=>{S.memos[S.memos.indexOf(m)]=r;renderAll();renderMemos()});return}
     else{const r=await api('PUT',`/api/docs/${SRV.doc.id}/memos/${m.id}`,{action:a});S.memos[S.memos.indexOf(m)]=r}
     renderAll();renderMemos();
   }catch(x){if($('#mErr'))$('#mErr').textContent=x.message;else alertBar(x.message)}
@@ -1549,6 +1551,42 @@ function setTheme(t,save=true){const r=document.documentElement;if(t)r.dataset.t
   if(save&&typeof ME!=='undefined'&&ME)api('PUT','/api/me/prefs',{theme:t||null}).then(()=>{ME.user.theme=t||null}).catch(()=>{})}
 document.addEventListener('click',e=>{if(e.target.closest('#bTheme,[data-theme-btn]')){const i=THEMES.indexOf(curTheme());setTheme(THEMES[(i+1)%3])}});
 setTimeout(()=>setTheme(curTheme(),false));
+/* RM-05 union shop: the reminder, the meet and confer question, and the labor relations record. */
+const unionNote=()=>SRV&&SRV.union?`<p class="warnbox unote">${esc(SRV.union.remind)}</p>`:'';
+// The question, asked before the publish (or adopt) button works.
+function laborFields(){const U=SRV&&SRV.union;if(!U)return'';const us=U.unions.filter(u=>!u.retired);
+  return`<fieldset class="labor"><legend>Union shop</legend><p class="lq">${esc(U.question)}</p>
+    <label class="chk"><input type="radio" name="lk" value="met" required> <span><b>Yes, we met and conferred</b></span></label>
+    <div class="lsub" data-lk="met" hidden><div class="lun">${us.map(u=>`<label class="chk"><input type="checkbox" data-lu="${u.id}"${us.length===1?' checked':''}> <span>${esc(u.name)}${u.code?` (${esc(u.code)})`:''}</span></label>`).join('')}</div>
+      <div class="ldates"><label>Date<input type="date" name="ld" max="${today()}"></label></div><button type="button" class="lnk" id="lAddDate">Add another date</button>
+      <label>Notes (optional)<textarea name="lnotes" rows="2" maxlength="2000"></textarea></label>
+      <label>Attachment (optional, such as a signed letter or MOU)<input type="file" name="lfile" accept="application/pdf,image/png,image/jpeg,image/webp"></label></div>
+    <label class="chk"><input type="radio" name="lk" value="not_needed"> <span><b>Not needed:</b> these changes don’t affect working conditions</span></label>
+    <label class="chk"><input type="radio" name="lk" value="not_yet"> <span><b>Not yet</b> (for example a legal or emergency requirement)</span></label>
+    <label class="lsub" data-lk="reason" hidden><span id="lReasonL">Why?</span><textarea name="lreason" rows="2" maxlength="2000"></textarea></label>
+    <label class="chk lconf"><input type="checkbox" name="lconfirm"> <span>I confirm this is accurate. It’s kept with ${CV()?'this change':'this version'} under my name and can’t be edited afterwards.</span></label></fieldset>`}
+function wireLabor(f){if(!f.lk)return;const show=()=>{const k=f.lk.value;f.querySelector('[data-lk="met"]').hidden=k!=='met';f.querySelector('[data-lk="reason"]').hidden=!k||k==='met';
+    $('#lReasonL').textContent=k==='not_yet'?'Why is it taking effect before meet and confer?':'Why don’t these changes affect working conditions?'};
+  f.querySelectorAll('[name=lk]').forEach(r=>r.onchange=show);
+  $('#lAddDate').onclick=()=>{const l=document.createElement('label');l.innerHTML=`Another date<input type="date" name="ld" max="${today()}">`;f.querySelector('.ldates').appendChild(l)}}
+async function laborBody(f){if(!f.lk||!SRV.union)return{};const k=f.lk.value;
+  const a={kind:k,confirm:f.lconfirm.checked,union_ids:[...f.querySelectorAll('[data-lu]:checked')].map(x=>+x.dataset.lu),dates:[...f.querySelectorAll('[name=ld]')].map(x=>x.value).filter(Boolean),notes:f.lnotes.value,reason:f.lreason.value};
+  if(k==='met'&&f.lfile.files[0]){const fd=new FormData();fd.append('file',f.lfile.files[0]);a.file=await upFile(fd)}
+  return{labor:a}}
+const upFile=async fd=>{const r=await fetch(`/api/docs/${SRV.doc.id}/files`,{method:'POST',headers:{'X-PACT':'1'},body:fd,credentials:'same-origin'});const j=await r.json();if(!r.ok)throw new Error(j.error||'That upload didn’t work.');return j};
+// Adopting a memo in a union shop asks first.
+function adoptMemoDialog(m,done){gen(`<h2>Adopt memo ${esc(m.no)}</h2><p class="sub2">Its text becomes part of the document.</p><form class="form" id="fAdm">${laborFields()}<div class="err" id="eAdm"></div>
+    <div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Adopt into the document</button></div></form>`);
+  const f=$('#fAdm');wireLabor(f);f.onsubmit=async e=>{e.preventDefault();try{const r=await api('PUT',`/api/docs/${SRV.doc.id}/memos/${m.id}`,{action:'adopt',...await laborBody(f)});closeGen();done(r)}catch(x){$('#eAdm').textContent=x.message}}}
+// RM-05.4/05.5: the record, per document, with corrections beside it and a CSV.
+const laborLine=r=>`<b>${esc(r.answer)}</b>${r.unions.length?` with ${esc(r.unions.join(', '))}`:''}${r.dates.length?` on ${esc(r.dates.map(fmtDate).join(', '))}`:''}. ${r.notes||r.reason?`<span class="mut13">${esc(r.notes||r.reason)}</span> `:''}${r.file?`<a href="/api/files/${encodeURIComponent(r.file.id)}" target="_blank" rel="noopener">${esc(r.file.name)}</a> `:''}<span class="mut13">${esc(r.by)}, ${esc(fmtDate(day(r.at)))} ${esc(clock(r.at))}</span>${r.corrections.map(c=>`<div class="lcorr">Correction, ${esc(fmtDate(day(c.at)))} by ${esc(c.by)}: ${esc(c.text)}</div>`).join('')}`;
+async function laborDialog(){let L;try{L=await api('GET',`/api/docs/${SRV.doc.id}/labor`)}catch(e){alertBar(e.message);return}
+  gen(`<h2>Labor relations record</h2><p class="sub2">The meet and confer answer given when each version was published or each memo adopted. Answers can’t be edited; a correction is added as a dated note beside it.</p>
+    ${L.records.length?`<div class="dl">${L.records.map(r=>`<div class="drow" style="cursor:default;display:block"><div><b>${esc(r.memo_no?`Memo ${r.memo_no}`:r.label||'')}</b></div><div>${laborLine(r)}</div>
+      ${L.can_note?`<button class="lnk" data-lnote="${r.id}">Add a correction</button>`:''}</div>`).join('')}</div>`:'<p class="lede">No answers yet. They’re recorded from the next time something is published.</p>'}
+    <div class="err" id="eLab"></div><div class="dfoot"><a class="btnlike" href="/api/docs/${SRV.doc.id}/labor.csv" download>Download CSV</a><button class="pri" data-close>Close</button></div>`);
+  document.querySelectorAll('[data-lnote]').forEach(b=>b.onclick=async()=>{const t=prompt('Correction (added beside the record with today’s date and your name; the record itself stays as it was):');if(!t)return;
+    try{await api('POST',`/api/labor/${b.dataset.lnote}/notes`,{text:t});laborDialog()}catch(e){$('#eLab').textContent=e.message}})}
 /* RM-26 read and acknowledge */
 const plusDays=n=>{const t=new Date();t.setDate(t.getDate()+n);return new Date(t-t.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 // The "Require acknowledgment" part of the publish dialogs.
@@ -2199,10 +2237,10 @@ const ADMIN_GROUPS=[['attention','Needs attention'],['people','People'],['docume
 function adminSections(){if(!ME)return[];const site=ME.user.is_admin,adm=isAdminAny(),grant=canGrantAny(),hdr=canLogoAny(),any=adm||grant||hdr;
   return[['attention','attention','Needs attention',any,false],
     ['people','people','People and roles',adm,true],['people','roles','Roles',adm,true],['people','groups','Groups',adm,true],['people','requests',`Access requests${ME.requests_waiting?` (${ME.requests_waiting})`:''}`,adm||grant,true],['people','grants','Read access',adm||grant,true],['people','delegations','Delegations',adm,false],['people','access','Who has access',adm,true],
-    ['documents','experts','Subject-matter experts',any&&ME.depts.some(d=>['edit','approve','reviews','people'].some(p=>hasP(d,p))),true],['documents','bin','Recycle bin',anyP('delete'),true],
+    ['documents','experts','Subject-matter experts',any&&ME.depts.some(d=>['edit','approve','reviews','people'].some(p=>hasP(d,p))),true],['documents','bin','Recycle bin',anyP('delete'),true],['documents','union','Union shop',adm,true],
     ['branding','headers','Default header',hdr,true],['branding','logos','Logos',hdr,true],
     ['records','log','Activity log',adm,true],['records','csv','Access list (CSV)',adm,true],
-    ['site','depts','Departments',site,false],['site','county','County header and logo',site,false],['site','mail','Email',site,false],['site','backups','Backups',site,false],['site','theme','Color theme',site,false]].filter(x=>x[3])}
+    ['site','depts','Departments',site,false],['site','county','County header and logo',site,false],['site','mail','Email',site,false],['site','backups','Backups',site,false],['site','theme','Color theme',site,false],['site','unions','Unions',site,false]].filter(x=>x[3])}
 const adminHash=k=>{const x=adminSections().find(y=>y[1]===k);return x?`admin/${x[0]}/${x[1]}`:'admin'};
 // RM-24.2: one department picker for every per-department section, remembered between visits.
 let admDept=(()=>{try{const v=localStorage.getItem('pact.admDept');return v==='all'?'all':v?+v:null}catch(e){return null}})();
@@ -2230,16 +2268,40 @@ async function viewAdmin(section){
   try{
   if(adminTab==='attention'){const L=(await api('GET','/api/admin/attention')).items;
     el.innerHTML=L.length?`<div class="dl">${L.map(x=>`<a class="drow attn" href="${esc(x.link)}"><span class="t">${esc(x.text)}</span>${x.dept?`<span class="tag">${esc(x.dept)}</span>`:''}<span class="row2"><span class="tag warn">${x.count}</span></span></a>`).join('')}</div>`:'<p class="lede">Nothing needs attention. 🎉</p>';}
-  if(adminTab==='requests'){const rq=(await api('GET','/api/requests')).filter(r=>!D||r.dept_id===D);
+  if(adminTab==='unions'){const L=await api('GET','/api/unions');
+    el.innerHTML=`<p class="lede">The unions PACT knows, spelled one way everywhere. Departments pick theirs in Documents → Union shop. A union in use can be renamed (records keep the name as it was when answered) or retired (no longer offered, kept on old records), not deleted.</p>
+      <form class="row2" id="fUn" style="margin:0 0 14px"><input name="name" placeholder="Name" required maxlength="120"><input name="code" placeholder="Local number or short code" maxlength="30"><button class="pri">Add union</button><span class="err" id="eUn"></span></form>
+      <table class="tbl"><thead><tr><th>Name</th><th>Local or code</th><th></th></tr></thead><tbody>${L.map(u=>`<tr><td><input data-un-n="${u.id}" value="${esc(u.name)}" maxlength="120"></td><td><input data-un-c="${u.id}" value="${esc(u.code||'')}" maxlength="30"></td>
+        <td style="white-space:nowrap"><button data-un-save="${u.id}">Save</button><button data-un-ret="${u.id}">${u.retired?'Bring back':'Retire'}</button>${u.retired?' <span class="tag">Retired</span>':''}</td></tr>`).join('')}</tbody></table>`;
+    const err=m=>$('#eUn').textContent=m;
+    $('#fUn').onsubmit=async e=>{e.preventDefault();try{await api('POST','/api/admin/unions',{name:e.target.name.value,code:e.target.code.value});viewAdmin()}catch(x){err(x.message)}};
+    el.querySelectorAll('[data-un-save]').forEach(b=>b.onclick=async()=>{const i=b.dataset.unSave;try{await api('PUT',`/api/admin/unions/${i}`,{name:el.querySelector(`[data-un-n="${i}"]`).value,code:el.querySelector(`[data-un-c="${i}"]`).value});b.textContent='Saved'}catch(x){err(x.message)}});
+    el.querySelectorAll('[data-un-ret]').forEach(b=>b.onclick=async()=>{const u=L.find(x=>x.id===+b.dataset.unRet);try{await api('PUT',`/api/admin/unions/${u.id}`,{retired:!u.retired});viewAdmin()}catch(x){err(x.message)}})}
+  if(adminTab==='union'){if(!D||!mine.some(d=>d.id===D)){el.innerHTML='<p class="lede">Pick one of your departments above.</p>'}else{
+    const [X,L]=await Promise.all([api('GET',`/api/depts/${D}/union`),api('GET','/api/unions')]);
+    const live=L.filter(u=>!u.retired||X.union_ids.includes(u.id));
+    el.innerHTML=`<p class="lede">For departments with represented employees. When it’s on, starting drafts, sending for approval and issuing memos show a reminder, and publishing (or adopting a memo) asks whether meet and confer was needed. The answer is kept with that version or memo. PACT doesn’t decide what counts as a change in working conditions; it reminds, asks and keeps the answer.</p>
+      <div class="warnbox" style="margin-bottom:12px">Before turning it on, have the wording of the reminder and the question checked by the county’s labor relations or HR: these records may be used before the labor board or in arbitration. Both can be reworded below to match each agreement’s language.</div>
+      <form class="form" id="fUs"><label class="chk"><input type="checkbox" name="on"${X.on?' checked':''}> <span><b>Union shop</b>: this department’s employees are represented</span></label>
+      <div><b>Unions that represent its employees</b><div class="lun" style="margin-top:4px">${live.map(u=>`<label class="chk"><input type="checkbox" data-us="${u.id}"${X.union_ids.includes(u.id)?' checked':''}> <span>${esc(u.name)}${u.code?` (${esc(u.code)})`:''}${u.retired?' <span class="tag">Retired</span>':''}</span></label>`).join('')}</div></div>
+      <label>Reminder <span class="mut13">({unions} is replaced by the union names)</span><textarea name="remind" rows="2" placeholder="${esc(X.default_remind)}">${esc(X.remind)}</textarea></label>
+      <label>Question asked when publishing<textarea name="question" rows="2" placeholder="${esc(X.default_question)}">${esc(X.question)}</textarea></label>
+      <label class="chk"><input type="checkbox" name="notify"${X.notify?' checked':''}> <span>Tell union representatives when a document is published or a memo adopted</span></label>
+      <div><b>Union representatives</b><p class="mut13" style="margin:2px 0 6px">People with read access to this department who represent a union. They can see the labor relations record for what they can read, with a CSV.</p>
+      ${X.holders.length?`<table class="tbl"><thead><tr><th>Read access</th><th>Represents</th></tr></thead><tbody>${X.holders.map(h=>`<tr><td>${esc(h.name)} <span class="mut13">until ${esc(fmtDate(h.expires_on))}</span></td><td><select data-rep="${h.id}"><option value="">Not a union representative</option>${live.map(u=>`<option value="${u.id}"${h.union_id===u.id?' selected':''}>${esc(u.name)}${u.code?` (${esc(u.code)})`:''}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table>`:'<p class="mut13">Nobody has read access to this department right now.</p>'}</div>
+      <div class="err" id="eUs"></div><div class="dfoot"><button class="pri">Save</button></div></form>`;
+    $('#fUs').onsubmit=async e=>{e.preventDefault();const f=e.target;try{await api('PUT',`/api/depts/${D}/union`,{on:f.on.checked,union_ids:[...f.querySelectorAll('[data-us]:checked')].map(x=>+x.dataset.us),remind:f.remind.value,question:f.question.value,notify:f.notify.checked,
+      reps:[...f.querySelectorAll('[data-rep]')].map(x=>({id:+x.dataset.rep,union_id:x.value?+x.value:null}))});$('#eUs').className='ok';$('#eUs').textContent='Saved.'}catch(x){$('#eUs').className='err';$('#eUs').textContent=x.message}}}}
+  if(adminTab==='requests'){const rq=(await api('GET','/api/requests')).filter(r=>!D||r.dept_id===D);const UL=(await api('GET','/api/unions')).filter(u=>!u.retired);
     const who={editor:'People and access, plus anyone who can edit',approver:'People and access, plus anyone who can approve',admin:'Only People and access'};
     const setting=mine.length?`<div class="box"><b>Who can decide these requests</b><p style="margin:4px 0 8px;font-size:14px;color:var(--mut)">They can approve or deny read access and change or remove it later. Everything they decide is in the activity log.</p>
       ${mine.map(d=>`<label class="dep" style="margin-right:16px">${esc(d.code)} <select data-gr-role="${d.id}">${Object.entries(who).map(([k,l])=>`<option value="${k}"${d.grant_role===k?' selected':''}>${l}</option>`).join('')}</select></label>`).join('')}<span class="err" id="eGR"></span></div>`:'';
     el.innerHTML=setting+(rq.length?rq.map(r=>`<div class="box"><div class="row2"><b>${esc(r.user_name)}</b><span class="tag">${esc(r.username)}</span><span class="tag">${esc(r.dept_code)}</span><span style="color:var(--mut);font-size:14px">${esc(fmtDate(day(r.created_at)))}</span></div>
       <p style="margin:8px 0">${esc(r.reason)}</p><div class="row2"><label class="dep">Can see <select data-scope="${r.id}"><option value="published">Published documents</option><option value="restricted">Published documents and department-only parts</option></select></label>
-      <label class="dep">Until <input type="date" data-exp="${r.id}" value="${plus1y()}"></label><button class="pri" data-ok="${r.id}">Approve</button><button data-no="${r.id}">Deny</button></div></div>`).join(''):'<p class="lede">No requests waiting.</p>');
+      <label class="dep">Until <input type="date" data-exp="${r.id}" value="${plus1y()}"></label><label class="dep">Union representative <select data-urep="${r.id}"><option value="">No</option>${UL.map(u=>`<option value="${u.id}">${esc(u.name)}${u.code?` (${esc(u.code)})`:''}</option>`).join('')}</select></label><button class="pri" data-ok="${r.id}">Approve</button><button data-no="${r.id}">Deny</button></div></div>`).join(''):'<p class="lede">No requests waiting.</p>');
     el.querySelectorAll('[data-gr-role]').forEach(x=>x.onchange=async()=>{try{await api('PUT',`/api/admin/depts/${x.dataset.grRole}`,{grant_role:x.value});ME=await api('GET','/api/me')}catch(er){$('#eGR').textContent=er.message}});
     el.querySelectorAll('[data-ok],[data-no]').forEach(b=>b.onclick=async()=>{const id=b.dataset.ok||b.dataset.no;
-      await api('POST',`/api/requests/${id}/decide`,{approve:!!b.dataset.ok,scope:el.querySelector(`[data-scope="${id}"]`).value,expires_on:el.querySelector(`[data-exp="${id}"]`).value});ME=await api('GET','/api/me');viewAdmin()})}
+      await api('POST',`/api/requests/${id}/decide`,{approve:!!b.dataset.ok,scope:el.querySelector(`[data-scope="${id}"]`).value,expires_on:el.querySelector(`[data-exp="${id}"]`).value,union_id:+el.querySelector(`[data-urep="${id}"]`).value||null});ME=await api('GET','/api/me');viewAdmin()})}
   if(adminTab==='experts'){const ds=ME.depts.filter(d=>['edit','approve','reviews','people'].some(p=>hasP(d,p)));covDept=D&&ds.some(d=>d.id===D)?D:null;
     if(!covDept){el.innerHTML=`<p class="lede">${D?'You don’t work on documents in this department.':'Pick a department above to see its subject-matter experts.'}</p>`}else{
     const C=await api('GET',`/api/depts/${covDept}/coverage`),T=todayISO();
@@ -2453,7 +2515,7 @@ async function openDoc(id,opt={}){if(!SRV||SRV.doc.id!==id)FLASH=null;
   const q=opt.version?`?version=${opt.version}`:opt.view==='published'?'?view=published':opt.change?`?change=${opt.change}`:'';
   let d;try{d=await api('GET',`/api/docs/${id}${q}`)}catch(x){showShell(`${topBar()}<div class="sh-main"><h2>Can’t open that document</h2><p class="lede">${esc(x.message)}</p><button data-go="home">Back to documents</button></div>`);return}
   SRV={doc:d.doc,view:d.view,version:d.version,versionInfo:d.versionInfo,rev:d.rev,can:d.can,filtered:d.filtered,base:d.base,review:d.review||[],assignment:d.assignment||null,asg:[],following:!!d.following,
-    change:d.change||null,conflicts:d.conflicts||[],can_header:!!d.can_header,suggestions:d.suggestions||[],can_suggest:!!d.can_suggest,dates:d.dates||null,changes:d.changes||[],review_months:d.review_months,adopted_on:d.adopted_on,chain:d.chain||null,shared:d.shared||null,coverage:d.coverage||null,pinned:!!d.pinned};
+    change:d.change||null,conflicts:d.conflicts||[],can_header:!!d.can_header,suggestions:d.suggestions||[],can_suggest:!!d.can_suggest,dates:d.dates||null,changes:d.changes||[],review_months:d.review_months,adopted_on:d.adopted_on,chain:d.chain||null,shared:d.shared||null,coverage:d.coverage||null,pinned:!!d.pinned,union:d.union||null};
   document.body.classList.toggle('chgmode',d.view==='change');
   SRV.baseSig=d.base?new Map(d.base.secs.flatMap(s=>s.subs.map(u=>[u.id,JSON.stringify([u.title,u.blocks,!!u.restricted])]))):null;
   S=norm(d.content);S.memos=d.memos||[];sel=S.secs[0]?.id;loadCollapse();hist=[];fut=[];blocked=false;dirty=false;snooze=false;
@@ -2586,7 +2648,7 @@ async function startChangeDialog(c,L,memo){
   const pre=new Set(memo?c.secs.flatMap(s=>s.subs.filter(u=>memo.targets.includes(u.id)||u.blocks.some(b=>memo.targets.includes(b.id)||(b.items||[]).some(i=>memo.targets.includes(i.id)))).map(u=>u.id)):[]);
   const secOpts=c.secs.map((s,si)=>s.pre?'':`<option value="${s.id}">Section ${roman(secNo(c,si))}: ${esc(s.title)}</option>`).join('');
   const afterOpts=sid=>{const si=c.secs.findIndex(s=>s.id===sid),s=c.secs[si];return`<option value="">At the start of the section</option>`+(s?s.subs.map((u,ui)=>`<option value="${u.id}"${ui===s.subs.length-1?' selected':''}>After ${secNo(c,si)}.${ui+1} ${esc(u.title)}</option>`).join(''):'')};
-  gen(`<h2>Start a change draft</h2><form class="form" id="fCd">
+  gen(`<h2>Start a change draft</h2>${unionNote()}<form class="form" id="fCd">
     <label>Name<input name="title" required maxlength="200" value="${memo?esc(`Make ${memo.no} permanent`):''}" placeholder="For example: 3.16 Dress Code update, June 2026"></label>
     <div><b>Subsections it changes</b><p class="sub2" style="margin:2px 0 6px">Only these can be edited in it. Moving, renumbering or deleting subsections stays in the full draft.</p>
     <div class="subpick">${c.secs.map((s,si)=>`<div class="ps">${s.pre?'Preamble':`Section ${roman(secNo(c,si))}`}: ${esc(s.title)}</div>${s.subs.map((u,ui)=>`<label class="${busy[u.id]?'busy':''}"><input type="checkbox" name="sub" value="${u.id}"${busy[u.id]?' disabled':''}${pre.has(u.id)?' checked':''}> <span>${s.pre?'':`${secNo(c,si)}.${ui+1} `}${esc(u.title)}${busy[u.id]?` <i>(in “${esc(busy[u.id])}”)</i>`:''}</span></label>`).join('')}`).join('')}</div></div>
@@ -2650,12 +2712,12 @@ async function publishChangeDialog(){
     <form class="form" id="fPub"><label>Takes effect on<input type="date" name="eff" value="${today()}" min="${today()}" required></label>
     <label>Note for the version history (optional)<textarea name="note" rows="2"></textarea></label>
     <label>Signed copy (PDF, optional; you can add it later from History)<input type="file" name="signed" accept="application/pdf,.pdf"></label>
-    ${ackFields()}
+    ${laborFields()}${ackFields()}
     ${C.memo?`<label class="chk"><input type="checkbox" name="rescind" checked> <span>Rescind <b>${esc(C.memo.no)}</b>: this change makes it permanent, so it no longer needs to stand on its own.</span></label>`:''}
     <div class="err" id="ePub"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">${open?`Sign off the remaining ${open} and publish`:'Publish'}</button></div></form>`);
-  wireAck($('#fPub'));
+  wireAck($('#fPub'));wireLabor($('#fPub'));
   $('#fPub').onsubmit=async e=>{e.preventDefault();const f=e.target;
-    try{const r=await api('POST',`/api/docs/${SRV.doc.id}/publish?change=${C.id}`,{ignore_open_reviews:true,approve_rest:true,note:f.note.value,effective_on:f.eff.value,rescind_memo:!!(f.rescind&&f.rescind.checked),...ackBody(f)});
+    try{const r=await api('POST',`/api/docs/${SRV.doc.id}/publish?change=${C.id}`,{ignore_open_reviews:true,approve_rest:true,note:f.note.value,effective_on:f.eff.value,rescind_memo:!!(f.rescind&&f.rescind.checked),...ackBody(f),...await laborBody(f)});
       let signed='';if(f.signed.files[0]){try{const fd=new FormData();fd.append('file',f.signed.files[0]);const up=await api('POST',`/api/docs/${SRV.doc.id}/files`,fd);await api('POST',`/api/docs/${SRV.doc.id}/versions/${r.version}/signed`,{file_id:up.id});signed=' The signed copy is attached.'}catch(x){signed=` The signed copy didn’t attach (${esc(x.message)}); add it from History.`}}
       closeGen();await openDoc(SRV.doc.id);
       barNote(`${edL(r.edition,r.change_no)} (${esc(C.title)}) approved${r.effective_on?`; it takes effect ${esc(fmtDate(r.effective_on))}`:' and in effect now'}.${signed}${r.memo_rescinded?` ${esc(C.memo.no)} was rescinded.`:''}${r.conflicts?` <b>The full draft had also changed ${r.conflicts===1?'one of these subsections':r.conflicts+' of them'}: choose which text to keep.</b>`:' Its changes are in the full draft too.'}${ackNote(r)}`)}
@@ -2717,7 +2779,7 @@ function srvBar(){
     ${v!=='change'&&(c.changes||SRV.changes.length)?`<button id="dbChg" title="Update a few subsections on their own, without waiting for the rest of the draft">Change drafts${SRV.changes.length?` (${SRV.changes.length})`:''}</button>`:''}
     ${v==='change'&&c.member&&['editing','submitted'].includes(ds)?'<button id="dbChgMore" title="Rename or cancel this change draft">…</button>':''}
     ${(dv||A&&A.expert)&&A?`<button class="pri" id="dbMyRev">${A.status==='submitted'?'Your report (sent)':A.expert?'Your review':'Write your report'}</button>`:''}
-    ${c.member||d.published_version?'<button id="dbHist">History</button>':''}${c.acks?'<button id="dbAck" title="Who has confirmed they’ve read the changes that required it">Acknowledgments</button>':''}${c.people?'<button id="dbPeople" title="Who works on this document, besides the department’s roles">People</button>':''}${c.settings?'<button id="dbSet">Settings</button>':''}
+    ${c.member||d.published_version?'<button id="dbHist">History</button>':''}${c.labor?'<button id="dbLab" title="Meet and confer answers for each version and memo">Labor record</button>':''}${c.acks?'<button id="dbAck" title="Who has confirmed they’ve read the changes that required it">Acknowledgments</button>':''}${c.people?'<button id="dbPeople" title="Who works on this document, besides the department’s roles">People</button>':''}${c.settings?'<button id="dbSet">Settings</button>':''}
     <button id="dbPin" aria-pressed="${!!SRV.pinned}" title="${SRV.pinned?'Pinned to your home page. Click to unpin.':'Pin it to your home page'}">${SRV.pinned?'📌 Pinned':'📌 Pin'}</button>
     <button id="dbFollow" aria-pressed="${!!SRV.following}" title="${SRV.following?'You hear when a new version is published or a memo changes it. Click to stop.':'Hear when a new version is published or a memo changes this document'}">${SRV.following?'★ Following':'☆ Follow'}</button>${bellBtn()}
     ${note?`<div class="snote">${note}</div>`:''}${FLASH?`<div class="snote">${FLASH}</div>`:''}`;
@@ -2730,14 +2792,14 @@ function srvBar(){
   on('#dbSubmit',()=>stateDialog('submit'));on('#dbApprove',approveDialog);on('#dbReturn',()=>stateDialog('return'));on('#dbPublish',publishDialog);
   on('#dbPin',async()=>{try{const r=await api('PUT',`/api/docs/${d.id}/pin`,{pin:!SRV.pinned});SRV.pinned=r.pinned;srvBar()}catch(x){alertBar(x.message)}});
   on('#dbFollow',async()=>{try{const r=await api('PUT',`/api/docs/${d.id}/follow`,{follow:!SRV.following});SRV.following=r.following;srvBar()}catch(x){alertBar(x.message)}});
-  on('#dbHist',historyDialog);on('#dbAck',acksDialog);ackBar();on('#dbSet',settingsDialog);on('#dbPeople',()=>peopleDialog());on('#dbRev',reviewsDialog);on('#dbMyRev',reportDialog);
+  on('#dbHist',historyDialog);on('#dbAck',acksDialog);on('#dbLab',laborDialog);ackBar();on('#dbSet',settingsDialog);on('#dbPeople',()=>peopleDialog());on('#dbRev',reviewsDialog);on('#dbMyRev',reportDialog);
 }
 async function stateDialog(kind){
   await flushSave();
   const t={submit:['Send for approval','An approver will review the draft. It’s locked for editing until they publish it or send it back.','Note for the approver (optional)','Send'],
     return:['Send back for more edits','The draft unlocks so editors can keep working. Say what needs to change.','What needs to change','Send back'],
     publish:['Publish this draft','Everyone who can read this document will see the new version right away. Every subsection that changed gets your name and today’s date as its approval.','Note for the version history (optional)','Publish']}[kind];
-  gen(`<h2>${t[0]}</h2><p class="sub2">${t[1]}</p><form class="form" id="fSt"><label>${t[2]}<textarea name="note" rows="3"></textarea></label><div class="err" id="eSt"></div>
+  gen(`<h2>${t[0]}</h2><p class="sub2">${t[1]}</p>${kind==='submit'?unionNote():''}<form class="form" id="fSt"><label>${t[2]}<textarea name="note" rows="3"></textarea></label><div class="err" id="eSt"></div>
     <div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">${t[3]}</button></div></form>`);
   $('#fSt').onsubmit=async e=>{e.preventDefault();try{const r=await api('POST',`/api/docs/${SRV.doc.id}/${kind}${CQ()}`,{note:e.target.note.value});closeGen();await reopen();
     if(kind==='publish'){barNote(`Published version ${r.version}. ${r.changed} subsection${r.changed===1?'':'s'} got your approval stamp.`)}}catch(x){$('#eSt').textContent=x.message}};
@@ -2755,11 +2817,11 @@ async function publishDialog(){if(SRV.can.assign){await loadAsg();if(!await open
       <div id="fillWrap"${dated?'':' hidden'}>${noName||noDate?`<p class="sub2" style="margin:4px 0">${noName?`${noName} subsection${noName>1?'s have':' has'} no approver name`:''}${noName&&noDate?' and ':''}${noDate?`${noDate} ${noName?'':`subsection${noDate>1?'s':''} `}have no date`:''}. Fill them all in at once (optional; subsections that already have one keep it):</p>
         <div class="row2">${noName?`<label>Approved by<input name="fby" maxlength="120" placeholder="For example, the department director who approved it"></label>`:''}${noDate?`<label>Approval date<input type="date" name="fon"></label>`:''}</div>`:''}</div>
       <label id="effWrap"${dated?' hidden':''}>Takes effect on<input type="date" name="eff" value="${today()}" min="${today()}"></label>
-      <label>Note for the version history (optional)<textarea name="note" rows="2"></textarea></label>${ackFields()}<div class="err" id="ePub"></div>
+      <label>Note for the version history (optional)<textarea name="note" rows="2"></textarea></label>${base?'':laborFields()}${ackFields()}<div class="err" id="ePub"></div>
       <div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Publish version 1</button></div></form>`);
-    const f=$('#fPub');wireAck(f);f.querySelectorAll('[name=kind]').forEach(r=>r.onchange=()=>{$('#effWrap').hidden=f.kind.value==='baseline';$('#fillWrap').hidden=f.kind.value!=='baseline'});
+    const f=$('#fPub');wireAck(f);wireLabor(f);f.querySelectorAll('[name=kind]').forEach(r=>r.onchange=()=>{$('#effWrap').hidden=f.kind.value==='baseline';$('#fillWrap').hidden=f.kind.value!=='baseline'});
     f.onsubmit=async e=>{e.preventDefault();const base=f.kind.value==='baseline';
-      try{const r=await api('POST',`/api/docs/${SRV.doc.id}/publish`,{...(base?{ignore_open_reviews:true,baseline:true,note:f.note.value,fill_by:f.fby?f.fby.value.trim():'',fill_on:f.fon?f.fon.value:''}:{approve_rest:true,note:f.note.value,effective_on:f.eff.value}),...ackBody(f)});closeGen();await openDoc(SRV.doc.id);
+      try{const r=await api('POST',`/api/docs/${SRV.doc.id}/publish`,{...(base?{ignore_open_reviews:true,baseline:true,note:f.note.value,fill_by:f.fby?f.fby.value.trim():'',fill_on:f.fon?f.fon.value:''}:{approve_rest:true,note:f.note.value,effective_on:f.eff.value}),...ackBody(f),...(base?{}:await laborBody(f))});closeGen();await openDoc(SRV.doc.id);
         barNote(`Edition 1, Change 0 is published${base?' as the approved baseline. From now on, every change is marked against it':''}.${ackNote(r)}`)}catch(x){$('#ePub').textContent=x.message}};
     return;
   }
@@ -2770,10 +2832,10 @@ async function publishDialog(){if(SRV.can.assign){await loadAsg();if(!await open
     <form class="form" id="fPub"><label>Takes effect on<input type="date" name="eff" value="${today()}" min="${today()}" required></label>
     <label>Name of this change (optional; heads its part of the summary of changes)<input name="title" maxlength="200" placeholder="For example: Annual review 2026"></label>
     <label class="chk"><input type="checkbox" name="full"> <span><b>This was a full review.</b> The whole document was reviewed and is current. This starts Edition ${(lv.edition||1)+1} and sets Last reviewed; otherwise it’s ${edL(lv.edition,(lv.change_no||0)+1)}.</span></label>
-    <label>Note for the version history (optional)<textarea name="note" rows="2"></textarea></label>${ackFields()}<div class="err" id="ePub"></div>
+    <label>Note for the version history (optional)<textarea name="note" rows="2"></textarea></label>${laborFields()}${ackFields()}<div class="err" id="ePub"></div>
     <div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">${open?`Sign off the remaining ${open} and publish`:'Publish'}</button></div></form>`);
-  wireAck($('#fPub'));
-  $('#fPub').onsubmit=async e=>{e.preventDefault();try{const r=await api('POST',`/api/docs/${SRV.doc.id}/publish`,{ignore_open_reviews:true,note:e.target.note.value,effective_on:e.target.eff.value,approve_rest:true,title:e.target.title.value,full_review:e.target.full.checked,...ackBody(e.target)});closeGen();await openDoc(SRV.doc.id);
+  wireAck($('#fPub'));wireLabor($('#fPub'));
+  $('#fPub').onsubmit=async e=>{e.preventDefault();try{const r=await api('POST',`/api/docs/${SRV.doc.id}/publish`,{ignore_open_reviews:true,note:e.target.note.value,effective_on:e.target.eff.value,approve_rest:true,title:e.target.title.value,full_review:e.target.full.checked,...ackBody(e.target),...await laborBody(e.target)});closeGen();await openDoc(SRV.doc.id);
     barNote(`${edL(r.edition,r.change_no)} approved${r.effective_on?`; it takes effect ${esc(fmtDate(r.effective_on))}`:' and in effect now'}. ${r.changed} changed subsection${r.changed===1?'':'s'}.${ackNote(r)}`)}catch(x){$('#ePub').textContent=x.message}};
 }
 // Version 1 was imported and nothing newer is out yet: fix import mistakes in place, or issue version 2.
@@ -3099,9 +3161,11 @@ async function replacementPages(n){
 async function historyDialog(){
   let vs;try{vs=await api('GET',`/api/docs/${SRV.doc.id}/versions`)}catch(x){alert2(x);return}
   const D=SRV.dates;
+  // RM-05.4: the meet and confer answer kept with each version
+  let LR=[];if(SRV.can.labor){try{LR=(await api('GET',`/api/docs/${SRV.doc.id}/labor`)).records}catch(x){}}
   gen(`<h2>Version history</h2><p class="sub2">${esc(SRV.doc.title)}${D?` · Last reviewed ${esc(fmtDate(D.last_reviewed))}${D.next_due?`, next full review due ${esc(fmtDate(D.next_due))}`:''}`:''}</p>
     ${SRV.can.approve&&vs.length?`<p><button id="hFull" title="Start a new edition without changing the text">Mark as fully reviewed, no changes…</button></p>`:''}
-    ${vs.length?`<table class="tbl"><thead><tr><th>Edition</th><th>Published</th><th>Approved by</th><th>Note</th><th></th></tr></thead><tbody>${vs.map(v=>`<tr><td style="white-space:nowrap"><b>${edS(v.edition,v.change_no)}</b>${v.full_review&&v.version>1?'<br><span class="tag">Full review</span>':''}<br><span style="font-size:12px;color:var(--mut)">version ${v.version}</span></td><td>${v.title?`<b>${esc(v.title)}</b><br>`:''}${esc(fmtDate(day(v.published_at)))}</td><td>${esc(v.published_by)}${(v.approvals||[]).length?`<br><span style="font-size:13px;color:var(--mut)">approval chain: ${v.approvals.map(a=>esc(a.for_name?a.name+' for '+a.for_name+' (delegated)':a.name)).join(', ')}</span>`:''}${v.effective_on?`<br><span style="font-size:13px;color:var(--mut)">effective ${esc(fmtDate(v.effective_on))}</span>`:''}${v.submitted_by?`<br><span style="font-size:13px;color:var(--mut)">sent by ${esc(v.submitted_by)}</span>`:''}</td><td>${esc(v.note||'')}${v.current?' <span class="tag good">In effect</span>':''}</td><td style="white-space:nowrap"><button data-ver="${v.version}">View</button>${v.version>1&&!SRV.filtered?`<button data-repl="${v.version}" title="Print only the sections this version changed, with an instruction sheet for the binder">Replacement pages</button>`:''}${SRV.can.approve?`<button data-vrev="${v.version}" title="Review reports kept with this version">Reviews</button>`:''}
+    ${vs.length?`<table class="tbl"><thead><tr><th>Edition</th><th>Published</th><th>Approved by</th><th>Note</th><th></th></tr></thead><tbody>${vs.map(v=>`<tr><td style="white-space:nowrap"><b>${edS(v.edition,v.change_no)}</b>${v.full_review&&v.version>1?'<br><span class="tag">Full review</span>':''}<br><span style="font-size:12px;color:var(--mut)">version ${v.version}</span></td><td>${v.title?`<b>${esc(v.title)}</b><br>`:''}${esc(fmtDate(day(v.published_at)))}</td><td>${esc(v.published_by)}${(v.approvals||[]).length?`<br><span style="font-size:13px;color:var(--mut)">approval chain: ${v.approvals.map(a=>esc(a.for_name?a.name+' for '+a.for_name+' (delegated)':a.name)).join(', ')}</span>`:''}${v.effective_on?`<br><span style="font-size:13px;color:var(--mut)">effective ${esc(fmtDate(v.effective_on))}</span>`:''}${v.submitted_by?`<br><span style="font-size:13px;color:var(--mut)">sent by ${esc(v.submitted_by)}</span>`:''}</td><td>${esc(v.note||'')}${v.current?' <span class="tag good">In effect</span>':''}${LR.filter(r=>r.version===v.version).map(r=>`<div class="lrec"><span class="mut13">Meet and confer:</span> ${laborLine(r)}</div>`).join('')}</td><td style="white-space:nowrap"><button data-ver="${v.version}">View</button>${v.version>1&&!SRV.filtered?`<button data-repl="${v.version}" title="Print only the sections this version changed, with an instruction sheet for the binder">Replacement pages</button>`:''}${SRV.can.approve?`<button data-vrev="${v.version}" title="Review reports kept with this version">Reviews</button>`:''}
       ${v.signed?`<br><a href="/api/files/${esc(v.signed)}" target="_blank" rel="noopener">Signed copy</a>`:''}${SRV.can.approve?`<br><button class="linkbtn" data-sign="${v.version}">${v.signed?'Replace signed copy':'Attach signed copy'}</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<p>Nothing has been published yet.</p>'}
     <div class="dfoot"><button class="pri" data-close>Close</button></div>`);
   $('#genBody').querySelectorAll('[data-ver]').forEach(b=>b.onclick=()=>{closeGen();openDoc(SRV.doc.id,{version:+b.dataset.ver})});
@@ -3233,7 +3297,7 @@ function pplWire(P,people){const el=$('#genBody');
 // RM-21.3: one approval in the document's approval chain.
 function approveDialog(){const CH=SRV.chain,C=CV();
   gen(`<h2>Approve ${C?'this change draft':'this draft'}</h2><p class="sub2">${CH.acting_for?`You approve <b>for ${esc(CH.acting_for)}</b>, as their delegate. The approval is recorded with both your names. `:''}${CH.mode==='order'?'The approvals go in order; the next approver is told when you’re done.':'The others can approve in any order.'} Once everyone in the chain has approved, an approver can publish it. If the text changes before then, the approvals are given again.</p>
-    <form class="form" id="fAp"><label>Note (optional; kept with the version)<textarea name="note" rows="2"></textarea></label><div class="err" id="eAp"></div>
+    ${unionNote()}<form class="form" id="fAp"><label>Note (optional; kept with the version)<textarea name="note" rows="2"></textarea></label><div class="err" id="eAp"></div>
     <div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Approve</button></div></form>`);
   $('#fAp').onsubmit=async e=>{e.preventDefault();try{await flushSave();const r=await api('POST',`/api/docs/${SRV.doc.id}/approve${CQ()}`,{note:e.target.note.value});closeGen();await reopen();
     barNote(r.done?'Approved. All approvals are in: it can be published now.':'Approved. The others in the approval chain have been told.')}catch(x){$('#eAp').textContent=x.message}};
@@ -3290,6 +3354,8 @@ async function route(){
     const sgm=/^doc-(\d+)-(suggestions|mysuggestions)$/.exec(h);
     if(sgm){await openDoc(+sgm[1],sgm[2]==='suggestions'?{}:{view:'published'});history.replaceState(null,'','#doc-'+sgm[1]);if(SRV&&SRV.doc.id===+sgm[1])(sgm[2]==='suggestions'&&SRV.can.edit?suggestionsDialog:mySuggestionsDialog)();return}
     // RM-25: the dashboard links to the changes since a version, and search to a subsection
+    const lb=/^doc-(\d+)-labor$/.exec(h);
+    if(lb){await openDoc(+lb[1]);history.replaceState(null,'','#doc-'+lb[1]);if(SRV&&SRV.can.labor)laborDialog();return}
     const ak=/^doc-(\d+)-ack-(\d+)$/.exec(h);
     if(ak){await openAck(+ak[1],+ak[2]);history.replaceState(null,'','#doc-'+ak[1]);return}
     if(ACKING){ACKING=null;ackBar()}

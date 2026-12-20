@@ -453,8 +453,9 @@ app.get('/api/docs/:id', wrap(async (req, res) => {
       updated_at: acc.readDraft ? doc.updated_at : undefined, updated_by: acc.readDraft ? nm[doc.updated_by] || null : undefined,
       baseline_fixable: acc.approve && view === 'draft' ? await baselineFixable(doc) : undefined },
     view, version, versionInfo, rev: view === 'draft' ? doc.draft_rev : view === 'change' ? change.rev : null, base, review, assignment, change, conflicts,
+    union: acc.member || acc.docRole || acc.approve ? await H.unionShop(doc.dept_id) : null,
     can: { edit: acc.edit && (view === 'draft' ? doc.draft_state === 'editing' : view === 'change' ? change.state === 'editing' : false), approve: acc.approve, delete: acc.delete, settings: acc.settings, readDraft: acc.readDraft, memos: acc.memoWrite, memo_decide: acc.memoDecide, suggestions: acc.suggestions, reviews: acc.reviews, decide: acc.approve, member: acc.member,
-      assign: acc.reviews && (view === 'draft' || (view === 'change' && SUB_STATE[change.state])), changes: acc.edit && !!doc.latest_version, people: acc.people, acks: (acc.approve || acc.people) && !!(await db('ack_reqs').where({ doc_id: doc.id }).first()), acting_for: !acc.ownApprove && acc.delegatedFor.length ? acc.delegatedFor[0].name : null },
+      assign: acc.reviews && (view === 'draft' || (view === 'change' && SUB_STATE[change.state])), changes: acc.edit && !!doc.latest_version, people: acc.people, labor: await H.laborCan(req, doc, acc), acks: (acc.approve || acc.people) && !!(await db('ack_reqs').where({ doc_id: doc.id }).first()), acting_for: !acc.ownApprove && acc.delegatedFor.length ? acc.delegatedFor[0].name : null },
     dates: await docDates(doc, view === 'draft' || view === 'change' ? doc.latest_version : version),
     changes: acc.member ? await openChanges(doc) : undefined,
     review_months: doc.review_months, adopted_on: acc.settings ? doc.adopted_on : undefined,
@@ -933,6 +934,8 @@ app.post('/api/docs/:id/publish', wrap(async (req, res) => {
   // RM-26: check the acknowledgment choice before anything is published
   const ak = req.body.ack;
   if (ak && ak.require && !ak.all && !(ak.roles || []).length && !(ak.groups || []).length) fail(400, 'Choose who has to acknowledge: the whole department, or at least one role or group.');
+  // RM-05.3: in a union shop, the meet and confer answer, checked before anything is published
+  if (!req.body.baseline && !req.body.correct_baseline) req.labor = await H.laborCheck(req, doc);
   const cid = cidOf(req);
   if (cid) return publishChange(req, res, doc, cid);
   const draft = JSON.parse(doc.draft);
@@ -1025,6 +1028,7 @@ app.post('/api/docs/:id/publish', wrap(async (req, res) => {
   await N.notify([...(await N.followersOf(fresh)), ...inputBy, doc.submitted_by], { cat: 'following', kind: 'doc.published', actor: req.user.id, doc_id: doc.id, link: docLink(doc.id),
     title: `${enumLabel(num.edition, num.change_no)} of “${doc.title}” was published${eff ? `; it takes effect ${eff}` : ''}`, body: note || null });
   const ack = await H.ackAfterPublish(req, doc, version);
+  await H.laborRecord(req, doc, { version }, req.labor);
   res.json({ version, ...num, changed: list.length, effective_on: eff, ack });
 }));
 
@@ -1109,6 +1113,7 @@ async function publishChange(req, res, doc, cid) {
   if (conflicts.length) await N.notify(await N.docMembers(doc, 'edit'), { cat: 'drafts', kind: 'draft.conflict', actor: req.user.id, doc_id: doc.id, link: docLink(doc.id),
     title: `The change “${t.title}” was published, and the full draft of “${doc.title}” had also changed ${conflicts.length === 1 ? 'one of its subsections' : 'some of its subsections'}: choose which text to keep` });
   const ack = await H.ackAfterPublish(req, doc, version);
+  await H.laborRecord(req, doc, { version }, req.labor);
   res.json({ version, ...num, changed: list.length, effective_on: eff, conflicts: conflicts.length, memo_rescinded: !!memo, ack });
 }
 
@@ -1484,6 +1489,7 @@ app.put('/api/docs/:id/memos/:mid', wrap(async (req, res) => {
   } else {
     if (!acc.memoDecide) fail(403, 'You need to be able to decide memos to adopt, extend, rescind or close them.');
     if (!cur) fail(404, 'Memo not found.');
+    if (action === 'adopt') req.labor = await H.laborCheck(req, doc); // RM-05.3
     m = { ...cur, log: cur.log || [] };
     const say = a => m.log.push({ d: t, a, by: req.user.name });
     if (action === 'adopt') { m.state = 'adopted'; m.closed = t; say('Adopted into the document'); }
@@ -1497,6 +1503,7 @@ app.put('/api/docs/:id/memos/:mid', wrap(async (req, res) => {
   if (row) await db('memos').where({ id: row.id }).update({ data, updated_by: req.user.id, updated_at: now() });
   else await db('memos').insert({ id: str(req.params.mid, 40) || uid(), doc_id: doc.id, data, created_by: req.user.id, created_at: now() });
   await audit(req, doc.dept_id, `memo.${action}`, `doc:${doc.id}`, { memo: m.no });
+  if (action === 'adopt') await H.laborRecord(req, doc, { memo_id: str(req.params.mid, 40), memo_no: m.no }, req.labor);
   if (!cur || ['adopt', 'rescind', 'extend'].includes(action)) {
     const verb = !cur ? 'was added to' : action === 'adopt' ? 'was adopted into' : action === 'rescind' ? 'was rescinded from' : 'was extended on';
     await N.notify(await N.followersOf(doc), { cat: 'following', kind: `memo.${cur ? action : 'added'}`, actor: req.user.id, doc_id: doc.id, link: docLink(doc.id), title: `Memo ${m.no} ${verb} “${doc.title}”` });
@@ -1560,6 +1567,8 @@ app.get('/api/files/:fid', wrap(async (req, res) => {
       const sv = await db('doc_versions').where({ doc_id: doc.id, signed_file: f.id }).first();
       if (sv && sv.version <= (doc.published_version || 0) && (!acc.onlySubs && (acc.seeRestricted || !sv.signed_restricted))) ok = true;
     }
+    // an attachment to a labor relations record (RM-05.5), for those who can see the record
+    if (!ok && H.laborFileOk && await H.laborFileOk(req, doc, acc, f.id)) ok = true;
     if (!ok && doc.published_version) {
       const vs = await db('doc_versions').where({ doc_id: doc.id }).andWhere('version', '<=', doc.published_version).select('content');
       ok = vs.some(v => JSON.stringify(visible(JSON.parse(v.content))).includes(tag));
@@ -1631,7 +1640,9 @@ app.post('/api/requests/:rid/decide', wrap(async (req, res) => {
     if (approve) {
       const scope = req.body.scope === 'restricted' ? 'restricted' : 'published';
       const expires = isDate(req.body.expires_on) ? req.body.expires_on : addDays(today(), 365);
-      await trx('grants').insert({ user_id: r.user_id, dept_id: r.dept_id, scope, expires_on: expires, reason: r.reason, granted_by: req.user.id, created_at: now() });
+      // RM-05: whoever approves can mark them as a representative of one of the unions
+      const un = Number(req.body.union_id) ? await trx('unions').where({ id: Number(req.body.union_id) }).first() : null;
+      await trx('grants').insert({ user_id: r.user_id, dept_id: r.dept_id, scope, expires_on: expires, reason: r.reason, granted_by: req.user.id, created_at: now(), union_id: un ? un.id : null });
     }
   });
   await audit(req, r.dept_id, approve ? 'access.approve' : 'access.deny', `user:${r.user_id}`, { scope: req.body.scope, expires_on: req.body.expires_on, note });
@@ -2002,6 +2013,7 @@ require('./roles')(app, H);
 require('./theme')(app, H);
 VA.mount(app, H);
 require('./acks').mount(app, H);
+require('./union').mount(app, H);
 
 /* ---------------- errors, static files ---------------- */
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));

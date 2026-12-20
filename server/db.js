@@ -474,6 +474,56 @@ const migrations = [
   async function suggestShared(k) {
     await k.schema.alterTable('docs', t => { t.boolean('suggest_shared').notNullable().defaultTo(false); });
   },
+  // RM-05 union shop: the site-wide list of unions; each department's setting; which read-access
+  // holders are union representatives; and the meet and confer answer kept with each version or memo
+  // (labor_records), corrected only by dated notes beside it (labor_notes).
+  async function unionShop(k) {
+    await k.schema.createTable('unions', t => {
+      t.increments('id');
+      t.string('name', 120).notNullable();
+      t.string('code', 30).nullable();
+      t.boolean('retired').notNullable().defaultTo(false);
+      t.string('created_at', 30).notNullable();
+    });
+    const at = new Date().toISOString();
+    await k('unions').insert([['Blue Collar Foreman', '3908'], ['White Collar', '2260'], ['IAFF Fire Rescue', '244'], ['Bernalillo County Deputy Sheriff’s Association', 'BCDSA'],
+      ['MDC', '2499'], ['YSC', '1536'], ['Bernalillo County Court Deputies Association', 'BCCDA']].map(([name, code]) => ({ name, code, retired: false, created_at: at })));
+    await k.schema.alterTable('departments', t => {
+      t.boolean('union_shop').notNullable().defaultTo(false);
+      t.text('union_ids').nullable();
+      t.text('union_remind').nullable();
+      t.text('union_question').nullable();
+      t.boolean('union_notify').notNullable().defaultTo(false);
+    });
+    await k.schema.alterTable('grants', t => { t.integer('union_id').nullable(); });
+    await k.schema.createTable('labor_records', t => {
+      t.increments('id');
+      t.integer('doc_id').notNullable().references('docs.id').onDelete('CASCADE');
+      t.integer('dept_id').notNullable();
+      t.integer('version').nullable();
+      t.string('memo_id', 40).nullable();
+      t.string('memo_no', 80).nullable();
+      t.string('kind', 20).notNullable();
+      t.text('unions').notNullable();
+      t.text('dates').notNullable();
+      t.text('notes').nullable();
+      t.text('reason').nullable();
+      t.string('file_id', 40).nullable();
+      t.string('file_name', 255).nullable();
+      t.integer('by_id').notNullable();
+      t.string('by_name', 120).notNullable();
+      t.string('for_name', 120).nullable();
+      t.string('at', 30).notNullable();
+    });
+    await k.schema.createTable('labor_notes', t => {
+      t.increments('id');
+      t.integer('record_id').notNullable().references('labor_records.id').onDelete('CASCADE');
+      t.text('text').notNullable();
+      t.integer('by_id').notNullable();
+      t.string('by_name', 160).notNullable();
+      t.string('at', 30).notNullable();
+    });
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.
