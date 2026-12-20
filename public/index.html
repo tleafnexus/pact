@@ -3534,15 +3534,16 @@ function approveDialog(){const CH=SRV.chain,C=CV();
     barNote(r.done?'Approved. All approvals are in: it can be published now.':'Approved. The others in the approval chain have been told.')}catch(x){$('#eAp').textContent=x.message}};
 }
 function settingsDialog(){const d=SRV.doc;
+  const agr=!!AGR();
   gen(`<h2>Document settings</h2><form class="form" id="fDs"><label>Title<input name="title" value="${esc(d.title)}" required></label>
-    <label>Type<select name="type">${[...docTypes(d.dept_id),...(docTypes(d.dept_id).some(t=>t.key===d.type)?[]:[{key:d.type,name:typeLabel(d.type)+' (retired)'}])].map(t=>`<option value="${esc(t.key)}"${d.type===t.key?' selected':''}>${esc(t.name)}</option>`).join('')}</select></label>
+    ${agr?'<p class="sub2">An agreement is readable by everyone with a PACT account and has no review cycle; its union, term and signed copy are under Agreement.</p>':`<label>Type<select name="type">${[...docTypes(d.dept_id),...(docTypes(d.dept_id).some(t=>t.key===d.type)?[]:[{key:d.type,name:typeLabel(d.type)+' (retired)'}])].map(t=>`<option value="${esc(t.key)}"${d.type===t.key?' selected':''}>${esc(t.name)}</option>`).join('')}</select></label>
     <label>Who can read the published version<select name="visibility"><option value="all"${d.visibility==='all'?' selected':''}>Everyone with a PACT account</option><option value="department"${d.visibility==='department'?' selected':''}>${esc(d.dept_code)} only</option></select></label>
     <p class="sub2">To keep only some sections inside the department, tick “Department only” on those sections in the editor instead.</p>
     <label>Full review cycle<select name="review_months">${[[12,'Every year'],[24,'Every 2 years'],[36,'Every 3 years'],[60,'Every 5 years'],[6,'Every 6 months'],[0,'No review cycle']].map(([v,l])=>`<option value="${v}"${(SRV.review_months??12)===v?' selected':''}>${l}</option>`).join('')}</select></label>
     <p class="sub2" style="margin-top:-6px">Approvers are reminded 30 days before a full review is due, and when it’s overdue.</p>
-    <label>Adopted (original approval date; blank uses the date of the first version in PACT)<input type="date" name="adopted_on" value="${esc(SRV.adopted_on||'')}"></label>
+    <label>Adopted (original approval date; blank uses the date of the first version in PACT)<input type="date" name="adopted_on" value="${esc(SRV.adopted_on||'')}"></label>`}
     <div class="err" id="eDs"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Save</button></div></form>
-    ${SRV.can.manage?`<div class="danger"><b>Delete this document</b><p>Moves it to the recycle bin. It can be restored for 30 days, then it’s removed for good.</p><button type="button" class="bad" id="dsDel">Delete document…</button></div>`:''}`);
+    ${SRV.can.delete?`<div class="danger"><b>Delete this document</b><p>Moves it to the recycle bin. It can be restored for 30 days, then it’s removed for good.</p><button type="button" class="bad" id="dsDel">Delete document…</button></div>`:''}`);
   if($('#dsDel'))$('#dsDel').onclick=deleteDialog;
   $('#fDs').onsubmit=async e=>{e.preventDefault();try{await api('PUT',`/api/docs/${d.id}/settings`,Object.fromEntries(new FormData(e.target)));closeGen();CV()?reopen():openDoc(d.id,{view:SRV.view})}catch(x){$('#eDs').textContent=x.message}};
 }
@@ -3551,7 +3552,7 @@ function deleteDialog(){const d=SRV.doc;
     <form class="form" id="fDel"><label>Type the title to confirm<input name="confirm" autocomplete="off" placeholder="${esc(d.title)}"></label><label>Reason (optional, for the activity log)<input name="reason" maxlength="500" placeholder="Test document"></label>
     <div class="err" id="eDel"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="bad" id="delGo" disabled>Move to the recycle bin</button></div></form>`);
   const f=$('#fDel');f.confirm.oninput=()=>$('#delGo').disabled=f.confirm.value.trim()!==d.title.trim();f.confirm.focus();
-  f.onsubmit=async e=>{e.preventDefault();try{clearTimeout(saveT);dirty=false;blocked=true;await api('DELETE',`/api/docs/${d.id}`,{confirm:f.confirm.value,reason:f.reason.value});closeGen();SRV=null;blocked=false;location.hash='home'}catch(x){blocked=false;$('#eDel').textContent=x.message}};
+  f.onsubmit=async e=>{e.preventDefault();try{clearTimeout(saveT);dirty=false;blocked=true;await api('DELETE',`/api/docs/${d.id}`,{confirm:f.confirm.value,reason:f.reason.value});closeGen();SRV=null;blocked=false;location.hash=d.type==='agreement'?'agreements':'home'}catch(x){blocked=false;$('#eDel').textContent=x.message}};
 }
 /* saving drafts */
 function srvSave(){

@@ -118,3 +118,15 @@ test('the signed PDF, readable by everyone', async () => {
   const get = await U.val.c('GET', '/api/files/f-signed');
   assert.notEqual(get.status, 403, 'readers may open the signed copy');
 });
+
+test('whoever brings agreements in can delete one brought in by mistake; its type and readers stay fixed', async () => {
+  const wrong = (await U.lara.c('POST', '/api/agreements', { dept_id: hr, title: 'Wrong import', union_id: mdc, content: JSON.parse(JSON.stringify(CBA)) })).body.id;
+  assert.equal((await U.lara.c('GET', `/api/docs/${wrong}`)).body.can.delete, true);
+  assert.equal((await U.val.c('GET', `/api/docs/${wrong}`)).body.can.delete, false);
+  assert.equal((await U.val.c('DELETE', `/api/docs/${wrong}`, { confirm: 'Wrong import' })).status, 403);
+  await A('PUT', `/api/docs/${wrong}/settings`, { type: 'sop', visibility: 'department' });
+  const d = (await A('GET', `/api/docs/${wrong}`)).body.doc;
+  assert.equal(d.type, 'agreement'); assert.equal(d.visibility, 'all');
+  assert.equal((await U.lara.c('DELETE', `/api/docs/${wrong}`, { confirm: 'Wrong import' })).status, 200);
+  assert.equal((await U.val.c('GET', '/api/agreements')).body.agreements.some(a => a.id === wrong), false);
+});

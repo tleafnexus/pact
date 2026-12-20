@@ -506,8 +506,8 @@ app.put('/api/docs/:id/settings', wrap(async (req, res) => {
   if (!acc.settings) fail(403, 'You need Document settings to change these.');
   const up = {};
   if (req.body.title !== undefined) up.title = str(req.body.title) || doc.title;
-  if (['all', 'department'].includes(req.body.visibility)) up.visibility = req.body.visibility;
-  if (req.body.type !== undefined && req.body.type !== doc.type) { const T = await H.docType(req.body.type, doc.dept_id); if (!T) fail(400, 'That document type isn’t available in this department.'); up.type = T.key; }
+  if (['all', 'department'].includes(req.body.visibility) && doc.type !== 'agreement') up.visibility = req.body.visibility;
+  if (req.body.type !== undefined && req.body.type !== doc.type && doc.type !== 'agreement') { const T = await H.docType(req.body.type, doc.dept_id); if (!T) fail(400, 'That document type isn’t available in this department.'); up.type = T.key; }
   if (req.body.review_months !== undefined) { const m = parseInt(req.body.review_months, 10); if (![0, 6, 12, 24, 36, 60].includes(m)) fail(400, 'Pick a review cycle from the list.'); up.review_months = m; }
   if (req.body.adopted_on !== undefined) { if (req.body.adopted_on && !isDate(req.body.adopted_on)) fail(400, 'The adopted date isn’t a date.'); up.adopted_on = req.body.adopted_on || null; }
   if (!Object.keys(up).length) return res.json({ ok: true });

@@ -164,6 +164,7 @@ function docAccess(ctx, doc) {
     Object.assign(acc, { edit: false, readDraft: false, approve: false, ownApprove: false, reviews: false, suggestions: false, suggest: false, memoWrite: false, memoDecide: false, header: false,
       readPublished: !!doc.published_version, seeRestricted: true });
     acc.correct = can(ctx, doc.dept_id, 'correct');
+    acc.delete = acc.delete || acc.correct; // those who bring agreements in can also remove one brought in by mistake
   }
   return acc;
 }
