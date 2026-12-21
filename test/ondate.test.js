@@ -50,3 +50,14 @@ test('the version and memos in effect on a date, and printing it is recorded', a
   const log = await db('audit').where({ action: 'doc.print_on' }).first();
   assert.deepEqual(JSON.parse(log.detail), { title: 'Radio', on: '2024-03-15', version: 1 });
 });
+
+test('RM-41: memo cards link to the parts the memo overrides, in document order', async () => {
+  const id = (await A('GET', '/api/docs')).body.find(d => d.title === 'Radio').id;
+  assert.equal((await A('PUT', `/api/docs/${id}/memos/m3`, { data: { no: 'Memo 3', title: 'Both', targets: ['b1', 'u1'], date: '2025-01-01' } })).status, 200);
+  assert.equal((await A('PUT', `/api/docs/${id}/memos/m4`, { data: { no: 'Memo 4', title: 'Nothing tagged', targets: [], date: '2025-01-01' } })).status, 200);
+  const card = (await A('GET', '/api/dashboard')).body.cards.find(c => c.key === 'memos');
+  const m3 = card.items.find(x => x.title.startsWith('Memo 3')), m4 = card.items.find(x => x.title.startsWith('Memo 4'));
+  assert.equal(m3.link, `#doc-${id}-memo-m3`);
+  assert.deepEqual(m3.parts, [{ label: '1.1', link: `#doc-${id}-at-u1?m=m3` }, { label: '1.1.1', link: `#doc-${id}-at-b1?m=m3` }]);
+  assert.equal(m4.link, `#doc-${id}-memo-m4`); assert.deepEqual(m4.parts, []);
+});

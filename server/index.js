@@ -1559,7 +1559,7 @@ app.put('/api/docs/:id/memos/:mid', wrap(async (req, res) => {
   if (action === 'adopt') await H.laborRecord(req, doc, { memo_id: str(req.params.mid, 40), memo_no: m.no }, req.labor);
   if (!cur || ['adopt', 'rescind', 'extend'].includes(action)) {
     const verb = !cur ? 'was added to' : action === 'adopt' ? 'was adopted into' : action === 'rescind' ? 'was rescinded from' : 'was extended on';
-    await N.notify(await N.followersOf(doc), { cat: 'following', kind: `memo.${cur ? action : 'added'}`, actor: req.user.id, doc_id: doc.id, link: docLink(doc.id), title: `Memo ${m.no} ${verb} “${doc.title}”` });
+    await N.notify(await N.followersOf(doc), { cat: 'following', kind: `memo.${cur ? action : 'added'}`, actor: req.user.id, doc_id: doc.id, link: `#doc-${doc.id}-memo-${encodeURIComponent(m.id)}`, title: `Memo ${m.no} ${verb} “${doc.title}”` });
   }
   res.json({ ...m, id: req.params.mid });
 }));

@@ -517,6 +517,8 @@ body.chgmode #outline .grip,body.chgmode [data-act=addsec]{display:none}
 .mc .st{font-size:13px;padding:1px 8px;border-radius:10px;background:var(--card);color:var(--mut)}.mc.need .st{background:var(--warn);color:var(--warnt)}
 .mc .dt{font-size:14px;color:var(--mut);margin:4px 0}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.chip{font-size:13px;padding:2px 8px;border-radius:5px;background:var(--conc)}
+.chipgo{border:0;cursor:pointer;font:inherit;font-size:13px;color:inherit;min-height:0}.chipgo:hover{text-decoration:underline}
+.card li .cparts{display:block;margin:-4px 0 6px}.card li .cparts a{display:inline;padding:0;border:0;color:var(--acc);text-decoration:underline}
 .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.acts button{min-height:34px;font-size:14px}
 .acts .warn{border-color:var(--badt);color:var(--badt)}
 .tpick{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:15px}
@@ -735,8 +737,8 @@ const ONM=()=>SRV&&SRV.on;
 const live=m=>ONM()?SRV.on.memos.includes(m.id):['active','review','lapsed'].includes(mstat(m));
 const need=()=>ONM()?[]:S.memos.filter(m=>['review','lapsed'].includes(mstat(m)));
 function banner(id,word){return S.memos.filter(m=>live(m)&&m.targets.includes(id)).map(m=>!ONM()&&mstat(m)==='lapsed'
-  ?`<div class="mb lapsed"><span><b>${esc(m.no)}</b> covered this ${word} until ${esc(fmtDate(m.expires))}. It has expired and is waiting for a supervisor's decision.</span><button data-act="viewmemo" data-id="${m.id}">Open memo</button></div>`
-  :`<div class="mb"><span><b>${esc(m.no)}</b>${m.title?' · '+esc(m.title):''} (issued ${esc(fmtDate(m.date))}${ONM()&&m.expires?`, until ${esc(fmtDate(m.expires))}`:''}) ${ONM()?`was in effect for this ${word} on ${esc(fmtDate(SRV.on.date))}: that day it overrode the text below`:`changes this ${word}. Follow the memo`}.</span><button data-act="viewmemo" data-id="${m.id}">Open memo</button></div>`).join('')}
+  ?`<div class="mb lapsed" data-memo="${esc(m.id)}"><span><b>${esc(m.no)}</b> covered this ${word} until ${esc(fmtDate(m.expires))}. It has expired and is waiting for a supervisor's decision.</span><button data-act="viewmemo" data-id="${m.id}">Open memo</button></div>`
+  :`<div class="mb" data-memo="${esc(m.id)}"><span><b>${esc(m.no)}</b>${m.title?' · '+esc(m.title):''} (issued ${esc(fmtDate(m.date))}${ONM()&&m.expires?`, until ${esc(fmtDate(m.expires))}`:''}) ${ONM()?`was in effect for this ${word} on ${esc(fmtDate(SRV.on.date))}: that day it overrode the text below`:`changes this ${word}. Follow the memo`}.</span><button data-act="viewmemo" data-id="${m.id}">Open memo</button></div>`).join('')}
 
 const save=()=>{if(typeof F!=='undefined'&&F.q)fAgain();if(SRV){srvSave();return}clearTimeout(saveT);$('#status').textContent='Saving…';saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S));$('#status').textContent='Saved in this browser'}catch(e){$('#status').textContent='Not saved: use Save / load'}},400)};
 // Undo covers the document text; memos are saved separately and are not undone.
@@ -1549,7 +1551,17 @@ $('#refBody').addEventListener('click',e=>{const d=e.target.dataset.rdel;if(!d)r
 /* ---------- memos ---------- */
 let editing=null;
 const ST={active:'Active',review:'Annual review due',lapsed:'Expired, needs decision',adopted:'Adopted into the document',rescinded:'Rescinded',expired:'Expired'};
-const tlist=m=>{const N=numMap();return m.targets.map(t=>N[t]?`<span class="chip">${N[t].lab} ${esc(N[t].t.slice(0,40))}${N[t].t.length>40?'…':''}</span>`:'<span class="chip">Removed section</span>').join('')};
+const tlist=m=>{const N=numMap();return memoParts(m).map(t=>N[t]?`<button type="button" class="chip chipgo" data-mgo="${esc(m.id)}" data-part="${esc(t)}" title="Go to ${esc(N[t].lab)}">${N[t].lab} ${esc(N[t].t.slice(0,40))}${N[t].t.length>40?'…':''}</button>`:'<span class="chip">Removed section</span>').join('')};
+// RM-41: a memo's parts in document order, and going to one with its banner highlighted
+function memoParts(m){const o=[];S.secs.forEach(s=>s.subs.forEach(u=>{o.push(u.id);u.blocks.forEach(b=>o.push(b.id))}));const at=t=>{const i=o.indexOf(t);return i<0?1e9:i};return[...m.targets].sort((a,b)=>at(a)-at(b))}
+function memoGo(mid,part){['ovView','ovMemos'].forEach(x=>$('#'+x).classList.remove('open'));fJump(part);
+  setTimeout(()=>{const r=mode==='edit'?document.querySelector(`#main [data-id="${part}"]`):document.getElementById('r-'+part);
+    const q=`.mb[data-memo="${CSS.escape(mid)}"]`,b=(r&&(r.querySelector(q)||(r.parentElement&&r.parentElement.querySelector(q))))||document.querySelector(q);
+    if(b){b.scrollIntoView({block:'center'});b.classList.remove('flash');void b.offsetWidth;b.classList.add('flash')}},120)}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-mgo]');if(!b)return;e.preventDefault();memoGo(b.dataset.mgo,b.dataset.part)});
+// from a link: the first part the memo covers that this person can see, or the memo itself when there's none
+function memoOpen(mid){const m=S.memos.find(x=>x.id===mid);if(!m)return;const N=numMap(),p=memoParts(m).find(t=>N[t]);
+  if(p){if(mode!=='prev')setMode('prev');memoGo(mid,p)}else{openMemos();viewMemo(mid)}}
 function card(m){const st=mstat(m),nd=st==='review'||st==='lapsed',arch=!live(m);
   return`<div class="mc${nd?' need':''}"><div class="top"><b>${esc(m.no)}</b><span>${esc(m.title)}</span><span class="st">${ST[st]}</span></div>
   <div class="dt">Issued ${esc(fmtDate(m.date))||'(no date)'}${m.expires?` · Applies until ${esc(fmtDate(m.expires))}`:''}${m.review&&!arch?` · Next review ${esc(fmtDate(m.review))}`:''}${m.closed?` · Closed ${esc(fmtDate(m.closed))}`:''}</div>
@@ -1807,11 +1819,24 @@ async function agrDialog(tab){const A=AGR(),id=SRV.doc.id;let C=[],R=[];try{[C,R
 function agrFromJSON(j,unions){if(!j||j.format!=='pact-agreement')throw new Error('That isn’t an agreement exchange file (format "pact-agreement").');
   if((j.format_version|0)>1)throw new Error(`That file is format version ${j.format_version}; this PACT reads version 1. Update PACT first.`);
   const a=j.agreement||{},I=x=>typeof x==='object'&&x?{id:uid(),text:String(x.text||''),items:(x.items||[]).map(I),...(x.number!=null?{num:String(x.number)}:{})}:{id:uid(),text:String(x||''),items:[]},P=x=>({...I(x),type:'p'});
-  const secs=(a.articles||[]).map(x=>({id:uid(),num:String(x.number??''),title:String(x.title||''),restricted:false,subs:[...((x.text||[]).length?[{id:uid(),num:'',title:'',by:'',date:'',restricted:false,blocks:x.text.map(P)}]:[]),
+  // RM-42.1: kind says whether it's an article, an appendix or another part (as the Word import sets it)
+  const secs=(a.articles||[]).map(x=>({id:uid(),num:String(x.number??''),kind:x.kind==='appendix'?'appendix':x.kind==='other'||!x.number?'part':'article',title:String(x.title||''),restricted:false,subs:[...((x.text||[]).length?[{id:uid(),num:'',title:'',by:'',date:'',restricted:false,blocks:x.text.map(P)}]:[]),
     ...(x.sections||[]).map(y=>({id:uid(),num:String(y.number??''),title:String(y.title||''),by:'',date:'',restricted:false,blocks:(y.text||[]).map(P)}))]}));
   if(!secs.length)throw new Error('The file has no articles.');
   const un=a.union_code?unions.find(u=>(u.code||'').toLowerCase()===String(a.union_code).toLowerCase()):null;
-  return{title:a.title||'',union_id:un?un.id:null,term_start:(a.term||{}).start||'',term_end:(a.term||{}).end||'',version_name:a.version_name||'',signed_on:a.signed_on||'',secs,pdf:(j.attachments||[]).find(x=>x.role==='signed'&&x.mime==='application/pdf')}}
+  return{produced_by:String(j.produced_by||''),title:a.title||'',union_id:un?un.id:null,term_start:(a.term||{}).start||'',term_end:(a.term||{}).end||'',version_name:a.version_name||'',signed_on:a.signed_on||'',secs,pdf:(j.attachments||[]).find(x=>x.role==='signed'&&x.mime==='application/pdf')}}
+// RM-42.2: each part's fingerprint, as BargainFlow makes it: SHA-256 of "number<TAB>title", then one
+// "number<TAB>text" line per paragraph and item in reading order (empty number for a plain paragraph), joined by \n.
+async function agrFingerprints(j){const arts=((j&&j.agreement)||{}).articles||[],out={checked:0,match:0,bad:[],skipped:0};
+  if(!arts.some(x=>x.fingerprint))return out;
+  if(!(window.crypto&&crypto.subtle)){out.skipped=arts.filter(x=>x.fingerprint).length;return out}
+  for(const x of arts){if(!x.fingerprint)continue;
+    if((x.sections||[]).length){out.skipped++;continue} // not agreed with BargainFlow yet how sections are counted
+    const L=[`${x.number??''}\t${x.title||''}`],w=p=>{if(typeof p!=='object'||!p){L.push(`\t${p??''}`);return}L.push(`${p.number??''}\t${p.text||''}`);(p.items||[]).forEach(w)};(x.text||[]).forEach(w);
+    const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(L.join('\n'))))].map(b=>b.toString(16).padStart(2,'0')).join('');
+    out.checked++;const nm=x.kind==='appendix'?`Appendix ${x.number}`:x.number?`Article ${x.number}`:(x.title||'Opening');
+    if(String(x.fingerprint).toLowerCase()==='sha256:'+h)out.match++;else out.bad.push(nm)}
+  return out}
 // RM-39.8: the Agreements page.
 async function viewAgreements(){const [X,U]=await Promise.all([api('GET','/api/agreements'),api('GET','/api/unions')]);
   const by={};X.agreements.forEach(a=>(by[a.union||'No union']=by[a.union||'No union']||[]).push(a));
@@ -1821,7 +1846,7 @@ async function viewAgreements(){const [X,U]=await Promise.all([api('GET','/api/a
   if($('#agNew'))$('#agNew').onclick=()=>agrNewDialog(U)}
 function agrNewDialog(U){const ds=ME.depts.filter(d=>ME.user.is_admin||hasP(d,'correct'));let IN=null,PDF=null;
   gen(`<h2>Bring in an agreement</h2><p class="sub2">From the electronic original whenever there is one (the Word file from HR or labor relations), or from an agreement exchange file. It comes in read-only, as a searchable copy; then each article is proofread against the signed PDF.</p>
-    <form class="form" id="fAgN"><label>From<select name="from"><option value="docx">The Word file (.docx)</option><option value="json">An agreement exchange file (.json)</option><option value="bf" disabled>From BargainFlow (coming soon)</option></select></label>
+    <form class="form" id="fAgN"><label>From<select name="from"><option value="docx">The Word file (.docx)</option><option value="json">An agreement exchange file (.json)</option><option value="bf">From BargainFlow (.json)</option></select></label><p class="sub2" id="agBfHint" hidden>On BargainFlow’s Contract page, use <b>Download for PACT</b>, then choose that file here.</p>
     <label>File<input type="file" name="file" accept=".docx,.json,application/json,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required></label><div id="agOut"></div>
     <label>Title<input name="title" required maxlength="200" placeholder="For example: MDC Collective Bargaining Agreement 2025–2028"></label>
     <label>Kept by<select name="dept">${ds.map(d=>`<option value="${d.id}">${esc(d.code)} · ${esc(d.name)}</option>`).join('')}</select></label>
@@ -1831,12 +1856,15 @@ function agrNewDialog(U){const ds=ME.depts.filter(d=>ME.user.is_admin||hasP(d,'c
     <label>Link to the county’s official copy (optional)<input name="url" placeholder="https://"></label>
     <div class="err" id="eAgN"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Bring it in</button></div></form>`);
   const f=$('#fAgN');
+  f.from.onchange=()=>{$('#agBfHint').hidden=f.from.value!=='bf';f.file.value='';IN=null;$('#agOut').innerHTML=''};
   f.file.onchange=async()=>{const x=f.file.files[0];IN=null;PDF=null;$('#eAgN').textContent='';$('#agOut').innerHTML='';if(!x)return;
-    try{if(f.from.value==='json'){const j=agrFromJSON(JSON.parse(await x.text()),U);IN={source:'json',...j};PDF=j.pdf||null;
+    try{if(f.from.value==='json'||f.from.value==='bf'){const raw=JSON.parse(await x.text()),j=agrFromJSON(raw,U);
+        // a file from BargainFlow carries the electronic original's text
+        IN={...j,source:f.from.value==='bf'||/bargainflow/i.test(j.produced_by)?'electronic':'json',fp:await agrFingerprints(raw)};PDF=j.pdf||null;
         if(j.title)f.title.value=j.title;if(j.union_id)f.union.value=j.union_id;if(j.term_start)f.ts.value=j.term_start;if(j.term_end)f.te.value=j.term_end}
       else{const D=await importAgreementDocx(await x.arrayBuffer());IN={source:'electronic',secs:D.secs,skipped:D.skipped,numbered:D.numbered,joined:D.joined}}
       const arts=IN.secs.filter(s=>s.kind!=='appendix'),apx=IN.secs.filter(s=>s.kind==='appendix');
-      $('#agOut').innerHTML=`<p class="ok">${arts.length} part${arts.length===1?'':'s'} found (${arts.slice(0,5).map(s=>esc(agrName(s))).join(', ')}${arts.length>5?', …':''})${apx.length?` and ${apx.length} appendix${apx.length===1?'':'es'}`:''}${IN.numbered?`, with ${IN.numbered} numbered paragraphs keeping the agreement’s own numbers`:''}.${IN.skipped&&(IN.skipped.front||IN.skipped.toc)?' The title page and table of contents were left out.':''}${IN.joined?` ${IN.joined} sentence${IN.joined===1?' that was':'s that were'} split across two lines (as happens when a PDF is converted to Word) ${IN.joined===1?'was':'were'} joined back together; check them when proofreading.`:''}${PDF?' The signed PDF is in the file.':''}</p>`}
+      $('#agOut').innerHTML=`<p class="ok">${arts.length} part${arts.length===1?'':'s'} found (${arts.slice(0,5).map(s=>esc(agrName(s))).join(', ')}${arts.length>5?', …':''})${apx.length?` and ${apx.length} appendix${apx.length===1?'':'es'}`:''}${IN.numbered?`, with ${IN.numbered} numbered paragraphs keeping the agreement’s own numbers`:''}.${IN.skipped&&(IN.skipped.front||IN.skipped.toc)?' The title page and table of contents were left out.':''}${IN.joined?` ${IN.joined} sentence${IN.joined===1?' that was':'s that were'} split across two lines (as happens when a PDF is converted to Word) ${IN.joined===1?'was':'were'} joined back together; check them when proofreading.`:''}${PDF?' The signed PDF is in the file.':''}${IN.version_name?` Version: ${esc(IN.version_name)}.`:''}</p>${IN.fp&&(IN.fp.checked||IN.fp.skipped)?(IN.fp.bad.length?`<p class="warnt">The text of ${IN.fp.bad.map(esc).join(', ')} doesn’t match what ${esc(IN.produced_by||'the sender')} sent (its fingerprint differs), so it changed after it left. It can still come in; proofread ${IN.fp.bad.length===1?'it':'them'} against the signed PDF first.${IN.fp.match?` The other ${IN.fp.match} part${IN.fp.match===1?'':'s'} match.`:''}</p>`:IN.fp.checked?`<p class="ok">Text matches ${esc(IN.produced_by||'the sender')}: all ${IN.fp.checked} part${IN.fp.checked===1?'':'s'} checked by fingerprint${IN.fp.skipped?` (${IN.fp.skipped} with sections not checked)`:''}. This shows nothing changed on the way; each article is still proofread against the signed PDF.</p>`:`<p class="sub2">The file’s fingerprints couldn’t be checked here${IN.fp.skipped&&!(window.crypto&&crypto.subtle)?' (this browser page isn’t on a secure connection)':''}.</p>`):''}`}
     catch(er){$('#eAgN').textContent=er.message||'PACT couldn’t read that file.'}};
   f.onsubmit=async e=>{e.preventDefault();if(!IN){$('#eAgN').textContent='Choose the file first.';return}
     try{const r=await api('POST','/api/agreements',{dept_id:+f.dept.value,title:f.title.value,union_id:+f.union.value||null,term_start:f.ts.value,term_end:f.te.value,official_url:f.url.value,source:IN.source,version_name:IN.version_name,signed_on:IN.signed_on,content:{secs:IN.secs}});
@@ -2273,7 +2301,7 @@ async function viewHome(){
 // RM-25: one dashboard card. The first few items show; "Show all" opens the rest.
 function dashCard(c){const SHOWN=4;
   return`<section class="card${c.action?' act':''}" data-card="${c.key}"><h3><span>${esc(c.title)}</span><span class="cnt" aria-label="${c.count} item${c.count===1?'':'s'}">${c.count}</span></h3>
-    <ul>${c.items.map((x,i)=>`<li${i>=SHOWN?' hidden':''}><a href="${esc(x.link)}"><span class="ct">${esc(x.title)}</span>${x.tag?` <span class="tag${x.warn?' warn':''}">${esc(x.tag)}</span>`:''}${x.sub?`<span class="cs${x.warn&&!x.tag?' warnt':''}">${esc(x.sub)}</span>`:''}</a></li>`).join('')}</ul>
+    <ul>${c.items.map((x,i)=>`<li${i>=SHOWN?' hidden':''}><a href="${esc(x.link)}"><span class="ct">${esc(x.title)}</span>${x.tag?` <span class="tag${x.warn?' warn':''}">${esc(x.tag)}</span>`:''}${x.sub?`<span class="cs${x.warn&&!x.tag?' warnt':''}">${esc(x.sub)}</span>`:''}</a>${(x.parts||[]).length?`<span class="cs cparts">Overrides ${x.parts.map(p=>`<a href="${esc(p.link)}">${esc(p.label)}</a>`).join(', ')}</span>`:''}</li>`).join('')}</ul>
     <div class="cfoot">${c.items.length>SHOWN?`<button class="lnk" data-all>Show all ${c.count}</button>`:''}${c.more?`<a href="${esc(c.more)}">Open Admin →</a>`:''}</div></section>`}
 const hiWords=(t,q)=>{let h=esc(t);q.split(/\s+/).filter(w=>w.length>1).forEach(w=>{h=h.replace(new RegExp('('+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','ig'),'<mark>$1</mark>')});return h};
 // Removing a deleted document for good: type its title to confirm. From the home page or Admin → Recycle bin.
@@ -3722,10 +3750,14 @@ async function route(){
     if(onm){await openDoc(+onm[1],{on:onm[2]});if(!SRV||SRV.doc.id!==+onm[1])return;history.replaceState(null,'','#doc-'+onm[1]);return}
     const since=/^doc-(\d+)-since-(\d+)$/.exec(h);
     if(since){await openDoc(+since[1],{view:'published',compare:+since[2]});history.replaceState(null,'','#doc-'+since[1]);return}
-    const at=/^doc-(\d+)-at-([\w-]+)(?:\?q=(.+))?$/.exec(h);
+    const mm=/^doc-(\d+)-memo-([\w-]+)$/.exec(h);
+    if(mm){const id=+mm[1];await openDoc(id,{view:'published'});if(!SRV||SRV.doc.id!==id)await openDoc(id);if(!SRV||SRV.doc.id!==id)return;history.replaceState(null,'','#doc-'+id);
+      setTimeout(()=>memoOpen(mm[2]),150);return}
+    const at=/^doc-(\d+)-at-([\w-]+)(?:\?(q|m)=(.+))?$/.exec(h);
     if(at){const id=+at[1];await openDoc(id,{view:'published'});if(!SRV||SRV.doc.id!==id)await openDoc(id);history.replaceState(null,'','#doc-'+id);
       // RM-37.4: from the home page search, the same words go in the document's search box
-      if(SRV&&SRV.doc.id===id)setTimeout(()=>{if(mode!=='prev')setMode('prev');goTo(at[2]);if(at[3]){try{$('#fq').value=decodeURIComponent(at[3])}catch(e){$('#fq').value=at[3]}fRun(at[2])}},150);return}
+      if(SRV&&SRV.doc.id===id)setTimeout(()=>{if(mode!=='prev')setMode('prev');let v=at[4]||'';try{v=decodeURIComponent(v)}catch(e){}
+        if(at[3]==='m'){memoGo(v,at[2]);return}goTo(at[2]);if(at[3]==='q'){$('#fq').value=v;fRun(at[2])}},150);return}
     const m=/^doc-(\d+)(?:-c(\d+))?(?:-(report|reviews|people|expert))?$/.exec(h);
     if(m){const cid=m[2]?+m[2]:null;m.splice(2,1);
       if(!SRV||SRV.doc.id!==+m[1]||$('#shell').classList.contains('on')||(cid?!(CV()&&SRV.change.id===cid):(m[2]&&SRV.view!==(m[2]==='expert'?'published':'draft'))))await openDoc(+m[1],cid?{change:cid}:m[2]==='expert'?{view:'published'}:m[2]?{view:'draft'}:{});

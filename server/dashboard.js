@@ -93,13 +93,21 @@ module.exports = function mount(app, H) {
     for (const { doc, acc } of docs) {
       const ms = await H.memosOf(doc.id);
       if (!ms.length) continue;
-      let visible = ms;
-      if (doc.published_version && !acc.member) { const c = await published(doc); visible = filterMemos(ms, visibleTo(acc, c).hidden); }
+      let visible = ms, c = null;
+      if (doc.published_version) c = await published(doc);
+      if (doc.published_version && !acc.member) visible = filterMemos(ms, visibleTo(acc, c).hidden);
+      if (!c && acc.member) c = J(doc.draft, null);
+      // RM-41: link a memo to the parts it overrides, in document order (only parts this person can see)
+      const L = c ? changes.labels(c) : new Map(), order = [...L.keys()];
+      const partsOf = m => (m.targets || []).filter(t => L.has(t)).sort((a, b) => order.indexOf(a) - order.indexOf(b))
+        .map(t => ({ label: L.get(t).label, link: `#doc-${doc.id}-at-${t}?m=${encodeURIComponent(m.id)}` }));
+      const memoLink = `#doc-${doc.id}-memo-`;
       for (const m of visible) {
         if (m.state) continue;
+        const parts = partsOf(m), link = memoLink + encodeURIComponent(m.id);
         const expired = m.expires && m.expires < T, due = m.review && m.review <= T;
-        if (acc.memoDecide && (expired || due)) memoDecide.push({ title: `${m.no}${m.title ? ': ' + m.title : ''}`, sub: `${doc.title} · ${expired ? `expired ${m.expires}: confirm it so it can be cleared` : `yearly review due ${m.review}: adopt, extend or rescind`}`, link: `#doc-${doc.id}`, dept: doc.dept_code, warn: true });
-        if (!expired && (!m.date || m.date <= T) && (acc.readPublished || acc.member)) memosLive.push({ title: `${m.no}${m.title ? ': ' + m.title : ''}`, sub: `${doc.title}${m.expires ? ` · until ${m.expires}` : ''}`, link: `#doc-${doc.id}`, dept: doc.dept_code });
+        if (acc.memoDecide && (expired || due)) memoDecide.push({ title: `${m.no}${m.title ? ': ' + m.title : ''}`, sub: `${doc.title} · ${expired ? `expired ${m.expires}: confirm it so it can be cleared` : `yearly review due ${m.review}: adopt, extend or rescind`}`, link, parts, dept: doc.dept_code, warn: true });
+        if (!expired && (!m.date || m.date <= T) && (acc.readPublished || acc.member)) memosLive.push({ title: `${m.no}${m.title ? ': ' + m.title : ''}`, sub: `${doc.title}${m.expires ? ` · until ${m.expires}` : ''}`, link, parts, dept: doc.dept_code });
       }
     }
     // Documents due or overdue for a full review.
