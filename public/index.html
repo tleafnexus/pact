@@ -134,6 +134,7 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
 #docbar .sp{flex:0}#docbar>button,#docbar .seg button{min-height:32px;padding:4px 12px}
 #docbar .seg{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
 #docbar .seg button{border:0;border-radius:0;min-height:32px}#docbar .seg button[aria-pressed=true]{background:var(--acc);color:var(--onacc)}
+.hon{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 14px}.hon label{display:flex;gap:8px;align-items:center}.hon .err{flex-basis:100%}
 #docbar .snote{flex-basis:100%;font-size:14px;padding:6px 10px;border-radius:6px;background:var(--warn);color:var(--warnt)}
 #docbar .snote.bad{background:var(--bad);color:var(--badt)}
 #ovGen .dlg{max-width:620px}#ovGen .dlg.xl{max-width:900px}
@@ -326,6 +327,7 @@ mark.chw .pic img{outline:4px solid #d9d9d9}
 .rep-sheet h1{font-size:20pt;margin:0 0 6px}.rep-sheet .rs-doc{margin:0 0 16px}.rep-sheet table{width:100%;border-collapse:collapse;margin:14px 0}.rep-sheet th,.rep-sheet td{border:1px solid #777;padding:6px 8px;text-align:left;vertical-align:top}.rep-sheet th{background:#e3e3e3;-webkit-print-color-adjust:exact;print-color-adjust:exact}.rep-sheet .rs-note{font-size:10pt;color:#333}.rep-sheet .rs-foot{position:absolute;bottom:.6in;left:.8in;font-size:9pt;color:#444}
 @media print{body.paging #paged .pagedjs_page.pg-skip{display:none!important}body.paging .rep-sheet{box-shadow:none;margin:0}}
 .pgnum{position:absolute;bottom:.38in;right:.7in;font-size:9pt;color:#333;font-family:var(--pf,Arial,sans-serif)}
+.pgmark{position:absolute;bottom:.38in;left:.7in;max-width:62%;font-size:8pt;color:#333;font-family:var(--pf,Arial,sans-serif)}
 .toc .tld,.toc .tpg{display:none}#paged .toc .tld,#paged .toc .tpg{display:block}
 @media print{body.paging>*:not(#pv),body.paging #pv>*:not(#paged){display:none!important}body.paging #pv{display:block!important;padding:0;background:#fff}body.paging #paged{display:block!important}body.paging #paged .pagedjs_page{box-shadow:none;margin:0}}
 #toTop{position:fixed;right:20px;bottom:20px;z-index:30;box-shadow:0 4px 14px rgba(0,0,0,.18);font-size:14px;padding:8px 14px}
@@ -728,11 +730,13 @@ function cites(h){return h.replace(/\[@([\w.\-]+)\]/g,(x,k)=>{const r=S.refs.fin
   return`${esc(r.key)}${u?`<a class="cite" href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="${tip}">[${n}]</a>`:`<a class="cite" href="#wc-${esc(k)}" data-wc="${esc(k)}" title="${tip}">[${n}]</a>`}`})}
 function numMap(){const m={};S.secs.forEach((s,si)=>s.subs.forEach((u,ui)=>{m[u.id]={lab:subLab(si,ui),t:u.title,k:'sub'};let pn=0;u.blocks.forEach(b=>{if(b.type==='p')m[b.id]={lab:parLab(si,ui,++pn),t:b.text,k:'p',sub:u.id}})}));return m}
 function mstat(m){if(m.state)return m.state;const t=today();if(m.expires&&t>m.expires)return'lapsed';if(m.review&&t>=m.review)return'review';return'active'}
-const live=m=>['active','review','lapsed'].includes(mstat(m));
-const need=()=>S.memos.filter(m=>['review','lapsed'].includes(mstat(m)));
-function banner(id,word){return S.memos.filter(m=>live(m)&&m.targets.includes(id)).map(m=>mstat(m)==='lapsed'
+// RM-30: looking at a date, the memos are those in effect that day
+const ONM=()=>SRV&&SRV.on;
+const live=m=>ONM()?SRV.on.memos.includes(m.id):['active','review','lapsed'].includes(mstat(m));
+const need=()=>ONM()?[]:S.memos.filter(m=>['review','lapsed'].includes(mstat(m)));
+function banner(id,word){return S.memos.filter(m=>live(m)&&m.targets.includes(id)).map(m=>!ONM()&&mstat(m)==='lapsed'
   ?`<div class="mb lapsed"><span><b>${esc(m.no)}</b> covered this ${word} until ${esc(fmtDate(m.expires))}. It has expired and is waiting for a supervisor's decision.</span><button data-act="viewmemo" data-id="${m.id}">Open memo</button></div>`
-  :`<div class="mb"><span><b>${esc(m.no)}</b>${m.title?' · '+esc(m.title):''} (issued ${esc(fmtDate(m.date))}) changes this ${word}. Follow the memo.</span><button data-act="viewmemo" data-id="${m.id}">Open memo</button></div>`).join('')}
+  :`<div class="mb"><span><b>${esc(m.no)}</b>${m.title?' · '+esc(m.title):''} (issued ${esc(fmtDate(m.date))}${ONM()&&m.expires?`, until ${esc(fmtDate(m.expires))}`:''}) ${ONM()?`was in effect for this ${word} on ${esc(fmtDate(SRV.on.date))}: that day it overrode the text below`:`changes this ${word}. Follow the memo`}.</span><button data-act="viewmemo" data-id="${m.id}">Open memo</button></div>`).join('')}
 
 const save=()=>{if(typeof F!=='undefined'&&F.q)fAgain();if(SRV){srvSave();return}clearTimeout(saveT);$('#status').textContent='Saving…';saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S));$('#status').textContent='Saved in this browser'}catch(e){$('#status').textContent='Not saved: use Save / load'}},400)};
 // Undo covers the document text; memos are saved separately and are not undone.
@@ -1106,6 +1110,9 @@ async function buildPagedNow(){
   const totalOf=i=>{const x=info[i];if(x.k==='pre')return pn;if(style==='sec')return bySec[x.k==='wc'?'WC':x.sec];return n};
   pages.forEach((el,i)=>{el.querySelectorAll('.pgnum').forEach(z=>z.remove());if(style==='none'||!lab[i])return;
     const d=document.createElement('div');d.className='pgnum';d.textContent=`Page ${lab[i]}${S.meta.pgOf?` of ${info[i].k==='pre'?lowRoman(totalOf(i)):totalOf(i)}`:''}`;el.appendChild(d)});
+  // RM-30: a copy as it stood on a date says so on every page, with the print date and who printed it
+  pages.forEach(el=>{el.querySelectorAll('.pgmark').forEach(z=>z.remove());if(!SRV||!SRV.on)return;const i=SRV.versionInfo||{};
+    const d=document.createElement('div');d.className='pgmark';d.textContent=`In effect on ${fmtDate(SRV.on.date)} (${edL(i.edition,i.change_no)}) · printed ${fmtDate(todayISO())} by ${ME&&ME.user?ME.user.name:''}`;el.appendChild(d)});
   // Contents: the page each section and subsection starts on (RM-16.3).
   box.querySelectorAll('.tpg[data-pg]').forEach(t=>{const id=t.dataset.pg,tg=box.querySelector(`[id="r-${id}"]`);if(!tg){t.textContent='';return}
     const i=pages.indexOf(tg.closest('.pagedjs_page'));t.textContent=style==='none'||i<0?'':lab[i]});
@@ -1121,7 +1128,7 @@ async function showPaged(on){
   $('#pvnote').textContent=`${r.total} printed page${r.total===1?'':'s'}${duplex()?`, double-sided (${Math.ceil(r.total/2)} sheet${Math.ceil(r.total/2)===1?'':'s'})`:''}${nb?`, including ${nb} blank page${nb===1?'':'s'}`:''}.`;
 }
 async function printPaged(){
-  setMode('prev');
+  setMode('prev');if(SRV&&SRV.on)api('POST',`/api/docs/${SRV.doc.id}/printed-on`,{on:SRV.on.date}).catch(()=>{});
   if(await loadPaged()){const on=$('#pgdOn')&&$('#pgdOn').checked;const r=on&&PG&&!pgRun&&!pgNext?PG:await (pgNext||pgRun||buildPaged());
     if(r){document.body.classList.add('paging');$('#paged').hidden=false;$('#pages').hidden=true;
       const done=()=>{document.body.classList.remove('paging');window.removeEventListener('afterprint',done);if(!($('#pgdOn')&&$('#pgdOn').checked))showPaged(false)};
@@ -2848,9 +2855,9 @@ const alert2=e=>gen(`<h2>That didn’t work</h2><p>${esc(e.message)}</p><div cla
 let saving=false,dirty=false,blocked=false;
 async function openDoc(id,opt={}){if(!SRV||SRV.doc.id!==id){FLASH=null;fClear()}
   if(SRV&&SRV.doc.id!==id)await flushSave();
-  const q=opt.version?`?version=${opt.version}`:opt.view==='published'?'?view=published':opt.change?`?change=${opt.change}`:'';
-  let d;try{d=await api('GET',`/api/docs/${id}${q}`)}catch(x){showShell(`${topBar()}<div class="sh-main"><h2>Can’t open that document</h2><p class="lede">${esc(x.message)}</p><button data-go="home">Back to documents</button></div>`);return}
-  SRV={doc:d.doc,view:d.view,version:d.version,versionInfo:d.versionInfo,rev:d.rev,can:d.can,filtered:d.filtered,base:d.base,review:d.review||[],assignment:d.assignment||null,asg:[],following:!!d.following,
+  const q=opt.on?`?on=${encodeURIComponent(opt.on)}`:opt.version?`?version=${opt.version}`:opt.view==='published'?'?view=published':opt.change?`?change=${opt.change}`:'';
+  let d;try{d=await api('GET',`/api/docs/${id}${q}`)}catch(x){if(opt.on&&SRV&&SRV.doc.id===id){alertBar(x.message);return}showShell(`${topBar()}<div class="sh-main"><h2>Can’t open that document</h2><p class="lede">${esc(x.message)}</p><button data-go="home">Back to documents</button></div>`);return}
+  SRV={on:d.on||null,doc:d.doc,view:d.view,version:d.version,versionInfo:d.versionInfo,rev:d.rev,can:d.can,filtered:d.filtered,base:d.base,review:d.review||[],assignment:d.assignment||null,asg:[],following:!!d.following,
     change:d.change||null,conflicts:d.conflicts||[],can_header:!!d.can_header,suggestions:d.suggestions||[],can_suggest:!!d.can_suggest,dates:d.dates||null,changes:d.changes||[],review_months:d.review_months,adopted_on:d.adopted_on,chain:d.chain||null,shared:d.shared||null,coverage:d.coverage||null,pinned:!!d.pinned,union:d.union||null,agreement:d.agreement||null};
   document.body.classList.toggle('chgmode',d.view==='change');
   SRV.baseSig=d.base?new Map(d.base.secs.flatMap(s=>s.subs.map(u=>[u.id,JSON.stringify([u.title,u.blocks,!!u.restricted])]))):null;
@@ -2908,7 +2915,7 @@ async function editionCompare(){
     rwLabel:id=>{const b=rwAt[id];return b?`Rewritten in ${edL(b.edition,b.change_no)} (${fmtDate(b.date)})`:`Rewritten during Edition ${SRV.versionInfo.edition}`}};
 }
 async function refreshReview(){try{const d=await api('GET',`/api/docs/${SRV.doc.id}${CQ()}`);SRV.review=d.review||[];SRV.doc=d.doc;SRV.conflicts=d.conflicts||[];if(d.change)SRV.change=d.change;renderAll()}catch(x){alertBar(x.message)}}
-const reopen=()=>openDoc(SRV.doc.id,CV()?{change:SRV.change.id}:SRV.view==='draft'?{}:SRV.view==='version'?{version:SRV.version}:{view:SRV.view});
+const reopen=()=>openDoc(SRV.doc.id,SRV.on?{on:SRV.on.date}:CV()?{change:SRV.change.id}:SRV.view==='draft'?{}:SRV.view==='version'?{version:SRV.version}:{view:SRV.view});
 
 /* ----- suggested changes from readers (RM-09): dialogs ----- */
 // RM-38.2: on touch screens, tapping a paragraph or list item selects it and shows its Suggest button.
@@ -3080,7 +3087,8 @@ function barNote(h){FLASH=h;clearTimeout(flashT);flashT=setTimeout(()=>{FLASH=nu
 function srvBar(){
   const d=SRV.doc,c=SRV.can,v=SRV.view,el=$('#docbar');el.classList.add('on');
   let st,note='';const dv=v==='draft'||v==='change',C=SRV.change,ds=v==='change'?C.state:d.draft_state,Dt=SRV.dates;
-  const cur=Dt?edS(Dt.edition,Dt.change_no):'';
+  // the version in effect now (SRV.dates belong to the version on screen, which may be an older one)
+  const cur=(x=>x?edS(x.edition,x.change_no):Dt&&v!=='version'?edS(Dt.edition,Dt.change_no):'')(VLIST.find(x=>x.version===d.published_version));
   if(v==='change'){st=`Change draft: ${esc(C.title)} · ${ds==='submitted'?`waiting for approval${C.submitted_by?' (sent by '+esc(C.submitted_by)+')':''}`:ds==='editing'?`${C.subs.length} subsection${C.subs.length>1?'s':''}`:esc(ds)}`;
     if(C.state_note)note=esc(C.state_note);if(ds==='submitted'&&!c.approve)note='This change draft is locked while it waits for an approver.';
     if(C.memo)note=(note?note+' ':'')+`Started from <b>${esc(C.memo.no)}</b>${C.memo.title?' ('+esc(C.memo.title)+')':''} to make it permanent. <button class="linkbtn" id="dbMemo">Read the memo</button>`;
@@ -3090,6 +3098,8 @@ function srvBar(){
     if(SRV.conflicts.length)note=(note?note+' ':'')+`<b>${SRV.conflicts.length} subsection${SRV.conflicts.length>1?'s were':' was'} also changed by a change draft that was published.</b> Choose which text to keep before this draft can be published. <button id="dbConf">Choose…</button>`}
   else{const i=SRV.versionInfo;st=`${edL(i.edition,i.change_no)}${i.title?' · '+esc(i.title):''}${i.published_by?' · approved by '+esc(i.published_by):''} · ${i.effective_on?'effective '+esc(fmtDate(i.effective_on)):esc(fmtDate(day(i.published_at)))}`;
     if(v==='version'&&i.version<(d.published_version||0))note=`You’re looking at an older version. The version in effect now is ${cur||d.published_version}.`;
+    if(SRV.on){const ms=S.memos.filter(m=>SRV.on.memos.includes(m.id));
+      note=`<b>In effect on ${esc(fmtDate(SRV.on.date))}:</b> ${edL(i.edition,i.change_no)}${i.version===d.published_version?' (still the version in effect now)':i.version>(d.published_version||0)?' (approved, not in effect yet)':`, replaced since by ${cur||'version '+d.published_version}`}. ${ms.length?`Memo${ms.length>1?'s':''} in effect that day, shown beside the parts ${ms.length>1?'they':'it'} changed: ${ms.map(m=>`<button class="linkbtn" data-onmemo="${esc(m.id)}">${esc(m.no)}${m.title?' · '+esc(m.title):''}</button>`).join(', ')}.`:'No memos were in effect that day.'} Printing marks every page with the date. <button id="dbOnPick">Another date…</button> <button id="dbOnNow">Back to today</button>`}
     if(v==='version'&&i.version>(d.published_version||0))note=`This is the approved upcoming version. It takes effect ${esc(fmtDate(i.effective_on))}.`}
   if(dv&&SRV.review.length&&!SRV.assignment){const ok=SRV.review.filter(r=>r.approved).length;st+=` · ${ok} of ${SRV.review.length} changed subsection${SRV.review.length>1?'s':''} signed off`}
   if(dv&&c.acting_for)note=(note?note+' ':'')+`You’re approving for <b>${esc(c.acting_for)}</b> while they’re away. Your sign-offs, approvals and publishing are recorded with both names.`;
@@ -3115,7 +3125,7 @@ function srvBar(){
     ${v!=='change'&&(c.changes||SRV.changes.length)?`<button id="dbChg" title="Update a few subsections on their own, without waiting for the rest of the draft">Change drafts${SRV.changes.length?` (${SRV.changes.length})`:''}</button>`:''}
     ${v==='change'&&c.member&&['editing','submitted'].includes(ds)?'<button id="dbChgMore" title="Rename or cancel this change draft">…</button>':''}
     ${(dv||A&&A.expert)&&A?`<button class="pri" id="dbMyRev">${A.status==='submitted'?'Your report (sent)':A.expert?'Your review':'Write your report'}</button>`:''}
-    ${c.member||d.published_version?'<button id="dbHist">History</button>':''}${AGR()?`<button id="dbAgr">Agreement${AGR().open_reports?` <span class="badge">${AGR().open_reports}</span>`:''}</button>`:''}${c.labor?'<button id="dbLab" title="Meet and confer answers for each version and memo">Labor record</button>':''}${c.acks?'<button id="dbAck" title="Who has confirmed they’ve read the changes that required it">Acknowledgments</button>':''}${c.people?'<button id="dbPeople" title="Who works on this document, besides the department’s roles">People</button>':''}${c.settings?'<button id="dbSet">Settings</button>':''}
+    ${c.member||d.published_version?`<button id="dbHist">History</button>${d.published_version||d.latest_version?'<button id="dbOn" title="See the document exactly as it stood on a date, with the memos in effect that day">On a date…</button>':''}`:''}${AGR()?`<button id="dbAgr">Agreement${AGR().open_reports?` <span class="badge">${AGR().open_reports}</span>`:''}</button>`:''}${c.labor?'<button id="dbLab" title="Meet and confer answers for each version and memo">Labor record</button>':''}${c.acks?'<button id="dbAck" title="Who has confirmed they’ve read the changes that required it">Acknowledgments</button>':''}${c.people?'<button id="dbPeople" title="Who works on this document, besides the department’s roles">People</button>':''}${c.settings?'<button id="dbSet">Settings</button>':''}
     <button id="dbPin" aria-pressed="${!!SRV.pinned}" title="${SRV.pinned?'Pinned to your home page. Click to unpin.':'Pin it to your home page'}">${SRV.pinned?'📌 Pinned':'📌 Pin'}</button>
     <button id="dbFollow" aria-pressed="${!!SRV.following}" title="${SRV.following?'You hear when a new version is published or a memo changes it. Click to stop.':'Hear when a new version is published or a memo changes this document'}">${SRV.following?'★ Following':'☆ Follow'}</button>${bellBtn()}
     ${note?`<div class="snote">${note}</div>`:''}${FLASH?`<div class="snote">${FLASH}</div>`:''}`;
@@ -3128,7 +3138,8 @@ function srvBar(){
   on('#dbSubmit',()=>stateDialog('submit'));on('#dbApprove',approveDialog);on('#dbReturn',()=>stateDialog('return'));on('#dbPublish',publishDialog);
   on('#dbPin',async()=>{try{const r=await api('PUT',`/api/docs/${d.id}/pin`,{pin:!SRV.pinned});SRV.pinned=r.pinned;srvBar()}catch(x){alertBar(x.message)}});
   on('#dbFollow',async()=>{try{const r=await api('PUT',`/api/docs/${d.id}/follow`,{follow:!SRV.following});SRV.following=r.following;srvBar()}catch(x){alertBar(x.message)}});
-  on('#dbHist',historyDialog);on('#dbAck',acksDialog);on('#dbLab',laborDialog);on('#dbAgr',()=>agrDialog());$('#bMemos').hidden=$('#bRefs').hidden=!!AGR();ackBar();on('#dbSet',settingsDialog);on('#dbPeople',()=>peopleDialog());on('#dbRev',reviewsDialog);on('#dbMyRev',reportDialog);
+  on('#dbHist',historyDialog);on('#dbOn',onDateDialog);on('#dbOnPick',onDateDialog);on('#dbOnNow',()=>openDoc(d.id,{view:'published'}));
+  el.querySelectorAll('[data-onmemo]').forEach(b=>b.onclick=()=>viewMemo(b.dataset.onmemo));on('#dbAck',acksDialog);on('#dbLab',laborDialog);on('#dbAgr',()=>agrDialog());$('#bMemos').hidden=$('#bRefs').hidden=!!AGR();ackBar();on('#dbSet',settingsDialog);on('#dbPeople',()=>peopleDialog());on('#dbRev',reviewsDialog);on('#dbMyRev',reportDialog);
 }
 async function stateDialog(kind){
   await flushSave();
@@ -3494,17 +3505,26 @@ async function replacementPages(n){
   document.body.classList.add('paging');$('#paged').hidden=false;$('#pages').hidden=true;window.addEventListener('afterprint',undo);
   barNote(`Replacement pages for ${esc(nNew)}: ${rows.length-1} part${rows.length-1===1?'':'s'} changed. Printing the instruction sheet and ${keep.size} page${keep.size===1?'':'s'}.`);
   setTimeout(()=>{try{window.print()}catch(x){}},80)}
+// RM-30: in effect on a date: the version in effect that day and the memos in effect beside the parts they changed
+function onDateDialog(){const d=SRV.doc,mem=SRV.can.member;
+  gen(`<h2>In effect on a date</h2><p class="sub2">See ${esc(d.title)} exactly as it stood on a day, for a QA review, a complaint, an arbitration or a records request: the version in effect then, with the memos in effect that day beside the parts they changed. Printing it marks every page with the date, the version, the print date and who printed it.</p>
+    <form class="form" id="fOn"><label>Date<input type="date" name="on" required value="${esc(SRV.on?SRV.on.date:'')}"${mem?'':` max="${todayISO()}"`}></label>
+    <div class="err" id="eOn"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Show it</button></div></form>`);
+  const f=$('#fOn');f.on.focus();
+  f.onsubmit=async e=>{e.preventDefault();try{await api('GET',`/api/docs/${d.id}?on=${encodeURIComponent(f.on.value)}`);closeGen();await openDoc(d.id,{on:f.on.value})}catch(x){$('#eOn').textContent=x.message}}}
 async function historyDialog(){
   let vs;try{vs=await api('GET',`/api/docs/${SRV.doc.id}/versions`)}catch(x){alert2(x);return}
   const D=SRV.dates;
   // RM-05.4: the meet and confer answer kept with each version
   let LR=[];if(SRV.can.labor){try{LR=(await api('GET',`/api/docs/${SRV.doc.id}/labor`)).records}catch(x){}}
   gen(`<h2>Version history</h2><p class="sub2">${esc(SRV.doc.title)}${D?` · Last reviewed ${esc(fmtDate(D.last_reviewed))}${D.next_due?`, next full review due ${esc(fmtDate(D.next_due))}`:''}`:''}</p>
+    ${vs.length?`<form class="hon" id="hOn"><label>See it as it stood on <input type="date" name="on" required${SRV.can.member?'':` max="${todayISO()}"`}></label><button>Show</button><span class="err" id="eHOn"></span></form>`:''}
     ${SRV.can.approve&&vs.length?`<p><button id="hFull" title="Start a new edition without changing the text">Mark as fully reviewed, no changes…</button></p>`:''}
     ${vs.length?`<table class="tbl"><thead><tr><th>Edition</th><th>Published</th><th>Approved by</th><th>Note</th><th></th></tr></thead><tbody>${vs.map(v=>`<tr><td style="white-space:nowrap"><b>${edS(v.edition,v.change_no)}</b>${v.full_review&&v.version>1?'<br><span class="tag">Full review</span>':''}<br><span style="font-size:12px;color:var(--mut)">version ${v.version}</span></td><td>${v.title?`<b>${esc(v.title)}</b><br>`:''}${esc(fmtDate(day(v.published_at)))}</td><td>${esc(v.published_by)}${(v.approvals||[]).length?`<br><span style="font-size:13px;color:var(--mut)">approval chain: ${v.approvals.map(a=>esc(a.for_name?a.name+' for '+a.for_name+' (delegated)':a.name)).join(', ')}</span>`:''}${v.effective_on?`<br><span style="font-size:13px;color:var(--mut)">effective ${esc(fmtDate(v.effective_on))}</span>`:''}${v.submitted_by?`<br><span style="font-size:13px;color:var(--mut)">sent by ${esc(v.submitted_by)}</span>`:''}</td><td>${esc(v.note||'')}${v.current?' <span class="tag good">In effect</span>':''}${LR.filter(r=>r.version===v.version).map(r=>`<div class="lrec"><span class="mut13">Meet and confer:</span> ${laborLine(r)}</div>`).join('')}</td><td style="white-space:nowrap"><button data-ver="${v.version}">View</button>${v.version>1&&!SRV.filtered?`<button data-repl="${v.version}" title="Print only the sections this version changed, with an instruction sheet for the binder">Replacement pages</button>`:''}${SRV.can.approve?`<button data-vrev="${v.version}" title="Review reports kept with this version">Reviews</button>`:''}
       ${v.signed?`<br><a href="/api/files/${esc(v.signed)}" target="_blank" rel="noopener">Signed copy</a>`:''}${SRV.can.approve?`<br><button class="linkbtn" data-sign="${v.version}">${v.signed?'Replace signed copy':'Attach signed copy'}</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<p>Nothing has been published yet.</p>'}
     <div class="dfoot"><button class="pri" data-close>Close</button></div>`);
   $('#genBody').querySelectorAll('[data-ver]').forEach(b=>b.onclick=()=>{closeGen();openDoc(SRV.doc.id,{version:+b.dataset.ver})});
+  if($('#hOn'))$('#hOn').onsubmit=async e=>{e.preventDefault();const v=e.target.on.value;try{await api('GET',`/api/docs/${SRV.doc.id}?on=${encodeURIComponent(v)}`);closeGen();await openDoc(SRV.doc.id,{on:v})}catch(x){$('#eHOn').textContent=x.message}};
   $('#genBody').querySelectorAll('[data-repl]').forEach(b=>b.onclick=()=>replacementPages(+b.dataset.repl));
   // RM-10.4: the signed PDF stays with its version.
   $('#genBody').querySelectorAll('[data-sign]').forEach(b=>b.onclick=()=>{const inp=document.createElement('input');inp.type='file';inp.accept='application/pdf,.pdf';
@@ -3698,6 +3718,8 @@ async function route(){
     const ak=/^doc-(\d+)-ack-(\d+)$/.exec(h);
     if(ak){await openAck(+ak[1],+ak[2]);history.replaceState(null,'','#doc-'+ak[1]);return}
     if(ACKING){ACKING=null;ackBar()}
+    const onm=/^doc-(\d+)-on-(\d{4}-\d{2}-\d{2})$/.exec(h);
+    if(onm){await openDoc(+onm[1],{on:onm[2]});if(!SRV||SRV.doc.id!==+onm[1])return;history.replaceState(null,'','#doc-'+onm[1]);return}
     const since=/^doc-(\d+)-since-(\d+)$/.exec(h);
     if(since){await openDoc(+since[1],{view:'published',compare:+since[2]});history.replaceState(null,'','#doc-'+since[1]);return}
     const at=/^doc-(\d+)-at-([\w-]+)(?:\?q=(.+))?$/.exec(h);

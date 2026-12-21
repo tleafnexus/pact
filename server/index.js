@@ -233,6 +233,18 @@ async function nextNumbers(doc, fullReview) {
 }
 const enumLabel = (e, c) => `Edition ${e}, Change ${c}`;
 
+// RM-30: was a memo in effect on day D? From its issue date, until it expired or was decided
+// (adopted, rescinded or its expiry confirmed); a decision takes effect that day.
+const memoOn = (m, D) => !!m.date && m.date <= D && (!m.expires || D <= m.expires) && (!m.closed || D < m.closed);
+// RM-30: the version in effect on day D: the newest one that had taken effect by then
+async function versionOn(doc, D) {
+  const rows = await db('doc_versions').where({ doc_id: doc.id }).select('version', 'effective_on', 'published_at');
+  if (!rows.length) fail(404, 'Nothing has been published yet.');
+  const by = rows.filter(r => vday(r) <= D);
+  if (!by.length) { const first = rows.map(vday).sort()[0]; fail(404, `No version of this document was in effect on ${fmtDay(D)}. The first one in PACT took effect on ${fmtDay(first)}.`); }
+  return Math.max(...by.map(r => r.version));
+}
+const fmtDay = d => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : String(d || ''); };
 async function memosOf(docId) {
   return (await db('memos').where({ doc_id: docId }).orderBy('created_at', 'desc')).map(r => ({ ...JSON.parse(r.data), id: r.id }));
 }
@@ -424,6 +436,14 @@ app.get('/api/docs/:id', wrap(async (req, res) => {
   let chain = null;
   let view = req.query.view === 'published' || !acc.readDraft ? 'published' : cid ? 'change' : 'draft';
   if (req.query.version) view = 'version';
+  // RM-30: in effect on a date
+  let on = null;
+  if (req.query.on !== undefined) {
+    on = String(req.query.on);
+    if (!isDate(on)) fail(400, 'Pick a date.');
+    if (on > today() && !acc.member) fail(400, 'Pick today or an earlier date.');
+    req.query.version = String(await versionOn(doc, on)); view = 'version';
+  }
   let content, version = null, versionInfo = null, base = null, review = null, change = null, conflicts = null;
   if (view === 'draft' || view === 'change') {
     const t = await target(doc, view === 'change' ? cid : null, { open: false });
@@ -472,6 +492,7 @@ app.get('/api/docs/:id', wrap(async (req, res) => {
       submitted_by: acc.readDraft ? nm[doc.submitted_by] || null : undefined, submitted_at: acc.readDraft ? doc.submitted_at : undefined,
       updated_at: acc.readDraft ? doc.updated_at : undefined, updated_by: acc.readDraft ? nm[doc.updated_by] || null : undefined,
       baseline_fixable: acc.approve && view === 'draft' ? await baselineFixable(doc) : undefined },
+    on: on ? { date: on, memos: memos.filter(m => memoOn(m, on)).map(m => m.id) } : undefined,
     view, version, versionInfo, rev: view === 'draft' ? doc.draft_rev : view === 'change' ? change.rev : null, base, review, assignment, change, conflicts,
     union: acc.member || acc.docRole || acc.approve ? await H.unionShop(doc.dept_id) : null,
     agreement: await H.agreementInfo(req, doc, acc),
@@ -489,6 +510,17 @@ app.get('/api/docs/:id', wrap(async (req, res) => {
     suggestions: await suggestionsFor(req, doc, acc, view),
     can_suggest: !!acc.suggest,
   });
+}));
+
+// RM-30: printing or saving a copy as it stood on a date is recorded in the activity log
+app.post('/api/docs/:id/printed-on', wrap(async (req, res) => {
+  const { doc, acc } = await ctxDoc(req, req.params.id);
+  if (!acc.readPublished && !acc.member) fail(403, 'You can’t read this document.');
+  const on = String(req.body.on || '');
+  if (!isDate(on)) fail(400, 'Pick a date.');
+  const v = await versionOn(doc, on);
+  await audit(req, doc.dept_id, 'doc.print_on', `doc:${doc.id}`, { title: doc.title, on, version: v });
+  res.json({ ok: true, version: v });
 }));
 
 app.put('/api/docs/:id/draft', wrap(async (req, res) => {
