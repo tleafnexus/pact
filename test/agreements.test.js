@@ -130,3 +130,15 @@ test('whoever brings agreements in can delete one brought in by mistake; its typ
   assert.equal((await U.lara.c('DELETE', `/api/docs/${wrong}`, { confirm: 'Wrong import' })).status, 200);
   assert.equal((await U.val.c('GET', '/api/agreements')).body.agreements.some(a => a.id === wrong), false);
 });
+
+test('RM-40: folded lists are remembered per person; agreements list under the departments their union covers', async () => {
+  assert.equal((await U.val.c('PUT', '/api/me/prefs', { folds: { [`d${hr}`]: true, 'bad key!': true, d99: 'yes' } })).status, 200);
+  const me = (await U.val.c('GET', '/api/me')).body;
+  assert.deepEqual(me.user.folds, { [`d${hr}`]: true }); assert.equal(me.user.theme, null, 'the theme is left alone');
+  assert.equal((await U.val.c('PUT', '/api/me/prefs', { folds: [1] })).status, 400);
+  assert.equal((await A('PUT', `/api/depts/${ecc}/union`, { union_ids: [mdc] })).status, 200);
+  assert.deepEqual((await U.val.c('GET', '/api/me')).body.depts.find(d => d.id === ecc).union_ids, [mdc]);
+  const list = (await U.val.c('GET', '/api/docs')).body.filter(d => d.type === 'agreement');
+  assert.ok(list.length && list.every(d => d.agr_union_id === mdc));
+  assert.equal(typeof (await U.val.c('GET', '/api/dashboard')).body.needs, 'object');
+});

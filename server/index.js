@@ -54,7 +54,7 @@ async function audit(req, deptId, action, target, detail) {
   if (req.viewAs) detail = { ...(detail || {}), viewing_as: req.viewAs.name };
   await db('audit').insert({ at: now(), user_id: who ? who.id : null, dept_id: deptId || null, action, target: target || null, detail: detail ? JSON.stringify(detail).slice(0, 4000) : null });
 }
-const publicUser = u => ({ id: u.id, username: u.username, name: u.name, is_admin: !!u.is_admin, must_change: !!u.must_change, theme: u.theme || null, email: u.email || '' });
+const publicUser = u => ({ id: u.id, username: u.username, name: u.name, is_admin: !!u.is_admin, must_change: !!u.must_change, theme: u.theme || null, email: u.email || '', folds: (() => { try { return JSON.parse(u.folds || '{}') || {}; } catch (e) { return {}; } })() });
 const docLink = (id, what) => `#doc-${id}${what ? '-' + what : ''}`;
 
 function checkContent(c) {
@@ -309,7 +309,7 @@ async function outsideCount(req, ctx) {
 app.get('/api/me', wrap(async (req, res) => {
   const u = need(req);
   const ctx = await makeCtx(u);
-  const depts = await db('departments').orderBy('code').select('id', 'code', 'name', 'grant_role', 'logo_at', db.raw('case when logo is null then 0 else 1 end as has_logo'));
+  const depts = await db('departments').orderBy('code').select('id', 'code', 'name', 'grant_role', 'logo_at', 'union_ids', db.raw('case when logo is null then 0 else 1 end as has_logo'));
   const county = await db('settings').where({ key: 'county_logo' }).first();
   const pending = await db('access_requests').where({ user_id: u.id, status: 'pending' }).select('dept_id');
   const can = await grantDepts(req);
@@ -322,7 +322,7 @@ app.get('/api/me', wrap(async (req, res) => {
       perms: [...P], roles: [...new Set(ctx.roleIds[d.id] || [])].map(id => R.get(id)).filter(Boolean).map(r => ({ id: r.id, key: r.key, name: r.name })),
       member: mem, role: u.is_admin ? 'admin' : mem ? summary(P) : null, grant: ctx.grants[d.id] || null, pending: pending.some(p => p.dept_id === d.id),
       grant_role: d.grant_role || 'approver', can_grant: can.includes(d.id), requests_waiting: waiting.filter(w => w.dept_id === d.id).length,
-      logo_v: d.has_logo ? d.logo_at : null }; }),
+      logo_v: d.has_logo ? d.logo_at : null, union_ids: (() => { try { return JSON.parse(d.union_ids || '[]'); } catch (e) { return []; } })() }; }),
     requests_waiting: waiting.length, perms: PERMS,
     county_logo_v: county && county.value ? county.updated_at : null,
     view_as: req.viewAs ? { ...req.viewAs, outside: await outsideCount(req, ctx) } : null,
@@ -331,10 +331,20 @@ app.get('/api/me', wrap(async (req, res) => {
 }));
 
 app.put('/api/me/prefs', wrap(async (req, res) => {
-  const u = need(req), theme = req.body.theme;
-  if (!['light', 'dark', null, ''].includes(theme)) fail(400, 'Choose light, dark or automatic.');
-  await db('users').where({ id: u.id }).update({ theme: theme || null });
-  res.json({ ok: true, theme: theme || null });
+  const u = need(req), theme = req.body.theme, folds = req.body.folds, up = {};
+  if (theme !== undefined) {
+    if (!['light', 'dark', null, ''].includes(theme)) fail(400, 'Choose light, dark or automatic.');
+    up.theme = theme || null;
+  }
+  // RM-40: { "d12": true } folds department 12's list; only what the person changed is kept
+  if (folds !== undefined) {
+    if (!folds || typeof folds !== 'object' || Array.isArray(folds)) fail(400, 'Folds must be a list of lists and whether each is folded.');
+    const clean = {};
+    for (const [k, v] of Object.entries(folds).slice(0, 500)) if (/^[\w-]{1,40}$/.test(k) && typeof v === 'boolean') clean[k] = v;
+    up.folds = JSON.stringify(clean);
+  }
+  if (Object.keys(up).length) await db('users').where({ id: u.id }).update(up);
+  res.json({ ok: true, theme: up.theme !== undefined ? up.theme : u.theme || null });
 }));
 
 app.post('/api/me/password', wrap(async (req, res) => {
@@ -366,7 +376,7 @@ app.get('/api/docs', wrap(async (req, res) => {
   need(req);
   const ctx = await makeCtx(req.user);
   const rows = await db('docs').join('departments', 'docs.dept_id', 'departments.id').whereNull('docs.deleted_at')
-    .select('docs.id', 'docs.dept_id', 'docs.title', 'docs.type', 'docs.visibility', 'docs.draft_state', 'docs.published_version', 'docs.updated_at', 'departments.code as dept_code', 'departments.name as dept_name')
+    .select('docs.id', 'docs.dept_id', 'docs.title', 'docs.type', 'docs.visibility', 'docs.draft_state', 'docs.published_version', 'docs.updated_at', 'docs.agr_union_id', 'departments.code as dept_code', 'departments.name as dept_name')
     .orderBy(['departments.code', 'docs.title']);
   const vrows = rows.length ? await db('doc_versions').whereIn('doc_id', rows.map(r => r.id)).select('doc_id', 'version', 'effective_on') : [];
   rows.forEach(d => versionState(d, vrows));

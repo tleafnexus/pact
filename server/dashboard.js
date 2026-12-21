@@ -199,7 +199,12 @@ module.exports = function mount(app, H) {
     if (memosLive.length) cards.push(card('memos', 'Memos in effect', memosLive));
     if (yours.length) cards.push(card('yours', 'Your suggestions', yours));
     if (pinned.length) cards.push(card('pinned', 'Pinned', pinned));
-    res.json({ since, cards, caught_up: !cards.some(c => c.action) });
+    // RM-40: how many things on each document are waiting for this person, for the Documents page
+    const needs = {};
+    for (const it of [...signoff, ...sentBack, ...acks, ...reviews.filter(r => !r.tag || r.tag === 'Overdue'), ...expert, ...reports, ...memoDecide, ...due, ...sugg]) {
+      const m = /^#doc-(\d+)/.exec(it.link || ''); if (m) needs[m[1]] = (needs[m[1]] || 0) + 1;
+    }
+    res.json({ since, cards, caught_up: !cards.some(c => c.action), needs });
   }));
 
   /* ----- pins ----- */

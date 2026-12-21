@@ -111,6 +111,9 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
 .ok{color:var(--goodt);font-size:15px}
 .dl{border-radius:var(--rad);overflow:hidden;margin-bottom:14px;background:var(--card);box-shadow:var(--shadow)}
 .dl .dh{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:10px 14px;background:var(--conc);font-weight:600}
+.dfold{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;flex:1;min-width:0;border:0;background:transparent;padding:4px 0;font:inherit;font-weight:600;color:inherit;text-align:left;cursor:pointer;min-height:32px}.dfold:hover>span:nth-child(2){text-decoration:underline}
+.dfold .car{display:inline-block;width:16px;color:var(--mut);transition:transform .15s}.dl.fold .dfold .car{transform:rotate(-90deg)}.dfold .dcnt{font-weight:400;font-size:14px;color:var(--mut)}
+.dl.fold .dlb{display:none}.dtop{display:flex;align-items:center;gap:6px}.dtop .sp{flex:1}
 .drow{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:13px 16px;border-top:1px solid var(--line);cursor:pointer}
 .drow:hover{background:color-mix(in srgb,var(--conc) 55%,var(--card))}.drow .t{font-weight:600;font-size:17px;flex:1 1 240px}
 .tag{font-size:12px;font-weight:600;padding:2px 8px;border-radius:10px;background:var(--tag);color:var(--tagt);white-space:nowrap}
@@ -148,6 +151,13 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
 #bar .seg button{border:0;border-radius:0}
 #bar .sp{flex:1}
 #status{font-size:13px;opacity:.85}
+.fbox{display:flex;align-items:center;gap:4px;flex:1 1 150px;max-width:360px}.fin{position:relative;flex:1 1 auto;min-width:120px;display:flex}
+.fbox input{flex:1;width:0;min-height:32px;padding:4px 10px;font-size:14px}.fbox button{min-height:32px;padding:2px 8px;background:transparent;color:inherit}.fbox button:disabled{opacity:.4;cursor:default}
+#fcount{position:absolute;right:30px;top:50%;transform:translateY(-50%);font-size:12px;white-space:nowrap;color:var(--mut);pointer-events:none;max-width:80px;overflow:hidden;text-overflow:ellipsis}#fcount:empty{display:none}#fcount.none{color:var(--badt,#a00);font-weight:600}
+::highlight(pf){background:#ffe27a;color:#111}::highlight(pfc){background:#ff9b3d;color:#111}
+input.fhit{box-shadow:inset 0 0 0 2px #e8c33c}input.fcur{box-shadow:inset 0 0 0 3px #ff9b3d}
+@media print{.fbox{display:none}::highlight(pf),::highlight(pfc){background:transparent;color:inherit}}
+
 @media(max-width:1440px){#bar h1 small{display:none}#bar button{padding:6px 10px}}
 </style>
 <div id="top">
@@ -159,6 +169,7 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
   </div>
   <button id="bUndo" title="Undo (Ctrl+Z)">Undo</button>
   <button id="bRedo" title="Redo (Ctrl+Shift+Z)">Redo</button>
+  <div class="fbox" role="search"><span class="fin"><input id="fq" type="search" placeholder="Search this document" aria-label="Search this document (Ctrl+F)" title="Search this document (Ctrl+F). Press Ctrl+F again for the browser’s own find." autocomplete="off"><span id="fcount" role="status" aria-live="polite"></span></span><button id="fprev" title="Previous match (Shift+Enter)" aria-label="Previous match" disabled>↑</button><button id="fnext" title="Next match (Enter)" aria-label="Next match" disabled>↓</button></div>
   <span class="sp"></span>
   <span id="status"></span>
   <button id="bMemos">Memos<span class="badge" id="mBadge" hidden></span></button>
@@ -723,7 +734,7 @@ function banner(id,word){return S.memos.filter(m=>live(m)&&m.targets.includes(id
   ?`<div class="mb lapsed"><span><b>${esc(m.no)}</b> covered this ${word} until ${esc(fmtDate(m.expires))}. It has expired and is waiting for a supervisor's decision.</span><button data-act="viewmemo" data-id="${m.id}">Open memo</button></div>`
   :`<div class="mb"><span><b>${esc(m.no)}</b>${m.title?' · '+esc(m.title):''} (issued ${esc(fmtDate(m.date))}) changes this ${word}. Follow the memo.</span><button data-act="viewmemo" data-id="${m.id}">Open memo</button></div>`).join('')}
 
-const save=()=>{if(SRV){srvSave();return}clearTimeout(saveT);$('#status').textContent='Saving…';saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S));$('#status').textContent='Saved in this browser'}catch(e){$('#status').textContent='Not saved: use Save / load'}},400)};
+const save=()=>{if(typeof F!=='undefined'&&F.q)fAgain();if(SRV){srvSave();return}clearTimeout(saveT);$('#status').textContent='Saving…';saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S));$('#status').textContent='Saved in this browser'}catch(e){$('#status').textContent='Not saved: use Save / load'}},400)};
 // Undo covers the document text; memos are saved separately and are not undone.
 const body=()=>{const o={...S};delete o.memos;return JSON.stringify(o)};
 const snap=()=>{if(RO())return;hist.push(body());if(hist.length>100)hist.shift();fut=[]};
@@ -809,7 +820,7 @@ function itemsHTML(items,d,cm){return items.map((it,i)=>`<div class="item" data-
   <div class="row${cm?' cmp':''}"><span class="grip" draggable="true" data-k="item" data-id="${it.id}">⠿</span><span class="num">${marker(d,i)}</span>${og(it.id,it.text,cm)}${ta(it.id,it.text,'List item')}
   ${tools(it.id,`<button data-act="out" data-id="${it.id}" title="Outdent (Shift+Tab)" aria-label="Outdent">←</button><button data-act="in" data-id="${it.id}" title="Indent (Tab)" aria-label="Indent">→</button><button data-act="addafter" data-id="${it.id}" title="Add item below" aria-label="Add item below">+</button>`)}</div>
   ${rsgNote(it.id)}${itemsHTML(it.items,d+1,cm)}</div>`).join('')}
-function renderMain(){refMap();
+function renderMain(){refMap();fAgain();
   const si=S.secs.findIndex(s=>s.id===sel),s=S.secs[si];
   if(!s){$('#main').innerHTML='<p class="empty">No sections yet. Add one from the outline.</p>';return}
   $('#main').innerHTML=`<div class="sechead"><span class="lab">${secLab(si)}</span><input data-f="title" data-id="${s.id}" value="${esc(s.title)}" placeholder="Section title" aria-label="Section title">
@@ -1129,7 +1140,7 @@ function toTopPaint(){const b=$('#toTop');if(!b)return;const pv=$('#pv');
 document.addEventListener('scroll',()=>toTopPaint(),{capture:true,passive:true});
 document.addEventListener('click',e=>{if(e.target.id!=='toTop'&&!e.target.closest('.tocl a'))return;e.preventDefault();const t=topTarget();if(!t)return;
   t.scrollIntoView({block:'start'});t.setAttribute('tabindex','-1');t.focus({preventScroll:true})});
-function renderPreview(){refMap();setTimeout(toTopPaint,0);
+function renderPreview(){refMap();setTimeout(toTopPaint,0);fAgain();
   $('#pgdWrap').hidden=!SRV;if($('#pgdOn')&&$('#pgdOn').checked){clearTimeout(renderPreview.t);renderPreview.t=setTimeout(()=>showPaged(true),400)}document.documentElement.style.setProperty('--pf',FONTS[S.meta.font]||FONTS.arial);
   const v=$('#pvSel').value||'all';
   $('#pvSel').innerHTML=`<option value="all">Whole manual</option>`+S.secs.map((s,si)=>`<option value="${s.id}">${s.pre?'Preamble':'Section '+roman(secNum(si))}: ${s.placeholder?'Restricted':esc(s.title)}</option>`).join('');
@@ -1420,6 +1431,91 @@ function goTo(id){const s=secOf(id);if(!s)return;sel=s.id;const tu=s.subs.find(u
     const p=document.getElementById('r-'+id);if(p){p.scrollIntoView({block:'start'});p.classList.remove('flash');void p.offsetWidth;p.classList.add('flash')}return}
   const el=document.querySelector(`#main [data-k][data-id="${id}"]`)||document.querySelector(`#main [data-id="${id}"]`);
   if(el){el.scrollIntoView({block:'center'});const h=el.querySelector(':scope>.row,:scope>.subhead')||el;h.classList.remove('flash');void h.offsetWidth;h.classList.add('flash')}}
+/* ----- RM-37: search within a document ----- */
+// Matches are found in the document itself (so folded subsections and other sections count too),
+// then painted on the page with the CSS Highlight API, which leaves the text and the editor untouched.
+var F={q:'',re:null,words:false,hits:[],i:-1,part:null,t:null};
+const fEsc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const fBox=document.createElement('div');
+function fPlain(t){fBox.innerHTML=fmt(toLabel(String(t||'')));return fBox.textContent}
+function fUnits(){const U=[];refMap();
+  for(const s of S.secs){if(s.placeholder)continue;U.push({id:s.id,sec:s,kind:'sect',t:s.title||''});
+    for(const u of s.subs){if(u.placeholder)continue;U.push({id:u.id,sec:s,sub:u,kind:'subt',t:u.title||''});
+      const w=(its,b)=>(its||[]).forEach(it=>{U.push({id:it.id,sec:s,sub:u,kind:'item',t:fPlain(it.text)});w(it.items)});
+      for(const b of u.blocks){U.push({id:b.id,sec:s,sub:u,kind:'blk',t:fPlain(b.text)});w(b.items)}}}
+  return U}
+// Numbers people type: 5, 5.2, 5.2.1, 5.2.1 C (SOPs); 13, 13.1, 13.1.2, Article 13, Appendix G (agreements)
+const fKey=l=>{l=String(l).replace(/\s+/g,'').toLowerCase();const m=/^(\d[\d.]*?)\.?([a-z].*)?$/.exec(l);return m?m[1]+(m[2]||'').replace(/\./g,''):l};
+function fPart(q){const k=fKey(q);if(!/^(\d|article|appendix|section)/.test(k))return null;const M=new Map(),put=(l,id)=>{if(l&&!M.has(fKey(l)))M.set(fKey(l),id)};
+  if(AGR()){S.secs.forEach(s=>{if(s.placeholder)return;if(s.num){put(s.num,s.id);put(agrName(s),s.id)}
+      s.subs.forEach(u=>{if(u.num)put(`${s.num}.${u.num}`,u.id);u.blocks.forEach(b=>{if(b.num)put(b.num,b.id);const w=its=>(its||[]).forEach(it=>{if(it.num)put(it.num,it.id);w(it.items)});w(b.items)})})})}
+  else{refMap();S.secs.forEach((s,si)=>{if(!s.pre&&!s.placeholder){put(String(secNum(si)),s.id);put('section'+roman(secNum(si)),s.id);put('section'+secNum(si),s.id)}});XL.forEach(x=>put(x.l,x.id))}
+  return M.get(k)||null}
+function fRun(keep){const v=$('#fq').value.replace(/\s+/g,' ').trim();F.q=v;F.part=null;F.hits=[];F.i=-1;F.re=null;F.words=false;
+  if(!v){fPaint();fCount();return}
+  F.part=fPart(v);
+  const U=fUnits(),find=re=>{const H=[];for(const u of U){const n=(u.t.match(re)||[]).length;for(let k=0;k<n;k++)H.push({u,k})}return H};
+  F.re=new RegExp(fEsc(v).replace(/ /g,'\\s+'),'gi');F.hits=find(F.re);
+  // nothing for the exact words in that order: show each word (as when arriving from the home page search)
+  const ws=v.split(' ').filter(w=>w.length>1);
+  if(!F.hits.length&&ws.length>1){F.re=new RegExp(ws.map(fEsc).join('|'),'gi');F.hits=find(F.re);F.words=F.hits.length>0}
+  if(F.part){fJump(F.part);F.i=-1;fPaint();fCount();return}
+  if(F.hits.length){const at=keep&&F.hits.findIndex(h=>h.u.id===keep||h.u.sub&&h.u.sub.id===keep);F.i=at>0?at:0;fShow()}else{fPaint();fCount()}}
+function fCount(){const c=$('#fcount');if(!c)return;const n=F.hits.length;
+  c.textContent=!F.q?'':F.part?`At ${F.q}`:n?`${F.i+1}/${n}`:'None';c.setAttribute('aria-label',!F.q?'':F.part?`Went to ${F.q}`:n?`Match ${F.i+1} of ${n}`:'No matches');
+  c.title=F.part&&n?`Went to ${F.q}. Enter goes through the ${n} place${n>1?'s':''} it’s mentioned.`:F.words?'No match for those words together; showing each word.':'';$('#fq').style.paddingRight=F.q?(c.offsetWidth+34)+'px':'';
+  c.classList.toggle('none',!!F.q&&!n&&!F.part);$('#fprev').disabled=$('#fnext').disabled=!n}
+// unfold what the match is in: the section in the editor, its subsection, or the section shown in the reading view
+function fReveal(u){
+  if(mode==='edit'){let ch=false;if(sel!==u.sec.id){sel=u.sec.id;ch=true}
+    if(u.sub&&u.kind!=='subt'&&EC.has(u.sub.id)){EC.delete(u.sub.id);saveCollapse();ch=true}
+    if(ch){renderOutline();renderMain()}}
+  else{const v=$('#pvSel').value;if(v!=='all'&&v!==u.sec.id){$('#pvSel').value=u.sec.id;renderPreview()}}}
+function fJump(id){const s=secOf(id);if(!s)return;const u=s.subs.find(x=>x.id===id||JSON.stringify(x).includes(`"id":"${id}"`));
+  fReveal({sec:s,sub:u,kind:u&&u.id!==id?'blk':'subt'});
+  const el=mode==='edit'?(document.querySelector(`#main [data-k][data-id="${id}"]`)||document.querySelector(`#main [data-id="${id}"]`)):(AGR()&&s.id===id?document.getElementById('n-'+id):document.getElementById('r-'+id));
+  if(el){el.scrollIntoView({block:mode==='edit'?'center':'start'});el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}}
+// the elements that show a part's own text in the current view
+function fEls(u){const q=(r,s)=>r?r.querySelector(s):null,one=e=>e?[e]:[];
+  if(mode==='edit')return[...document.querySelectorAll(u.kind==='sect'||u.kind==='subt'?`#main input[data-f=title][data-id="${u.id}"]`:`#main .rt[data-f=text][data-id="${u.id}"]`)];
+  if(AGR()){if(u.kind==='sect')return one(document.getElementById('n-'+u.id));if(u.kind==='subt')return one(document.querySelector(`h3.agrs[id="r-${u.id}"]`))}
+  if(u.kind==='sect'){const f=u.sec.subs.find(x=>!x.placeholder);return one(q(f&&document.getElementById('r-'+f.id),'.hd .sec,.hd.minimal .k,.hd .l2'))}
+  const e=document.getElementById('r-'+u.id);
+  if(u.kind==='subt')return one(q(e,'.hd .t,.hd .l3'));
+  if(u.kind==='blk')return one(q(e,e&&e.classList.contains('pp')?':scope>div>p':e&&e.classList.contains('ph')?':scope>span':':scope>p'));
+  return one(q(e,':scope>span:nth-of-type(2)'))}
+const F_SKIP='ol,ul,button,.agn,.pn,.sgb,.rsg,.hd b,.pic,figure';
+function fRanges(el){const W=document.createTreeWalker(el,NodeFilter.SHOW_TEXT,{acceptNode:n=>{const p=n.parentElement;return p&&p!==el&&p.closest(F_SKIP)&&el.contains(p.closest(F_SKIP))?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT}});
+  const N=[];let s='',n;while((n=W.nextNode())){N.push([n,s.length]);s+=n.data}
+  const at=i=>{let j=N.length-1;while(j>0&&N[j][1]>i)j--;return[N[j][0],i-N[j][1]]},out=[];F.re.lastIndex=0;let m;
+  while(N.length&&(m=F.re.exec(s))){if(!m[0].length){F.re.lastIndex++;continue}const r=document.createRange(),a=at(m.index),b=at(m.index+m[0].length-1);r.setStart(a[0],a[1]);r.setEnd(b[0],b[1]+1);out.push(r)}
+  return out}
+function fPaint(){document.querySelectorAll('.fhit,.fcur').forEach(e=>e.classList.remove('fhit','fcur'));
+  const HL=window.Highlight&&CSS.highlights,all=[],cur=[],c=F.hits[F.i];let curEl=null;
+  if(F.re){const seen=new Set();for(const h of F.hits){if(seen.has(h.u))continue;seen.add(h.u);
+    for(const el of fEls(h.u)){if(el.tagName==='INPUT'){el.classList.add(c&&c.u===h.u?'fcur':'fhit');if(c&&c.u===h.u)curEl=el;continue}
+      fRanges(el).forEach((r,k)=>{if(c&&c.u===h.u&&k===Math.min(c.k,999)){cur.push(r);curEl=r}else all.push(r)});
+      if(c&&c.u===h.u&&!curEl)curEl=el}}}
+  if(HL){CSS.highlights.set('pf',new Highlight(...all));CSS.highlights.set('pfc',new Highlight(...cur))}
+  return curEl}
+function fShow(){const h=F.hits[F.i];if(!h)return;fReveal(h.u);const t=fPaint();fCount();
+  const el=t&&(t.nodeType===1?t:(t.startContainer.parentElement));if(el)el.scrollIntoView({block:'center'});
+  if(t&&!HLok()&&el){el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}}
+const HLok=()=>!!(window.Highlight&&CSS.highlights);
+function fStep(d){if(!F.hits.length)return;F.part=null;F.i=(F.i+d+F.hits.length)%F.hits.length;fShow()}
+function fClear(){$('#fq').value='';F.q='';F.hits=[];F.i=-1;F.re=null;F.part=null;fPaint();fCount()}
+// after the page is drawn again (typing in the editor, switching views), recount and repaint
+function fAgain(){if(typeof F==='undefined'||!F.q)return;clearTimeout(F.t);F.t=setTimeout(()=>{const c=F.hits[F.i];const was=c?{id:c.u.id,k:c.k}:null;
+  const v=F.q,re=F.re;F.hits=[];const U=fUnits();for(const u of U){const n=(u.t.match(re)||[]).length;for(let k=0;k<n;k++)F.hits.push({u,k})}
+  F.i=was?Math.max(0,F.hits.findIndex(h=>h.u.id===was.id&&h.k===was.k)):F.part?-1:0;if(F.i>=F.hits.length)F.i=F.hits.length-1;fPaint();fCount()},120)}
+(function(){const q=$('#fq');let t=null;
+  q.oninput=()=>{clearTimeout(t);t=setTimeout(()=>fRun(),200)};
+  q.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(t);if(F.q!==q.value.replace(/\s+/g,' ').trim())fRun();else fStep(e.shiftKey?-1:1)}else if(e.key==='Escape'){e.preventDefault();fClear();q.blur()}};
+  $('#fprev').onclick=()=>fStep(-1);$('#fnext').onclick=()=>fStep(1);
+  // Ctrl+F (Cmd+F) opens PACT's search while a document is open; again from the box, the browser's own
+  document.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||e.key.toLowerCase()!=='f')return;
+    if($('#bar').style.display==='none'||$('#shell').classList.contains('on')||document.querySelector('.ov.open'))return;
+    if(document.activeElement===q)return;e.preventDefault();q.focus();q.select()})})();
 $('#pages').addEventListener('click',e=>{const g=e.target.closest('[data-asg]');if(g&&SRV){const a=SRV.asg.find(x=>x.id==g.dataset.asg);if(a)viewReport(a,closeGen)}});
 $('#pages').addEventListener('click',e=>{const w=e.target.closest('[data-wc]');if(w){e.preventDefault();const el=document.getElementById('wc-'+w.dataset.wc);
   if(el){el.scrollIntoView({block:'center'});el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}return}});
@@ -2126,36 +2222,45 @@ async function viewHome(){
   const [docs,me,DB]=await Promise.all([api('GET','/api/docs'),api('GET','/api/me').catch(()=>ME),api('GET','/api/dashboard').catch(()=>({cards:[],caught_up:true}))]);ME=me;
   // Your own departments first, the most you can do first; then departments you have read access to;
   // then every other department once, with whatever it publishes to everyone.
-  const listOf=dp=>docs.filter(d=>d.dept_id===dp.id);
+  // RM-39.8: an agreement also shows under each department its union covers
+  const listOf=dp=>docs.filter(d=>d.dept_id===dp.id||(d.type==='agreement'&&d.agr_union_id&&(dp.union_ids||[]).includes(d.agr_union_id)));
+  // RM-40: lists fold; your own departments start unfolded, the rest folded, and PACT remembers what you change
+  const FO={...(ME.user.folds||{})},NEED=DB.needs||{};
+  const folded=(dp,def)=>('d'+dp.id) in FO?FO['d'+dp.id]:def;
   const mine=ME.depts.filter(d=>d.member).sort((a,b)=>(b.perms||[]).length-(a.perms||[]).length||a.code.localeCompare(b.code));
   const granted=ME.depts.filter(d=>!mine.includes(d)&&d.grant);
   const outside=ME.depts.filter(d=>!mine.includes(d)&&!d.grant);
-  const deptBox=(dp,tag,btn,empty)=>`<div class="dl"><div class="dh"><span>${esc(dp.code)} · ${esc(dp.name)}</span><span class="row2">${tag}${btn}</span></div>
-    ${listOf(dp).map(row).join('')||`<div class="drow" style="cursor:default;color:var(--mut)">${empty}</div>`}</div>`;
-  const row=d=>`<div class="drow" data-doc="${d.id}" role="link" tabindex="0"><span class="t">${esc(d.title)}</span>
-    <span class="tag">${esc(typeLabel(d.type))}</span>${d.visibility==='department'?'<span class="tag dept">Department only</span>':''}
+  const deptBox=(dp,tag,btn,empty,def)=>{const L=listOf(dp),f=folded(dp,def),w=L.reduce((n,d)=>n+(NEED[d.id]||0),0);
+    return`<div class="dl${f?' fold':''}" data-fk="d${dp.id}"><div class="dh"><button type="button" class="dfold" aria-expanded="${!f}" aria-controls="dlb${dp.id}"><span class="car" aria-hidden="true">▾</span><span>${esc(dp.code)} · ${esc(dp.name)}</span><span class="dcnt">${L.length?`${L.length} document${L.length>1?'s':''}`:'No documents'}</span>${w?`<span class="tag warn">${w} waiting for you</span>`:''}</button><span class="row2">${tag}${btn}</span></div>
+    <div class="dlb" id="dlb${dp.id}">${L.map(d=>row(d,dp)).join('')||`<div class="drow" style="cursor:default;color:var(--mut)">${empty}</div>`}</div></div>`};
+  const row=(d,dp)=>`<div class="drow" data-doc="${d.id}" role="link" tabindex="0"><span class="t">${esc(d.title)}</span>
+    <span class="tag">${esc(typeLabel(d.type))}</span>${dp&&d.dept_id!==dp.id?`<span class="tag" title="Kept by ${esc(d.dept_name)}; listed here because it covers this department’s union">From ${esc(d.dept_code)}</span>`:''}${NEED[d.id]?`<span class="tag warn">${NEED[d.id]} waiting for you</span>`:''}${d.visibility==='department'?'<span class="tag dept">Department only</span>':''}
     ${d.published_version?`<span class="tag good">Published v${d.published_version}</span>`:'<span class="tag">Not published</span>'}
     ${d.can.readDraft&&d.draft_state==='submitted'?'<span class="tag warn">Waiting for approval</span>':''}${d.open_memos?`<span class="tag">${d.open_memos} memo${d.open_memos>1?'s':''}</span>`:''}</div>`;
   showShell(`${topBar()}<div class="sh-main">
   <div class="hsearch"><input id="hq" type="search" placeholder="Search every document you can read: titles and text" aria-label="Search documents" autocomplete="off"><div id="hres" role="region" aria-live="polite"></div></div>
   ${DB.caught_up?`<p class="caught">You’re all caught up.${DB.cards.length?'':' Nothing is waiting for you.'}</p>`:''}
   ${DB.cards.length?`<div class="cards">${DB.cards.map(dashCard).join('')}</div>`:''}
-  <h2>Documents</h2><p class="lede">Published documents that are open to everyone can be read by anyone with a PACT account. Drafts, department-only documents and department-only sections stay inside their department.</p>
+  <div class="dtop"><h2>Documents</h2><span class="sp"></span><button type="button" class="mini" data-folds="1">Fold all</button><button type="button" class="mini" data-folds="0">Unfold all</button></div><p class="lede">Published documents that are open to everyone can be read by anyone with a PACT account. Drafts, department-only documents and department-only sections stay inside their department.</p>
   ${mine.length?`<h3>${mine.length>1?'Your departments':'Your department'}</h3>`:''}
-  ${mine.map(dp=>deptBox(dp,`<span class="tag">${esc(roleList(dp))||'Member'}</span>`,hasP(dp,'edit')?`<button data-new="${dp.id}">+ New document</button>`:'','No documents yet.')).join('')}
-  ${granted.length?`<h3>Read access</h3>${granted.map(dp=>deptBox(dp,`<span class="tag">${dp.grant==='restricted'?'Read access, including department-only parts':'Read access'}</span>`,'','Nothing published yet.')).join('')}`:''}
+  ${mine.map(dp=>deptBox(dp,`<span class="tag">${esc(roleList(dp))||'Member'}</span>`,hasP(dp,'edit')?`<button data-new="${dp.id}">+ New document</button>`:'','No documents yet.',false)).join('')}
+  ${granted.length?`<h3>Read access</h3>${granted.map(dp=>deptBox(dp,`<span class="tag">${dp.grant==='restricted'?'Read access, including department-only parts':'Read access'}</span>`,'','Nothing published yet.',true)).join('')}`:''}
   ${outside.length?`<h3>Other departments</h3><p class="lede">Documents they publish for everyone are listed here. Need to read the rest, for example as a union representative? Ask for read-only access, and that department decides.</p>
-    ${outside.map(dp=>deptBox(dp,'',dp.pending?'<span class="tag warn">Request sent</span>':`<button data-req="${dp.id}">Request read access</button>`,'Nothing published for everyone.')).join('')}`:''}
+    ${outside.map(dp=>deptBox(dp,'',dp.pending?'<span class="tag warn">Request sent</span>':`<button data-req="${dp.id}">Request read access</button>`,'Nothing published for everyone.',true)).join('')}`:''}
   </div>`);
   $('#shell').querySelectorAll('[data-doc]').forEach(r=>{r.onclick=()=>location.hash='doc-'+r.dataset.doc;r.onkeydown=e=>{if(e.key==='Enter')r.click()}});
   $('#shell').querySelectorAll('[data-new]').forEach(b=>b.onclick=()=>newDocDialog(+b.dataset.new));
+  const saveFolds=()=>{ME.user.folds=FO;api('PUT','/api/me/prefs',{folds:FO}).catch(()=>{})};
+  const setFold=(box,f)=>{box.classList.toggle('fold',f);box.querySelector('.dfold').setAttribute('aria-expanded',String(!f));FO[box.dataset.fk]=f};
+  $('#shell').querySelectorAll('.dfold').forEach(b=>b.onclick=()=>{const box=b.closest('.dl');setFold(box,!box.classList.contains('fold'));saveFolds()});
+  $('#shell').querySelectorAll('[data-folds]').forEach(b=>b.onclick=()=>{$('#shell').querySelectorAll('.dl[data-fk]').forEach(x=>setFold(x,b.dataset.folds==='1'));saveFolds()});
   $('#shell').querySelectorAll('[data-req]').forEach(b=>b.onclick=()=>requestDialog(ME.depts.find(d=>d.id===+b.dataset.req)));
   $('#shell').querySelectorAll('[data-all]').forEach(b=>b.onclick=()=>{const c=b.closest('.card');c.querySelectorAll('li[hidden]').forEach(x=>x.hidden=false);b.remove()});
   // search as you type
   let sT=null,sQ='';const q=$('#hq'),out=$('#hres');
   q.oninput=()=>{clearTimeout(sT);sT=setTimeout(async()=>{const v=q.value.trim();sQ=v;if(v.length<2){out.innerHTML='';return}
     try{const r=await api('GET','/api/search?q='+encodeURIComponent(v));if(sQ!==v)return;
-      out.innerHTML=r.hits.length?`<div class="dl">${r.hits.map(h=>`<a class="drow shit" href="${esc(h.link)}"><span class="t">${esc(h.doc_title)}${h.where&&h.where!=='Title'?` <span class="mut13">${esc(h.where)}</span>`:''}${h.where==='Title'?'':`<br><span class="mut13">${hiWords(h.text,v)}</span>`}</span><span class="tag">${esc(h.dept)}</span></a>`).join('')}</div>${r.more?'<p class="mut13">More matches than shown: add another word to narrow it down.</p>':''}`:'<p class="mut13">Nothing found in the documents you can read.</p>'}catch(x){out.textContent=x.message}},250)};
+      out.innerHTML=r.hits.length?`<div class="dl">${r.hits.map(h=>`<a class="drow shit" href="${esc(h.link+(h.link.includes('-at-')?'?q='+encodeURIComponent(v):''))}"><span class="t">${esc(h.doc_title)}${h.where&&h.where!=='Title'?` <span class="mut13">${esc(h.where)}</span>`:''}${h.where==='Title'?'':`<br><span class="mut13">${hiWords(h.text,v)}</span>`}</span><span class="tag">${esc(h.dept)}</span></a>`).join('')}</div>${r.more?'<p class="mut13">More matches than shown: add another word to narrow it down.</p>':''}`:'<p class="mut13">Nothing found in the documents you can read.</p>'}catch(x){out.textContent=x.message}},250)};
   q.onkeydown=e=>{if(e.key==='Escape'){q.value='';out.innerHTML=''}};
 }
 // RM-25: one dashboard card. The first few items show; "Show all" opens the rest.
@@ -2741,7 +2846,7 @@ const alert2=e=>gen(`<h2>That didn’t work</h2><p>${esc(e.message)}</p><div cla
 
 /* ----- documents ----- */
 let saving=false,dirty=false,blocked=false;
-async function openDoc(id,opt={}){if(!SRV||SRV.doc.id!==id)FLASH=null;
+async function openDoc(id,opt={}){if(!SRV||SRV.doc.id!==id){FLASH=null;fClear()}
   if(SRV&&SRV.doc.id!==id)await flushSave();
   const q=opt.version?`?version=${opt.version}`:opt.view==='published'?'?view=published':opt.change?`?change=${opt.change}`:'';
   let d;try{d=await api('GET',`/api/docs/${id}${q}`)}catch(x){showShell(`${topBar()}<div class="sh-main"><h2>Can’t open that document</h2><p class="lede">${esc(x.message)}</p><button data-go="home">Back to documents</button></div>`);return}
@@ -3595,9 +3700,10 @@ async function route(){
     if(ACKING){ACKING=null;ackBar()}
     const since=/^doc-(\d+)-since-(\d+)$/.exec(h);
     if(since){await openDoc(+since[1],{view:'published',compare:+since[2]});history.replaceState(null,'','#doc-'+since[1]);return}
-    const at=/^doc-(\d+)-at-([\w-]+)$/.exec(h);
+    const at=/^doc-(\d+)-at-([\w-]+)(?:\?q=(.+))?$/.exec(h);
     if(at){const id=+at[1];await openDoc(id,{view:'published'});if(!SRV||SRV.doc.id!==id)await openDoc(id);history.replaceState(null,'','#doc-'+id);
-      if(SRV&&SRV.doc.id===id)setTimeout(()=>{if(mode!=='prev')setMode('prev');goTo(at[2])},150);return}
+      // RM-37.4: from the home page search, the same words go in the document's search box
+      if(SRV&&SRV.doc.id===id)setTimeout(()=>{if(mode!=='prev')setMode('prev');goTo(at[2]);if(at[3]){try{$('#fq').value=decodeURIComponent(at[3])}catch(e){$('#fq').value=at[3]}fRun(at[2])}},150);return}
     const m=/^doc-(\d+)(?:-c(\d+))?(?:-(report|reviews|people|expert))?$/.exec(h);
     if(m){const cid=m[2]?+m[2]:null;m.splice(2,1);
       if(!SRV||SRV.doc.id!==+m[1]||$('#shell').classList.contains('on')||(cid?!(CV()&&SRV.change.id===cid):(m[2]&&SRV.view!==(m[2]==='expert'?'published':'draft'))))await openDoc(+m[1],cid?{change:cid}:m[2]==='expert'?{view:'published'}:m[2]?{view:'draft'}:{});

@@ -610,6 +610,10 @@ const migrations = [
     });
     await k('doc_types').insert({ key: 'agreement', name: 'Agreement', visibility: 'all', template: null, dept_id: null, retired: false, builtin: true, created_at: new Date().toISOString() });
   },
+  // RM-40: which lists on the Documents page each person has folded or unfolded
+  async function listFolds(k) {
+    await k.schema.alterTable('users', t => { t.text('folds').nullable(); });
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.
