@@ -536,16 +536,16 @@ test('RM-21.8: who has access, by person and by document, and the CSV for audits
   const csv = await fetch(`${base}/api/admin/access.csv?dept=${trn}`, { headers: { cookie: (await (async () => { const r = await fetch(`${base}/api/login`, { method: 'POST', headers: { 'X-PACT': '1', 'content-type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: 'longenough1' }) }); return r.headers.get('set-cookie').split(';')[0]; })()) } });
   assert.match(csv.headers.get('content-type'), /text\/csv/);
   const text = await csv.text();
-  assert.match(text, /^\ufeff?Person,Username,Email,Account,Department,Document,Access/);
-  assert.match(text, /Keith QA,keith,,active,TRN,Training Guide,subject-matter expert,2 subsections,direct/);
-  assert.match(text, /Sam Sheriff,sam,,active,TRN,,Editor,,group “Shift supervisors”/);
+  assert.match(text, /^\ufeff?Person,Last name,First name,Username,Email,Account,Department,Document,Access/);
+  assert.match(text, /Keith QA,QA,Keith,keith,,active,TRN,Training Guide,subject-matter expert,2 subsections,direct/);
+  assert.match(text, /Sam Sheriff,Sheriff,Sam,sam,,active,TRN,,Editor,,group “Shift supervisors”/);
   assert.ok(!/OPS/.test(text.split('\n').filter(l => l.startsWith('Sam')).join('')), 'only TRN rows');
   assert.ok((await A('GET', '/api/audit')).body.some(a => a.action === 'access.export'));
 });
 
 test('RM-21.8: bulk adding people to a department, and bulk role changes', async () => {
   await A('PUT', `/api/admin/users/${U.pete.id}`, { email: 'pete@county.gov' });
-  const text = 'name,email,role\n"Nora New",nora@county.gov,editor\nPete Peer,PETE@county.gov,\nBad Email,not-an-email\n=Evil,evil@county.gov,';
+  const text = 'name,email,role\n"Nora New",nora@county.gov,editor\nPete Peer,PETE@county.gov,\nBad Email,not-an-email\n=Evil Doer,evil@county.gov,';
   const pv = await A('POST', `/api/admin/depts/${ops}/bulk`, { text, role: 'viewer', preview: true });
   assert.equal(pv.status, 200, JSON.stringify(pv.body));
   assert.deepEqual(pv.body.results.map(r => r.status), ['new', 'added', 'error', 'new']);

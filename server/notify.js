@@ -12,6 +12,7 @@
 const crypto = require('crypto');
 const { db } = require('./db');
 const cfg = require('./cfg');
+const NM = require('./names');
 const { today, makeCtx, docAccess, roleMap } = require('./access');
 
 let nodemailer = null;
@@ -143,7 +144,7 @@ async function flushMail() {
       const to = u ? await addressesFor(u, n.cat, !!n.security) : [];
       if (!to.length) { await db('notifications').where({ id: n.id }).update({ mailed: 'no' }); continue; }
       try {
-        await sendMail(to, n.title, [cfg.fill(cfg.get('mail_greeting'), { name: u.name }), n.title + (/[.!?]$/.test(n.title) ? '' : '.')], n.link);
+        await sendMail(to, n.title, [cfg.fill(cfg.get('mail_greeting'), { name: NM.greet(u) }), n.title + (/[.!?]$/.test(n.title) ? '' : '.')], n.link);
         await db('notifications').where({ id: n.id }).update({ mailed: 'sent', mailed_at: now() });
       } catch (e) {
         const tries = n.mail_tries + 1;
@@ -167,7 +168,7 @@ async function sendDigests(d = new Date()) {
     const to = u ? [...new Set((await Promise.all(cats.map(c => addressesFor(u, c, false)))).flat())] : [];
     if (unread.length && to.length) {
       try {
-        await sendMail(to, `${unread.length} new notice${unread.length > 1 ? 's' : ''}`, [cfg.fill(cfg.get('mail_greeting'), { name: u.name }), cfg.get('digest_intro'), ...unread.slice(0, 40).map(r => '• ' + r.title), unread.length > 40 ? `…and ${unread.length - 40} more.` : ''].filter(Boolean), '#notifications');
+        await sendMail(to, `${unread.length} new notice${unread.length > 1 ? 's' : ''}`, [cfg.fill(cfg.get('mail_greeting'), { name: NM.greet(u) }), cfg.get('digest_intro'), ...unread.slice(0, 40).map(r => '• ' + r.title), unread.length > 40 ? `…and ${unread.length - 40} more.` : ''].filter(Boolean), '#notifications');
       } catch (e) { console.error('digest:', e.message); continue; }
     }
     await db('notifications').whereIn('id', list.map(r => r.id)).update({ mailed: unread.length && to.length ? 'sent' : 'no', mailed_at: now() });

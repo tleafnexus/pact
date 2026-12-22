@@ -132,7 +132,7 @@ function mount(app, H) {
     const reqs = await db('ack_reqs').where({ doc_id: doc.id }).orderBy('id', 'desc');
     const out = [];
     for (const rq of reqs) {
-      const ppl = await db('ack_people').join('users', 'users.id', 'ack_people.user_id').where({ req_id: rq.id }).orderBy('users.name')
+      const ppl = await db('ack_people').join('users', 'users.id', 'ack_people.user_id').where({ req_id: rq.id }).orderBy('users.last_name').orderBy('users.first_name')
         .select('users.id', 'users.name', 'users.username', 'users.active', 'ack_people.acked_at', 'ack_people.acked_name', 'ack_people.added_at', 'ack_people.why', 'ack_people.due_on');
       const by = await db('users').where({ id: rq.created_by }).first();
       out.push({ id: rq.id, version: rq.version, label: rq.label, due_on: rq.due_on, created_at: rq.created_at, by: by ? by.name : '', who: await whoText(doc, J(rq.who, {})),

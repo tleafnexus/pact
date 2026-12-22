@@ -85,7 +85,7 @@ function mount(app, H) {
     const rules = (await db('retention_rules').orderBy('id')).map(r => ({ ...ruleOut(r), text: ruleText(r) }));
     const types = await db('doc_types').whereNull('dept_id').orderBy('id').select('key', 'name', 'retention_rule_id', 'retired');
     const depts = await db('departments').orderBy('code').select('id', 'code', 'name', 'records_liaison');
-    const users = await db('users').where({ active: true }).orderBy('name').select('id', 'name');
+    const users = await db('users').where({ active: true }).orderBy('last_name').orderBy('first_name').select('id', 'name');
     const holds = await db('legal_holds').join('docs', 'docs.id', 'legal_holds.doc_id').whereNull('legal_holds.lifted_at').orderBy('legal_holds.placed_at', 'desc')
       .select('legal_holds.*', 'docs.title');
     const nm = await names(holds.map(h => h.placed_by));

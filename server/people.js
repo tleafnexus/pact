@@ -4,6 +4,7 @@
 // made in access.js; this file only checks what docAccess() says.
 const { db } = require('./db');
 const cfg = require('./cfg');
+const NM = require('./names');
 const { makeCtx, docAccess, today, live, running, covers, J, can, isMember, deptPerms, deptsWith, roleMap } = require('./access');
 const { PERMS } = require('./perms');
 const N = require('./notify');
@@ -574,7 +575,7 @@ module.exports = function mount(app, H) {
      and shares, so many people get them in one step. ad_group records the AD group it stands for,
      ready for county single sign-on (RM-02) to keep the members in step. */
   async function groupOut(g) {
-    const mem = await db('group_members').join('users', 'users.id', 'group_members.user_id').where({ group_id: g.id }).orderBy('users.name').select('users.id', 'users.name', 'users.username', 'users.active');
+    const mem = await db('group_members').join('users', 'users.id', 'group_members.user_id').where({ group_id: g.id }).orderBy('users.last_name').orderBy('users.first_name').select('users.id', 'users.name', 'users.username', 'users.active');
     const R = await roleMap();
     const roles = (await db('group_roles').join('departments', 'departments.id', 'group_roles.dept_id').where({ group_id: g.id }).select('group_roles.dept_id', 'group_roles.role_id', 'departments.code'))
       .map(r => ({ ...r, role: R.get(r.role_id) ? R.get(r.role_id).name : '' }));
@@ -690,7 +691,7 @@ module.exports = function mount(app, H) {
   }
   // Everyone who can see, edit or approve one document, and why.
   async function accessOfDoc(doc) {
-    const users = await db('users').where({ active: true }).orderBy('name');
+    const users = await db('users').where({ active: true }).orderBy('last_name').orderBy('first_name');
     const chain = J(doc.chain, null);
     const out = [];
     let readersAll = 0;
@@ -752,9 +753,9 @@ module.exports = function mount(app, H) {
     if (deptId && !ids.includes(deptId)) fail(403, 'You need to be an admin of that department.');
     if (!deptId && !req.user.is_admin) fail(400, 'Choose a department.');
     const scope = deptId ? [deptId] : null;
-    const rows = [['Person', 'Username', 'Email', 'Account', 'Department', 'Document', 'Access', 'Parts', 'Through', 'Until', 'Note']];
-    for (const u of await db('users').orderBy('name')) {
-      const a = await accessOfPerson(u, scope), base = [u.name, u.username, u.email || '', u.active ? 'active' : 'turned off'];
+    const rows = [['Person', 'Last name', 'First name', 'Username', 'Email', 'Account', 'Department', 'Document', 'Access', 'Parts', 'Through', 'Until', 'Note']];
+    for (const u of (await db('users')).sort(NM.byLast)) {
+      const a = await accessOfPerson(u, scope), base = [u.name, u.last_name || '', u.first_name || '', u.username, u.email || '', u.active ? 'active' : 'turned off'];
       if (!scope && u.is_admin) rows.push([...base, '(all)', '', 'Site admin', '', '', '', '']);
       a.depts.forEach(d => rows.push([...base, d.dept, '', ROLE_WORD[d.role] || d.role, '', d.via, '', '']));
       a.docs.forEach(d => rows.push([...base, d.dept, d.title, d.label + (d.role === 'reader' && d.restricted ? ' (with department-only parts)' : ''), d.parts ? `${d.parts} subsections` : 'whole document', d.via, d.until || '', d.lapsed ? 'ended' : d.flag || '']));
@@ -779,13 +780,15 @@ module.exports = function mount(app, H) {
     if (!lines.length) return [];
     const split = l => { const out = []; let cur = '', q = false; for (const ch of l) { if (ch === '"') q = !q; else if ((ch === ',' || ch === '\t' || ch === ';') && !q) { out.push(cur.trim()); cur = ''; } else cur += ch; } out.push(cur.trim()); return out; };
     let head = split(lines[0]).map(h => h.toLowerCase());
-    const hasHead = head.includes('email') || head.includes('name');
-    const col = k => head.indexOf(k);
+    const hasHead = head.includes('email') || head.includes('name') || head.some(h => /^(first|last)( name)?$/.test(h));
+    const col = k => head.indexOf(k), colA = (...ks) => { for (const k of ks) { const i = head.indexOf(k); if (i >= 0) return i; } return -1; };
+    const fi = colA('first name', 'first', 'first_name', 'given name'), li = colA('last name', 'last', 'last_name', 'surname', 'family name');
     return (hasHead ? lines.slice(1) : lines).slice(0, 500).map(l => {
       const m = /^(.*?)\s*<([^>]+)>\s*$/.exec(l);
       if (m) return { name: m[1].replace(/^"|"$/g, '').trim(), email: m[2].trim(), line: l };
       const c = split(l);
-      if (hasHead) return { name: c[col('name')] || '', email: c[col('email')] || '', username: col('username') >= 0 ? c[col('username')] : '', role: col('role') >= 0 ? (c[col('role')] || '').toLowerCase() : '', line: l };
+      // RM-47.3: First and Last columns, or one Name column (split at the last space, or "Last, First")
+      if (hasHead) return { name: fi >= 0 || li >= 0 ? NM.full(c[fi] || '', c[li] || '') : c[col('name')] || '', first: fi >= 0 ? c[fi] || '' : undefined, last: li >= 0 ? c[li] || '' : undefined, email: c[col('email')] || '', username: col('username') >= 0 ? c[col('username')] : '', role: col('role') >= 0 ? (c[col('role')] || '').toLowerCase() : '', line: l };
       const email = c.find(x => /@/.test(x)) || '', name = c.find(x => x && !/@/.test(x)) || '';
       return { name, email, line: l };
     });
@@ -818,17 +821,20 @@ module.exports = function mount(app, H) {
       }
       if (!req.user.is_admin) { out.push({ ...r, status: 'error', message: 'Not in PACT yet. A site admin creates new accounts.' }); continue; }
       if (!r.name) { out.push({ ...r, status: 'error', message: 'Give the person’s name.' }); continue; }
+      const sp = x.first !== undefined || x.last !== undefined ? { first: String(x.first || '').trim(), last: String(x.last || '').trim(), check: '' } : NM.split(r.name);
+      if (!sp.first || !sp.last) { out.push({ ...r, status: 'error', message: 'Give the person’s first and last name.' }); continue; }
+      r.name = NM.full(sp.first, sp.last); r.check = sp.check || undefined;
       let base = (x.username || r.email.split('@')[0]).toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 60) || 'user', un = base, i = 1;
       while (taken.has(un) || await db('users').where({ username: un }).first()) un = `${base}${++i}`;
       taken.add(un);
-      if (preview) { out.push({ ...r, username: un, status: 'new', message: `New account; ${welcome ? 'welcome email' : 'temporary password'}; ${r.role}` }); continue; }
+      if (preview) { out.push({ ...r, username: un, status: 'new', message: `New account for ${sp.first} ${sp.last} (first ${sp.first}, last ${sp.last})${sp.check ? `. ${sp.check}` : ''}; ${welcome ? 'welcome email' : 'temporary password'}; ${r.role}` }); continue; }
       const pw = require('crypto').randomBytes(welcome ? 24 : 9).toString('base64url');
-      const [id] = (await db('users').insert({ username: un, name: r.name.slice(0, 120), email: r.email, pass_hash: auth.hashPassword(pw), is_admin: false, must_change: !welcome, created_at: now() }).returning('id')).map(z => z.id ?? z);
+      const [id] = (await db('users').insert({ username: un, name: r.name.slice(0, 160), first_name: sp.first.slice(0, 80), last_name: sp.last.slice(0, 80), name_check: sp.check || null, email: r.email, pass_hash: auth.hashPassword(pw), is_admin: false, must_change: !welcome, created_at: now() }).returning('id')).map(z => z.id ?? z);
       await audit(req, deptId, 'user.create', un, { bulk: true, welcome: welcome || undefined });
       await H.setRoles(Object.assign(Object.create(req), { bulk: true }), deptId, id, [r.role_id]);
       let sent = false;
       if (welcome) {
-        try { const token = await N.makeToken(id, 'welcome', 24 * 7); await N.sendMail([r.email], 'Your new account', [cfg.fill(cfg.get('mail_greeting'), { name: r.name }), `${req.user.name} set up a PACT account for you. Your username is ${un}.`, 'Use the button below to choose your password. The link works once and lasts 7 days.'], `#welcome-${token}`); sent = true; } catch (e) { /* falls back to a temporary password below */ }
+        try { const token = await N.makeToken(id, 'welcome', 24 * 7); await N.sendMail([r.email], 'Your new account', [cfg.fill(cfg.get('mail_greeting'), { name: sp.first }), `${req.user.name} set up a PACT account for you. Your username is ${un}.`, 'Use the button below to choose your password. The link works once and lasts 7 days.'], `#welcome-${token}`); sent = true; } catch (e) { /* falls back to a temporary password below */ }
       }
       if (!sent && welcome) { const p2 = require('crypto').randomBytes(9).toString('base64url'); await db('users').where({ id }).update({ pass_hash: auth.hashPassword(p2), must_change: true }); out.push({ ...r, username: un, status: 'created', message: 'Welcome email failed: give them this temporary password', temp_password: p2 }); continue; }
       out.push({ ...r, username: un, status: 'created', message: sent ? 'Welcome email sent' : 'Give them this temporary password', temp_password: sent ? undefined : pw });

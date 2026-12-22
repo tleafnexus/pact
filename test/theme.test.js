@@ -38,7 +38,7 @@ test('everyone gets BernCo until a site admin picks another', async () => {
   await A('POST', '/api/setup', { username: 'ada', name: 'Ada Admin', password: 'longenough1', deptCode: 'ECC', deptName: 'Emergency Communications' });
   const t = (await anon('GET', '/api/theme')).body;
   assert.strictEqual(t.active, 'bernco'); assert.strictEqual(t.theme.name, 'BernCo'); assert.ok(t.theme.base.primary);
-  const id = (await A('POST', '/api/admin/users', { username: 'bo', name: 'Bo', password: 'password123' })).body.id;
+  const id = (await A('POST', '/api/admin/users', { username: 'bo', name: 'Bo Brown', password: 'password123' })).body.id;
   assert.ok(id);
   await B('POST', '/api/login', { username: 'bo', password: 'password123' });
   assert.strictEqual((await B('GET', '/api/admin/themes')).status, 403);

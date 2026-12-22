@@ -34,7 +34,7 @@ test('make a backup by hand; only site admins', async () => {
   await A('POST', `/api/docs/${docId}/publish`, { approve_rest: true });
   const fd = new FormData(); fd.append('file', new Blob([Buffer.from('%PDF-1.4 memo')], { type: 'application/pdf' }), 'memo.pdf');
   fileId = (await A('POST', `/api/docs/${docId}/files`, fd)).body.id;
-  const vid = (await A('POST', '/api/admin/users', { username: 'vi', name: 'Vi', password: 'password123' })).body.id;
+  const vid = (await A('POST', '/api/admin/users', { username: 'vi', name: 'Vi Viewer', password: 'password123' })).body.id;
   await V('POST', '/api/login', { username: 'vi', password: 'password123' });
   assert.equal((await V('GET', '/api/admin/backups')).status, 403);
   assert.equal((await V('POST', '/api/admin/backups')).status, 403);

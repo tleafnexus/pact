@@ -638,6 +638,16 @@ const migrations = [
     });
     await k('settings').insert({ key: 'records', value: JSON.stringify({ memo_rule_id: rid }), updated_at: new Date().toISOString() });
   },
+  // RM-47: first and last name (split from the one name at the last space; odd ones are listed for a
+  // site admin to check), and an optional preferred name. users.name stays the legal full name.
+  async function names(k) {
+    const { split } = require('./names');
+    await k.schema.alterTable('users', t => { t.string('first_name', 80).nullable(); t.string('last_name', 80).nullable(); t.string('preferred_name', 80).nullable(); t.text('name_check').nullable(); });
+    for (const u of await k('users').select('id', 'name')) {
+      const p = split(u.name);
+      await k('users').where({ id: u.id }).update({ first_name: p.first || u.name, last_name: p.last, name_check: p.check || null });
+    }
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.

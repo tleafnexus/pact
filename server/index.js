@@ -6,6 +6,7 @@ const express = require('express');
 const multer = require('multer');
 const { db, migrate, DATA_DIR, baselineDate } = require('./db');
 const cfg = require('./cfg');
+const NM = require('./names');
 const auth = require('./auth');
 const VA = require('./viewas');
 const { makeCtx, docAccess, deptPerms, can, isMember, deptsWith, roleMap, filterRestricted, visibleTo, filterMemos, today, actingFor, chainState, chainActor } = require('./access');
@@ -56,7 +57,15 @@ async function audit(req, deptId, action, target, detail) {
   if (req.viewAs) detail = { ...(detail || {}), viewing_as: req.viewAs.name };
   await db('audit').insert({ at: now(), user_id: who ? who.id : null, dept_id: deptId || null, action, target: target || null, detail: detail ? JSON.stringify(detail).slice(0, 4000) : null });
 }
-const publicUser = u => ({ id: u.id, username: u.username, name: u.name, is_admin: !!u.is_admin, must_change: !!u.must_change, theme: u.theme || null, email: u.email || '', folds: (() => { try { return JSON.parse(u.folds || '{}') || {}; } catch (e) { return {}; } })() });
+// RM-47: first and last name from a form: first_name and last_name, or one "name" split at the last space
+function nameInput(b) {
+  let first, last;
+  if (b.first_name !== undefined || b.last_name !== undefined) { first = str(b.first_name, 80); last = str(b.last_name, 80); }
+  else { const p = NM.split(str(b.name, 160)); first = p.first.slice(0, 80); last = p.last.slice(0, 80); }
+  if (!first || !last) fail(400, 'Enter the person’s first and last name.');
+  return { first_name: first, last_name: last, name: NM.full(first, last).slice(0, 160), name_check: null };
+}
+const publicUser = u => ({ id: u.id, username: u.username, name: u.name, first_name: u.first_name || '', last_name: u.last_name || '', preferred_name: u.preferred_name || '', shown: NM.shown(u), is_admin: !!u.is_admin, must_change: !!u.must_change, theme: u.theme || null, email: u.email || '', folds: (() => { try { return JSON.parse(u.folds || '{}') || {}; } catch (e) { return {}; } })() });
 const docLink = (id, what) => `#doc-${id}${what ? '-' + what : ''}`;
 
 function checkContent(c) {
@@ -267,12 +276,13 @@ app.post('/api/setup', wrap(async (req, res) => {
   const n = await db('users').count({ c: '*' }).first();
   if (Number(n.c) > 0) fail(409, 'PACT is already set up.');
   const b = req.body || {};
-  const username = str(b.username, 80).toLowerCase(), name = str(b.name, 120), code = str(b.deptCode, 20).toUpperCase(), dname = str(b.deptName, 200);
-  if (!username || !name || !code || !dname) fail(400, 'Fill in every field.');
+  const username = str(b.username, 80).toLowerCase(), code = str(b.deptCode, 20).toUpperCase(), dname = str(b.deptName, 200);
+  if (!username || !code || !dname) fail(400, 'Fill in every field.');
+  const nm = nameInput(b);
   const p = auth.passwordProblem(b.password); if (p) fail(400, p);
   let userId;
   await db.transaction(async trx => {
-    [userId] = (await trx('users').insert({ username, name, pass_hash: auth.hashPassword(b.password), is_admin: true, created_at: now() }).returning('id')).map(r => r.id ?? r);
+    [userId] = (await trx('users').insert({ username, ...nm, pass_hash: auth.hashPassword(b.password), is_admin: true, created_at: now() }).returning('id')).map(r => r.id ?? r);
     const [deptId] = (await trx('departments').insert({ code, name: dname, created_at: now() }).returning('id')).map(r => r.id ?? r);
     await trx('memberships').insert({ user_id: userId, dept_id: deptId, role: 'admin' });
     await trx('member_roles').insert({ user_id: userId, dept_id: deptId, role_id: (await trx('roles').where({ key: 'admin' }).first()).id, added_at: now() });
@@ -344,6 +354,15 @@ app.get('/api/me', wrap(async (req, res) => {
   });
 }));
 
+// RM-47.5: the person's own preferred name, for everyday use (official records keep the legal name)
+app.put('/api/me/name', wrap(async (req, res) => {
+  const u = need(req), p = str(req.body.preferred_name, 80) || null;
+  if (p && /[<>@]/.test(p)) fail(400, 'Use just a name.');
+  if (p === (u.preferred_name || null)) return res.json({ ok: true });
+  await db('users').where({ id: u.id }).update({ preferred_name: p });
+  await audit(req, null, 'user.preferred', u.username, { preferred_name: p, was: u.preferred_name || null });
+  res.json({ ok: true, shown: NM.shown({ ...u, preferred_name: p }) });
+}));
 app.put('/api/me/prefs', wrap(async (req, res) => {
   const u = need(req), theme = req.body.theme, folds = req.body.folds, up = {};
   if (theme !== undefined) {
@@ -702,7 +721,7 @@ app.get('/api/people', wrap(async (req, res) => {
   const u = need(req), ctx = await makeCtx(u);
   const look = s => s && ['people', 'approve', 'reviews'].some(p => s.has(p));
   if (!u.is_admin && !Object.values(ctx.perms).some(look) && !Object.values(ctx.docPerms).some(look)) fail(403, 'Only people who give roles, approve or ask for reviews can look people up.');
-  const users = await db('users').where({ active: true }).orderBy('name').select('id', 'name', 'username');
+  const users = (await db('users').where({ active: true }).select('id', 'name', 'username', 'first_name', 'last_name', 'preferred_name')).sort(NM.byLast).map(x => ({ ...x, shown: NM.shown(x) }));
   const mem = await db('memberships').join('departments', 'departments.id', 'memberships.dept_id').select('memberships.user_id', 'memberships.dept_id', 'memberships.role', 'departments.code');
   res.json(users.map(x => ({ ...x, depts: mem.filter(m => m.user_id === x.id).map(m => ({ id: m.dept_id, code: m.code, role: m.role })) })));
 }));
@@ -1746,7 +1765,7 @@ app.put('/api/grants/:gid', wrap(async (req, res) => {
 app.get('/api/admin/users', wrap(async (req, res) => {
   const ids = await adminDepts(req);
   if (!ids.length) fail(403, 'Admins only.');
-  const users = await db('users').orderBy('name').select('id', 'username', 'name', 'email', 'is_admin', 'active', 'must_change', 'created_at');
+  const users = (await db('users').select('id', 'username', 'name', 'first_name', 'last_name', 'preferred_name', 'name_check', 'email', 'is_admin', 'active', 'must_change', 'created_at')).sort(NM.byLast);
   const mem = await db('memberships'), mr = await db('member_roles');
   // roles: a one-word summary per department; role_ids: every role they hold there (RM-23.4)
   res.json(users.map(u => ({ ...u, is_admin: !!u.is_admin, active: !!u.active, roles: Object.fromEntries(mem.filter(m => m.user_id === u.id).map(m => [m.dept_id, m.role])),
@@ -1755,9 +1774,8 @@ app.get('/api/admin/users', wrap(async (req, res) => {
 
 app.post('/api/admin/users', wrap(async (req, res) => {
   need(req); if (!req.user.is_admin) fail(403, 'Only site admins can create accounts.');
-  const username = str(req.body.username, 80).toLowerCase(), name = str(req.body.name, 120);
+  const username = str(req.body.username, 80).toLowerCase(), nm = nameInput(req.body || {}), name = nm.name;
   if (!/^[a-z0-9._-]{2,}$/.test(username)) fail(400, 'Usernames use letters, numbers, dots, dashes or underscores.');
-  if (!name) fail(400, 'Enter the person’s name.');
   const email = str(req.body.email, 200);
   if (email && !N.validEmail(email)) fail(400, 'That email address doesn’t look right.');
   // With a welcome email the person sets their own password from a one-time link, so the admin
@@ -1768,13 +1786,13 @@ app.post('/api/admin/users', wrap(async (req, res) => {
   if (!welcome) { const p = auth.passwordProblem(req.body.password); if (p) fail(400, p); }
   if (await db('users').where({ username }).first()) fail(409, 'That username is taken.');
   const pw = welcome ? crypto.randomBytes(24).toString('base64url') : req.body.password;
-  const [id] = (await db('users').insert({ username, name, email: email || null, pass_hash: auth.hashPassword(pw), is_admin: !!req.body.is_admin, must_change: !welcome, created_at: now() }).returning('id')).map(r => r.id ?? r);
+  const [id] = (await db('users').insert({ username, ...nm, email: email || null, pass_hash: auth.hashPassword(pw), is_admin: !!req.body.is_admin, must_change: !welcome, created_at: now() }).returning('id')).map(r => r.id ?? r);
   await audit(req, null, 'user.create', username, { is_admin: !!req.body.is_admin, welcome: welcome || undefined });
   let sent = false;
   if (welcome) {
     const token = await N.makeToken(id, 'welcome', 24 * 7);
     try {
-      await N.sendMail([email], 'Your new account', [cfg.fill(cfg.get('mail_greeting'), { name: name }), `${req.user.name} set up a PACT account for you. Your username is ${username}.`,
+      await N.sendMail([email], 'Your new account', [cfg.fill(cfg.get('mail_greeting'), { name: nm.first_name }), `${req.user.name} set up a PACT account for you. Your username is ${username}.`,
         'Use the button below to choose your password. The link works once and lasts 7 days.'], `#welcome-${token}`);
       sent = true;
     } catch (e) { await db('users').where({ id }).del().catch(() => {}); fail(502, `The welcome email couldn’t be sent (${e.message}). The account wasn’t created.`); }
@@ -1789,7 +1807,15 @@ app.put('/api/admin/users/:uid', wrap(async (req, res) => {
   const up = {};
   // Names change (a typo, a marriage). Approval stamps already published keep the name as it was
   // signed; everything else (reviews, suggestions, the activity log) shows the new one.
-  if (req.body.name !== undefined) { const nm = str(req.body.name, 120); if (!nm) fail(400, 'Enter the person’s name.'); if (nm !== u.name) up.name = nm; }
+  if (req.body.name !== undefined || req.body.first_name !== undefined || req.body.last_name !== undefined) {
+    const nm = nameInput(req.body);
+    if (nm.name !== u.name) up.name = nm.name;
+    if (nm.first_name !== u.first_name) up.first_name = nm.first_name;
+    if (nm.last_name !== u.last_name) up.last_name = nm.last_name;
+    if (u.name_check) up.name_check = null; // checked
+  }
+  // RM-47.5: an admin can change or clear a preferred name that isn't appropriate
+  if (req.body.preferred_name !== undefined) { const p = str(req.body.preferred_name, 80) || null; if (p !== (u.preferred_name || null)) up.preferred_name = p; }
   if (req.body.username !== undefined) {
     const un = str(req.body.username, 80).toLowerCase();
     if (!/^[a-z0-9._@-]{2,80}$/.test(un)) fail(400, 'Usernames use letters, numbers and . _ - @ only, with no spaces.');
@@ -1801,6 +1827,7 @@ app.put('/api/admin/users/:uid', wrap(async (req, res) => {
   if (req.body.email !== undefined) { const e = str(req.body.email, 200); if (e && !N.validEmail(e)) fail(400, 'That email address doesn’t look right.'); up.email = e || null; }
   if (!Object.keys(up).length) return res.json({ ok: true });
   await db('users').where({ id: u.id }).update(up);
+  if (up.name_check === null && Object.keys(up).length === 1) return res.json({ ok: true });
   if (up.name || up.username) await N.notify(u.id, { cat: 'account', kind: 'account.name', security: true, link: '#account',
     title: up.username ? `Your PACT username is now ${up.username}` : `Your name in PACT is now ${up.name}`,
     body: [up.name && up.username ? `Your name is now ${up.name}.` : '', up.username ? `Sign in with ${up.username} from now on; your password hasn’t changed.` : ''].filter(Boolean).join(' ') || null });
@@ -1978,7 +2005,7 @@ app.put('/api/me/notify', wrap(async (req, res) => {
     const fresh = { ...u, ...up };
     const old = [u.email, u.personal_email].filter(Boolean).filter(e => ![fresh.email, fresh.personal_email].includes(e));
     await N.notify(u.id, { cat: 'account', kind: 'account.email', security: true, title: 'The email addresses on your PACT account were changed', body: 'If you didn’t change them, tell an administrator.', link: '#account/profile' });
-    if (old.length && mail.enabled) N.sendMail(old, 'Email address changed', [cfg.fill(cfg.get('mail_greeting'), { name: u.name }), 'This address was removed from your PACT account. If you didn’t do this, tell an administrator.'], '').catch(() => {});
+    if (old.length && mail.enabled) N.sendMail(old, 'Email address changed', [cfg.fill(cfg.get('mail_greeting'), { name: NM.greet(u) }), 'This address was removed from your PACT account. If you didn’t do this, tell an administrator.'], '').catch(() => {});
   }
   await audit(req, null, 'notify.prefs', u.username);
   res.json({ ok: true });
@@ -2007,7 +2034,7 @@ app.post('/api/password/forgot', wrap(async (req, res) => {
   const to = [u.email, mail.allow_personal ? u.personal_email : null].filter(Boolean);
   if (!to.length) return done();
   const token = await N.makeToken(u.id, 'reset', 1);
-  try { await N.sendMail(to, 'Reset your password', [cfg.fill(cfg.get('mail_greeting'), { name: u.name }), `Someone asked to reset the password for your PACT account (${u.username}).`,
+  try { await N.sendMail(to, 'Reset your password', [cfg.fill(cfg.get('mail_greeting'), { name: NM.greet(u) }), `Someone asked to reset the password for your PACT account (${u.username}).`,
     'Use the button below to choose a new password. The link works once and lasts 1 hour. If you didn’t ask for this, ignore this email; your password stays the same.'], `#reset-${token}`); }
   catch (e) { console.error('reset mail:', e.message); }
   req.user = u; await audit(req, null, 'password.forgot', u.username); req.user = null;
@@ -2078,7 +2105,7 @@ app.post('/api/admin/mail/test', wrap(async (req, res) => {
   need(req); if (!req.user.is_admin) fail(403, 'Only site admins can set up email.');
   const to = str(req.body.to, 200) || req.user.email;
   if (!N.validEmail(to || '')) fail(400, 'Enter the address to send the test to.');
-  try { await N.sendMail([to], 'Test email', [cfg.fill(cfg.get('mail_greeting'), { name: req.user.name }), 'This is a test email from PACT. If you can read this, email is working.'], '#home'); }
+  try { await N.sendMail([to], 'Test email', [cfg.fill(cfg.get('mail_greeting'), { name: NM.greet(req.user) }), 'This is a test email from PACT. If you can read this, email is working.'], '#home'); }
   catch (e) { fail(502, `The test email didn’t go: ${e.message}`); }
   await audit(req, null, 'mail.test', to);
   res.json({ ok: true, to });
