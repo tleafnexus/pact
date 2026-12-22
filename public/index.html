@@ -387,11 +387,12 @@ body.chgmode #outline .grip,body.chgmode [data-act=addsec]{display:none}
 .wc h2{font-size:22px;margin:0 0 4px}.wc>p{color:#555;margin:0 0 18px}.wc ol{list-style:none;padding:0;margin:0}
 .gl .gll{display:grid;gap:6px}.gl .glr{display:grid;grid-template-columns:minmax(90px,max-content) 1fr;gap:4px 18px;break-inside:avoid}.gl .gln{color:var(--mut,#666)}
 abbr.gl{text-decoration:underline dotted;text-underline-offset:3px;text-decoration-color:color-mix(in srgb,currentColor 45%,transparent);cursor:help}
+.gltip div{white-space:pre-line}.gl .glm{margin:0;padding-left:1.4em}
 .gltip{position:absolute;z-index:80;max-width:340px;background:var(--raised);color:var(--ink,#111);border:1px solid var(--line,#ccc);border-radius:8px;padding:8px 10px;box-shadow:0 6px 20px rgba(0,0,0,.18);font-size:14px}
 .gloffer{position:fixed;right:16px;bottom:16px;z-index:80;display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:520px;background:var(--raised);border:1px solid var(--line,#ccc);border-radius:10px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.2)}
 .glsel{position:absolute;z-index:80;font-size:13px;padding:4px 10px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
 .glbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:6px 0 10px}.glbar input[type=search]{flex:1 1 200px}
-.glf{display:grid;grid-template-columns:minmax(110px,1fr) minmax(0,2.4fr) minmax(0,1.4fr) auto auto;gap:8px;align-items:center;margin-bottom:6px}.glf .err{grid-column:1/-1;margin:0}
+.glf{display:grid;grid-template-columns:minmax(110px,1fr) minmax(0,2.4fr) minmax(0,1.4fr) auto auto;gap:8px;align-items:center;margin-bottom:6px}.glf .err,.glf .glrep{grid-column:1/-1;margin:0}
 @media (max-width:700px){.glf{grid-template-columns:1fr}}
 .glrow{display:grid;grid-template-columns:minmax(80px,max-content) 1fr auto;gap:6px 14px;align-items:start;padding:8px 0;border-bottom:1px solid var(--line)}.glbtn{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .glrow .tag{margin:4px 6px 0 0;display:inline-block}.tag.warn{background:var(--warnl);color:var(--warnt)}
@@ -1498,7 +1499,7 @@ function fUnits(noDefs){const U=[];refMap();
       const w=(its,b)=>(its||[]).forEach(it=>{U.push({id:it.id,sec:s,sub:u,kind:'item',t:fPlain(it.text)});w(it.items)});
       for(const b of u.blocks){U.push({id:b.id,sec:s,sub:u,kind:'blk',t:fPlain(b.text)});w(b.items)}}}
   // RM-35: the meanings in the definitions list, when the reading view shows it
-  if(!noDefs&&mode!=='edit'&&glOn()&&($('#pvSel').value||'all')==='all'&&S.secs.length)glUsed(U.map(u=>u.t).join('\n')).forEach((d,i)=>U.push({id:i,sec:S.secs[0],kind:'def',t:glRowText(d)}));
+  if(!noDefs&&mode!=='edit'&&glOn()&&($('#pvSel').value||'all')==='all'&&S.secs.length)glGroups(glUsed(U.map(u=>u.t).join('\n'))).forEach((g,i)=>U.push({id:i,sec:S.secs[0],kind:'def',t:glGroupText(g)}));
   return U}
 // Numbers people type: 5, 5.2, 5.2.1, 5.2.1 C (SOPs); 13, 13.1, 13.1.2, Article 13, Appendix G (agreements)
 const fKey=l=>{l=String(l).replace(/\s+/g,'').toLowerCase();const m=/^(\d[\d.]*?)\.?([a-z].*)?$/.exec(l);return m?m[1]+(m[2]||'').replace(/\./g,''):l};
@@ -1597,26 +1598,36 @@ async function loadGL(){GLS=null;GLC={dept:false};if(!SRV||AGR()||!DV())return;
   glBadge();if(mode!=='edit')renderPreview();if($('#ovDefs').classList.contains('open'))glPanel()}
 const glShared=()=>DV()?(GLS||[]):(S.defsShared||[]);
 function glText(){return fUnits(true).map(u=>u.t).join('\n')}
-function glAll(){const sh=glShared(),own=(S.defs||[]).map(d=>{const s=sh.find(x=>glKey(x.term)===glKey(d.term));return{...d,from:'doc',over:s?s.from:null}}),k=new Set(own.map(d=>glKey(d.term)));
-  return own.concat(sh.filter(s=>!k.has(glKey(s.term))).map(s=>({...s,shared:1}))).sort((a,b)=>a.term.localeCompare(b.term,undefined,{sensitivity:'base'}))}
+const glMK=d=>glKey(d.term)+'|'+glKey(d.meaning);
+// A document's own meanings add to the shared lists' meanings for a term, unless one of them is set to
+// replace them ("Use a different meaning here"). A term can have several meanings (TAC: the NCIC
+// Terminal Agency Coordinator, or a tactical radio channel); readers see all of them.
+function glAll(){const sh=glShared(),O=S.defs||[],rep=new Set(O.filter(d=>d.replace).map(d=>glKey(d.term))),mine=new Set(O.map(glMK));
+  const own=O.map(d=>{const s=sh.find(x=>glKey(x.term)===glKey(d.term));return{...d,from:'doc',over:s&&d.replace?s.from:null}});
+  return own.concat(sh.filter(s=>!rep.has(glKey(s.term))&&!mine.has(glMK(s))).map(s=>({...s,shared:1}))).sort((a,b)=>a.term.localeCompare(b.term,undefined,{sensitivity:'base'})||a.meaning.localeCompare(b.meaning))}
 function glUsed(text){text=text==null?glText():text;return glAll().filter(d=>glRe(d.term).test(text))}
 // an acronym the text never spells out (its meaning doesn't appear anywhere in it)
 const glUnspelled=(d,text)=>isAcr(d.term)&&!glRe(d.meaning).test(text);
 const glRowText=d=>`${d.term} ${d.meaning}${d.note?' '+d.note:''}`;
+// one entry per term, with all its meanings
+function glGroups(L){const M=new Map();L.forEach(d=>{const k=glKey(d.term);if(!M.has(k))M.set(k,{term:d.term,defs:[]});M.get(k).defs.push(d)});return[...M.values()]}
+const glMeanTxt=d=>`${d.meaning}${d.note?' '+d.note:''}`;
+const glGroupText=g=>`${g.term} ${g.defs.map(glMeanTxt).join('')}`;
+const glTip1=d=>`${d.meaning}${d.note?` (${d.note})`:''}`,glTipText=g=>g.defs.length>1?g.defs.map((d,i)=>`${i+1}. ${glTip1(d)}`).join('\n'):glTip1(g.defs[0]);
 const glOn=()=>!AGR()&&S.meta.glPlace!=='none';
 function glHTML(){if(!glOn())return'';const L=glUsed();if(!L.length)return'';
-  return`<section class="page gl" id="r-gl"><h2>Definitions and acronyms</h2><div class="gll">${L.map((d,i)=>`<div class="glr" id="gl-${i}"><b>${esc(d.term)}</b> <span>${esc(d.meaning)}${d.note?` <i class="gln">${esc(d.note)}</i>`:''}</span></div>`).join('')}</div></section>`}
+  return`<section class="page gl" id="r-gl"><h2>Definitions and acronyms</h2><div class="gll">${glGroups(L).map((g,i)=>`<div class="glr" id="gl-${i}"><b>${esc(g.term)}</b> <span>${g.defs.length>1?`<ol class="glm">${g.defs.map(d=>`<li>${esc(d.meaning)}${d.note?` <i class="gln">${esc(d.note)}</i>`:''}</li>`).join('')}</ol>`:`${esc(g.defs[0].meaning)}${g.defs[0].note?` <i class="gln">${esc(g.defs[0].note)}</i>`:''}`}</span></div>`).join('')}</div></section>`}
 // readers: hovering or tapping a defined term shows its meaning
 function glWrap(){const root=$('#pages');if(!root||AGR())return;const L=glUsed();if(!L.length)return;
-  const M=new Map(L.map(d=>[glKey(d.term),d])),re=new RegExp(`(?<![A-Za-z0-9])(?:${L.map(d=>d.term.trim()).sort((a,b)=>b.length-a.length).map(glPat).join('|')})(?![A-Za-z0-9])`,'gi');
+  const G=glGroups(L),M=new Map(G.map(g=>[glKey(g.term),g])),re=new RegExp(`(?<![A-Za-z0-9])(?:${G.map(g=>g.term.trim()).sort((a,b)=>b.length-a.length).map(glPat).join('|')})(?![A-Za-z0-9])`,'gi');
   const W=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.parentElement.closest('#r-gl,#r-toc,#r-cover,a,button,abbr,input,textarea,.cp,.rvs,.rvn,.tocl,.sgb,.rsg')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT}),N=[];
   let n;while((n=W.nextNode()))if(n.data.trim())N.push(n);
   for(const t of N){re.lastIndex=0;let m,last=0;const f=document.createDocumentFragment();let any=false;
     while((m=re.exec(t.data))){const d=M.get(glKey(m[0]));if(!d||(!/[a-z]/.test(d.term)&&m[0]!==d.term.trim()))continue;any=true;
-      f.appendChild(document.createTextNode(t.data.slice(last,m.index)));const a=document.createElement('abbr');a.className='gl';a.tabIndex=0;a.title=d.meaning;a.dataset.m=d.meaning;a.textContent=m[0];f.appendChild(a);last=m.index+m[0].length}
+      f.appendChild(document.createTextNode(t.data.slice(last,m.index)));const a=document.createElement('abbr');a.className='gl';a.tabIndex=0;a.title=glTipText(d);a.dataset.m=glTipText(d);a.textContent=m[0];f.appendChild(a);last=m.index+m[0].length}
     if(any){f.appendChild(document.createTextNode(t.data.slice(last)));t.replaceWith(f)}}}
 function glTip(a){let t=$('#glTip');if(!t){t=document.createElement('div');t.id='glTip';t.className='gltip';t.setAttribute('role','status');document.body.appendChild(t)}
-  t.innerHTML=`<b>${esc(a.textContent)}</b> ${esc(a.dataset.m)}`;t.hidden=false;const r=a.getBoundingClientRect();
+  t.innerHTML=`<b>${esc(a.textContent)}</b><div>${esc(a.dataset.m)}</div>`;t.hidden=false;const r=a.getBoundingClientRect();
   t.style.left=Math.max(8,Math.min(innerWidth-t.offsetWidth-8,r.left))+scrollX+'px';t.style.top=(r.bottom+scrollY+6)+'px'}
 document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('abbr.gl'),t=$('#glTip');if(a){glTip(a);return}if(t)t.hidden=true});
 document.addEventListener('keydown',e=>{const t=$('#glTip');if(e.key==='Escape'&&t)t.hidden=true;if(e.key==='Enter'&&e.target.matches&&e.target.matches('abbr.gl'))glTip(e.target)});
@@ -1624,42 +1635,54 @@ document.addEventListener('keydown',e=>{const t=$('#glTip');if(e.key==='Escape'&
 // 35.1 suggestions: pairs the text spells out, and acronyms it uses that aren't defined
 const GL_STOP=new Set(['of','and','for','the','to','in','on','a','an','or','by','at','with']);
 const glInit=ws=>ws.filter(w=>!GL_STOP.has(w.toLowerCase())).map(w=>w[0].toUpperCase()).join('');
-function glMatch(acr,phrase){const a=acr.replace(/[&\/]/g,''),T=[...phrase.matchAll(/[A-Za-z][A-Za-z']*/g)];
-  for(let n=1;n<=T.length;n++){const tail=T.slice(-n);if(GL_STOP.has(tail[0][0].toLowerCase()))continue;const i=glInit(tail.map(x=>x[0]));
-    if(i===a)return phrase.slice(tail[0].index).trim();if(i.length>a.length)break}
+// Do these words spell the acronym? Each word gives the next letters from its start: one (Computer
+// Aided Dispatch, CAD) or more (Tactical Channel, TAC); small words like "of" may give none.
+function glFits(acr,W){const a=acr.replace(/[&\/]/g,'').toUpperCase();
+  const go=(i,j)=>{if(j===W.length)return i===a.length;const w=W[j].toUpperCase();if(GL_STOP.has(W[j].toLowerCase())&&go(i,j+1))return true;
+    for(let k=1;k<=w.length&&i+k<=a.length;k++){if(w.slice(0,k)!==a.slice(i,i+k))break;if(go(i+k,j+1))return true}return false};
+  return W.length>0&&W.length<=a.length+3&&go(0,0)}
+const glWords=t=>[...String(t).matchAll(/[A-Za-z][A-Za-z']*/g)];
+function glMatch(acr,phrase){const T=glWords(phrase);
+  for(let n=1;n<=T.length&&n<=acr.length+3;n++){const tail=T.slice(-n);if(GL_STOP.has(tail[0][0].toLowerCase()))continue;
+    if(glFits(acr,tail.map(x=>x[0])))return phrase.slice(tail[0].index).trim()}
   return null}
 function glPairsIn(t){const out=[];let m;
   const A=/([A-Za-z][A-Za-z'\-]*(?:[ \t]+[A-Za-z&][A-Za-z'\-]*){0,9})[ \t]*\(([A-Z][A-Z&\/]{1,5})s?\)/g;
   while((m=A.exec(t))){const l=glMatch(m[2],m[1]);if(l)out.push({term:m[2],meaning:l})}
   const B=/(?<![A-Za-z0-9])([A-Z][A-Z&\/]{1,5})s?[ \t]*\(([A-Za-z][^()\n]{3,80})\)/g;
-  while((m=B.exec(t))){const l=m[2].trim();if(glInit([...l.matchAll(/[A-Za-z][A-Za-z']*/g)].map(x=>x[0]))===m[1].replace(/[&\/]/g,''))out.push({term:m[1],meaning:l})}
+  while((m=B.exec(t))){const l=m[2].trim();if(glFits(m[1],glWords(l).map(x=>x[0])))out.push({term:m[1],meaning:l})}
   return out}
-function glSug(){const U=fUnits(true),text=U.map(u=>u.t).join('\n'),known=new Set(glAll().map(d=>glKey(d.term)).concat((S.defsIgnore||[]).map(glKey)));
+function glSug(){const U=fUnits(true),text=U.map(u=>u.t).join('\n'),A=glAll(),ign=new Set((S.defsIgnore||[]).map(glKey)),known=new Set(A.map(d=>glKey(d.term)).concat([...ign])),have=new Set(A.map(glMK));
   const pairs=new Map(),und=new Map();
-  for(const u of U){for(const p of glPairsIn(u.t)){const k=glKey(p.term);if(known.has(k))continue;const x=pairs.get(k);if(x)x.n++;else pairs.set(k,{...p,u,n:1})}}
+  for(const u of U){for(const p of glPairsIn(u.t)){const k=glMK(p);if(have.has(k)||ign.has(glKey(p.term)))continue;const x=pairs.get(k);if(x)x.n++;else pairs.set(k,{...p,u,n:1,more:known.has(glKey(p.term))})}}
   for(const u of U){const L=u.t.replace(/[^A-Za-z]/g,'');if(L.length>15&&L.replace(/[^A-Z]/g,'').length/L.length>.7)continue; // an all-caps heading
     for(const m of u.t.matchAll(/(?<![A-Za-z0-9&\/])[A-Z][A-Z&\/]{1,5}(?![A-Za-z0-9&\/])/g)){const w=m[0];if(/[&\/]$/.test(w)||/^[IVXLCDM]+$/.test(w))continue;
-      const k=glKey(w);if(known.has(k)||pairs.has(k))continue;const x=und.get(k);if(x)x.n++;else und.set(k,{term:w,u,n:1})}}
-  const imp=(S.defsSuggest||[]).map((d,i)=>({...d,i})).filter(d=>!known.has(glKey(d.term)));
+      const k=glKey(w);if(known.has(k)||[...pairs.values()].some(p=>glKey(p.term)===k))continue;const x=und.get(k);if(x)x.n++;else und.set(k,{term:w,u,n:1})}}
+  const imp=(S.defsSuggest||[]).map((d,i)=>({...d,i})).filter(d=>!have.has(glMK(d))&&!ign.has(glKey(d.term)));
   return{pairs:[...pairs.values()],und:[...und.values()].sort((a,b)=>b.n-a.n||a.term.localeCompare(b.term)),imp,text}}
 const glCount=g=>g.pairs.length+g.und.length+g.imp.length;
 function glLoc(u){refMap();const x=XL.find(x=>x.id===u.id)||(u.sub&&XL.find(x=>x.id===u.sub.id));return x?x.l:u.sub?u.sub.title:u.sec?u.sec.title:''}
 function glBadge(){const b=$('#glBadge');if(!b)return;if(!glEd()||mode!=='edit'&&!$('#ovDefs').classList.contains('open')){b.hidden=true;GLP=null;return}
   const g=glSug(),k=glCount(g);b.hidden=!k;b.textContent=k;
   // 35.2: a pair typed just now is offered on the spot
-  const now=new Set(g.pairs.map(p=>glKey(p.term)));if(GLP&&mode==='edit'){const p=g.pairs.find(p=>!GLP.has(glKey(p.term)));if(p)glOffer(p)}GLP=now;
+  const now=new Set(g.pairs.map(glMK));if(GLP&&mode==='edit'){const p=g.pairs.find(p=>!GLP.has(glMK(p)));if(p)glOffer(p)}GLP=now;
   if($('#ovDefs').classList.contains('open')&&!$('#ovDefs').contains(document.activeElement))glPanel()}
 function glSoon(){clearTimeout(GLT);GLT=setTimeout(glBadge,700)}
 function glOffer(p){let o=$('#glOffer');if(!o){o=document.createElement('div');o.id='glOffer';o.className='gloffer';o.setAttribute('role','status');document.body.appendChild(o)}
-  o.innerHTML=`<span>Add <b>${esc(p.term)}</b> – ${esc(p.meaning)} to this document’s definitions?</span><button class="pri" data-y>Add</button><button data-n>Not now</button>`;o.hidden=false;
+  o.innerHTML=`<span>Add <b>${esc(p.term)}</b> – ${esc(p.meaning)} to this document’s definitions${p.more?` as another meaning for ${esc(p.term)}`:''}?</span><button class="pri" data-y>Add</button><button data-n>Not now</button>`;o.hidden=false;
   clearTimeout(glOffer.t);glOffer.t=setTimeout(()=>o.hidden=true,12000);
   o.querySelector('[data-y]').onclick=()=>{o.hidden=true;glPut({term:p.term,meaning:p.meaning})};o.querySelector('[data-n]').onclick=()=>o.hidden=true}
 // add or change one of the document's own terms
-function glPut(v,id){const term=String(v.term||'').trim().replace(/\s+/g,' '),meaning=String(v.meaning||'').trim(),note=String(v.note||'').trim();
+function glPut(v,id){let term=String(v.term||'').trim().replace(/\s+/g,' ');
+  // another meaning for a term already in use keeps its spelling (tac → TAC)
+  const was=(S.defs||[]).find(d=>glKey(d.term)===glKey(term)&&d.id!==id)||glShared().find(d=>glKey(d.term)===glKey(term));if(was)term=was.term;
+  const meaning=String(v.meaning||'').trim(),note=String(v.note||'').trim();
   if(!term)return'Give the term or acronym.';if(!meaning)return'Give its meaning.';if(term.length>120)return'Keep the term under 120 characters.';
-  const D=S.defs||[],dup=D.find(d=>glKey(d.term)===glKey(term)&&d.id!==id);if(dup)return`“${dup.term}” is already defined in this document. Change it there.`;
+  const D=S.defs||[],dup=D.find(d=>glKey(d.term)===glKey(term)&&glKey(d.meaning)===glKey(meaning)&&d.id!==id);if(dup)return`“${dup.term}” already has that meaning in this document.`;const replace=!!v.replace;
   const o=$('#glOffer');if(o)o.hidden=true;
-  snap();S.defs=D.slice();if(id){const d=S.defs.find(d=>d.id===id);if(d)Object.assign(d,{term,meaning,note})}else S.defs.push({id:uid(),term,meaning,note});
+  snap();S.defs=D.slice();if(id){const d=S.defs.find(d=>d.id===id);if(d){Object.assign(d,{term,meaning,note});if(replace)d.replace=true;else delete d.replace}}else S.defs.push({id:uid(),term,meaning,note,...(replace?{replace:true}:{})});
+  // replacing the shared meanings is one choice for the term, so every meaning of it follows
+  S.defs.forEach(d=>{if(glKey(d.term)===glKey(term)){if(replace)d.replace=true;else delete d.replace}});
   if(S.defsSuggest)S.defsSuggest=S.defsSuggest.filter(d=>glKey(d.term)!==glKey(term));
   save();renderAll();glBadge();if($('#ovDefs').classList.contains('open'))glPanel();return''}
 
@@ -1669,19 +1692,20 @@ function openDefs(pre){GLF=pre||null;$('#ovDefs').classList.add('open');glPanel(
 function glPanel(){const ed=glEd(),g=glSug(),q=glKey($('#glQ')?$('#glQ').value:''),hit=d=>!q||glKey(glRowText(d)).includes(q),text=g.text,spell=!!S.glSpell;
   const keepQ=$('#glQ')?$('#glQ').value:'';
   const own=glAll().filter(d=>d.from==='doc'),sh=glAll().filter(d=>d.shared),usedSh=sh.filter(d=>glRe(d.term).test(text));
-  const tag=d=>[d.over?`<span class="tag" title="This document gives its own meaning, not the ${d.over==='dept'?'department':'county'} list’s">Overrides the ${d.over==='dept'?'department’s':'county’s'} meaning</span>`:'',
+  const tag=d=>[d.over?`<span class="tag" title="This document uses its own meaning for this term, not the ${d.over==='dept'?'department':'county'} list’s">Overrides the ${d.over==='dept'?'department’s':'county’s'} meaning</span>`:'',
     !glRe(d.term).test(text)?'<span class="tag">Not used in the text</span>':'',spell&&glUnspelled(d,text)?'<span class="tag warn">Not spelled out</span>':''].join('');
   const row=(d,btns)=>`<div class="glrow"><b>${esc(d.term)}</b><div>${esc(d.meaning)}${d.note?`<div class="sub2">${esc(d.note)}</div>`:''}<div>${tag(d)}</div></div><div class="glbtn">${btns}</div></div>`;
   const where=u=>u?` <button class="lnkb" data-gl="go" data-u="${esc(u.id)}">first in ${esc(glLoc(u))}</button>`:'';
   const sug=!ed?'':`<h3>Suggestions${glCount(g)?` <span class="badge">${glCount(g)}</span>`:''}</h3>${glCount(g)?'':'<p class="sub2">Nothing to suggest right now. PACT looks for terms spelled out with an acronym, like “Computer Aided Dispatch (CAD)”, and for acronyms that aren’t defined.</p>'}
     ${g.imp.length?`<p class="sub2">From the imported document’s definitions:</p>${g.imp.map(d=>row(d,`<button class="pri" data-gl="impadd" data-i="${d.i}">Add</button><button data-gl="impedit" data-i="${d.i}">Edit, then add</button><button data-gl="impdrop" data-i="${d.i}">Ignore</button>`)).join('')}`:''}
-    ${g.pairs.map(p=>row({term:p.term,meaning:p.meaning},`<button class="pri" data-gl="padd" data-t="${esc(p.term)}" data-m="${esc(p.meaning)}">Add</button><button data-gl="pedit" data-t="${esc(p.term)}" data-m="${esc(p.meaning)}">Edit, then add</button><button data-gl="ign" data-t="${esc(p.term)}">Ignore</button>`).replace('</div><div class="glbtn">',`<div class="sub2">Spelled out in the text${where(p.u)}</div></div><div class="glbtn">`)).join('')}
+    ${g.pairs.map(p=>row({term:p.term,meaning:p.meaning},`<button class="pri" data-gl="padd" data-t="${esc(p.term)}" data-m="${esc(p.meaning)}">Add</button><button data-gl="pedit" data-t="${esc(p.term)}" data-m="${esc(p.meaning)}">Edit, then add</button><button data-gl="ign" data-t="${esc(p.term)}">Ignore</button>`).replace('</div><div class="glbtn">',`<div class="sub2">${p.more?`Another meaning for ${esc(p.term)}. `:''}Spelled out in the text${where(p.u)}</div></div><div class="glbtn">`)).join('')}
     ${g.und.map(u=>`<div class="glrow"><b>${esc(u.term)}</b><div class="sub2">Not defined. Used ${u.n} time${u.n>1?'s':''},${where(u.u)}</div><div class="glbtn"><button class="pri" data-gl="def" data-t="${esc(u.term)}">Define</button><button data-gl="ign" data-t="${esc(u.term)}">Ignore</button></div></div>`).join('')}`;
   const form=!ed?'':`<form id="glF" class="glf" autocomplete="off"><input name="term" maxlength="120" placeholder="Term or acronym" aria-label="Term or acronym" value="${esc(GLF&&GLF.term||'')}">
-    <input name="meaning" maxlength="2000" placeholder="Meaning" aria-label="Meaning" value="${esc(GLF&&GLF.meaning||'')}"><input name="note" maxlength="1000" placeholder="Note (optional)" aria-label="Note" value="${esc(GLF&&GLF.note||'')}">
-    <button class="pri">${GLF&&GLF.id?'Save':'Add'}</button>${GLF?'<button type="button" data-gl="cancel">Cancel</button>':''}<p class="err" id="glFe" role="alert"></p></form>`;
+    <input name="meaning" maxlength="2000" placeholder="Meaning" aria-label="Meaning" value="${esc(GLF&&GLF.meaning||'')}"><input name="note" maxlength="1000" placeholder="Note, such as where it’s used (optional)" aria-label="Note" value="${esc(GLF&&GLF.note||'')}">
+    <button class="pri">${GLF&&GLF.id?'Save':'Add'}</button>${GLF?'<button type="button" data-gl="cancel">Cancel</button>':''}<label class="glrep sub2" hidden><input type="checkbox" name="replace"${GLF&&GLF.replace?' checked':''}> <span></span></label><p class="err" id="glFe" role="alert"></p></form>
+    <p class="sub2" style="margin-top:0">A term can have more than one meaning (TAC: the NCIC Terminal Agency Coordinator, or a radio tactical channel). Add each one; readers see them all, numbered.</p>`;
   const ownRows=own.filter(hit).map(d=>row(d,ed?`<button data-gl="edit" data-id="${d.id}">Edit</button>${SRV&&GLC.dept?`<button data-gl="offer" data-id="${d.id}" title="Put it on the department’s list, so every document there uses it">Offer to department list</button>`:''}<button data-gl="del" data-id="${d.id}" aria-label="Delete ${esc(d.term)}">✕</button>`:'')).join('');
-  const shRows=usedSh.filter(hit).map(d=>row(d,`<span class="tag">${d.from==='dept'?'Department list':'County list'}</span>${ed?`<button data-gl="over" data-t="${esc(d.term)}">Use a different meaning here</button>`:''}`)).join('');
+  const shRows=usedSh.filter(hit).map(d=>row(d,`<span class="tag">${d.from==='dept'?'Department list':'County list'}</span>${ed?`<button data-gl="more" data-t="${esc(d.term)}">Add another meaning</button><button data-gl="over" data-t="${esc(d.term)}" data-m="${esc(d.meaning)}">Use a different meaning here</button>`:''}`)).join('');
   const ign=(S.defsIgnore||[]);
   $('#defBody').innerHTML=`<div class="glbar"><input type="search" id="glQ" placeholder="Search definitions" aria-label="Search definitions" value="${esc(keepQ)}">
       <label class="sub2"><input type="checkbox" id="glSpell"${spell?' checked':''}${ed?'':' disabled'}> Flag acronyms the text never spells out</label></div>
@@ -1689,7 +1713,11 @@ function glPanel(){const ed=glEd(),g=glSug(),q=glKey($('#glQ')?$('#glQ').value:'
     <h3>This document’s definitions</h3>${ownRows||`<p class="sub2">${own.length?'None match.':'None yet.'+(ed?' Add one above, or select a word in the text and choose Add to definitions.':'')}</p>`}
     ${SRV?`<h3>From the department and county lists</h3><p class="sub2">Used here automatically wherever the text uses them.${DV()?' A changed meaning reaches this document in its next published version.':' As they stood when this version was published.'}</p>${shRows||'<p class="sub2">None used in this document.</p>'}`:''}
     ${ed&&ign.length?`<h3>Ignored</h3><p class="sub2">PACT won’t suggest these.</p><div class="glign">${ign.map(t=>`<span class="chip">${esc(t)} <button class="lnkb" data-gl="unign" data-t="${esc(t)}">Undo</button></span>`).join(' ')}</div>`:''}`;
-  const f=$('#glF');if(f)f.onsubmit=e=>{e.preventDefault();const err=glPut({term:f.term.value,meaning:f.meaning.value,note:f.note.value},GLF&&GLF.id);if(err){$('#glFe').textContent=err;return}GLF=null;glPanel();$('#glF').term.focus()};
+  const f=$('#glF');if(f)f.onsubmit=e=>{e.preventDefault();const err=glPut({term:f.term.value,meaning:f.meaning.value,note:f.note.value,replace:f.replace.checked},GLF&&GLF.id);if(err){$('#glFe').textContent=err;return}GLF=null;glPanel();$('#glF').term.focus()};
+  // offered only when the shared lists have the term: use this document's meanings instead of theirs
+  const rep=()=>{if(!f)return;const k=glKey(f.term.value),sh=glShared().filter(x=>glKey(x.term)===k),l=f.querySelector('.glrep');l.hidden=!sh.length;
+    if(sh.length)l.querySelector('span').textContent=`Use instead of the ${sh[0].from==='dept'?'department':'county'} list’s meaning${sh.length>1?'s':''} for ${f.term.value.trim()} (${sh.map(x=>x.meaning).join('; ')})`};
+  if(f){f.term.oninput=rep;rep()}
   $('#glQ').oninput=()=>{const p=$('#glQ').selectionStart;glPanel();const i=$('#glQ');i.focus();i.setSelectionRange(p,p)};
   $('#glSpell').onchange=e=>{snap();S.glSpell=e.target.checked;save();glPanel()}}
 $('#defBody').addEventListener('click',async e=>{const b=e.target.closest('[data-gl]');if(!b)return;const a=b.dataset.gl,t=b.dataset.t,D=S.defs||[];
@@ -1704,7 +1732,8 @@ $('#defBody').addEventListener('click',async e=>{const b=e.target.closest('[data
   if(a==='impadd'&&imp){const er=glPut(imp);if(er)alertBar(er);return}
   if(a==='impedit'&&imp){openDefs({term:imp.term,meaning:imp.meaning,note:imp.note||''});return}
   if(a==='impdrop'&&imp){snap();S.defsSuggest=S.defsSuggest.filter(x=>x!==imp);save();glPanel();glBadge();return}
-  if(a==='over'){const s=glShared().find(x=>glKey(x.term)===glKey(t));openDefs({term:t,meaning:s?s.meaning:'',note:''});return}
+  if(a==='over'){openDefs({term:t,meaning:b.dataset.m||'',note:'',replace:true});return}
+  if(a==='more'){openDefs({term:t});return}
   const d=D.find(x=>x.id===b.dataset.id);if(!d)return;
   if(a==='edit'){openDefs({...d});return}
   if(a==='del'){snap();S.defs=D.filter(x=>x!==d);save();renderAll();glPanel();glBadge();return}
@@ -1724,7 +1753,7 @@ document.addEventListener('mouseup',()=>setTimeout(glSelBtn,0));document.addEven
 const GL_HEAD=/^(?:[\d.\s]*)(?:definitions?|acronyms?|abbreviations?|glossary|terms)(?:\s*(?:,|and|&)\s*(?:definitions?|acronyms?|abbreviations?|terms))*(?:\s+used)?$/i;
 function glLine(t){t=String(t||'').replace(/\*\*|__/g,'').trim();if(!t)return null;
   const g=/^([A-Z][A-Z&\/]{1,7})(\t|\s{2,}|\s)([A-Za-z(].{2,})$/.exec(t);
-  if(g&&(g[2]!==' '||glInit([...g[3].matchAll(/[A-Za-z][A-Za-z']*/g)].map(x=>x[0]))===g[1].replace(/[&\/]/g,'')))return{term:g[1],meaning:g[3].replace(/\s+/g,' ').trim()};
+  if(g&&(g[2]!==' '||glFits(g[1],glWords(g[3]).map(x=>x[0]))))return{term:g[1],meaning:g[3].replace(/\s+/g,' ').trim()};
   t=t.replace(/\s+/g,' ');
   let m=/^(.{1,80}?)\s*(?:\t|:|–|—|\s-\s|\s=\s)\s*(.{2,})$/.exec(t);if(m&&!/[.;]$/.test(m[1]))return{term:m[1].trim().replace(/[:\-–—]$/,'').trim(),meaning:m[2].trim()};
   const p=glPairsIn(t)[0];return p?{term:p.term,meaning:p.meaning}:null}

@@ -41,22 +41,27 @@ test('department and county lists: who keeps them, overrides, and what a publish
   assert.equal((await A('POST', '/api/glossary', { term: 'CAD', meaning: 'Computer Aided Dispatch' })).status, 200);
   assert.equal((await V('POST', '/api/glossary', { dept_id: ecc, term: 'NCIC', meaning: 'x' })).status, 403);
   const ncic = (await P('POST', '/api/glossary', { dept_id: ecc, term: 'NCIC', meaning: 'National Crime Information Center' })).body.id;
-  assert.equal((await P('POST', '/api/glossary', { dept_id: ecc, term: 'ncic', meaning: 'again' })).status, 409);
+  assert.equal((await P('POST', '/api/glossary', { dept_id: ecc, term: 'ncic', meaning: 'national crime information center' })).status, 409, 'the same meaning twice');
+  // a term can have more than one meaning
+  await A('POST', '/api/glossary', { term: 'TAC', meaning: 'Terminal Agency Coordinator', note: 'NCIC' });
+  await A('POST', '/api/glossary', { term: 'TAC', meaning: 'Tactical channel', note: 'Radio' });
   await P('POST', '/api/glossary', { dept_id: ecc, term: 'CAD', meaning: 'Computer-Aided Dispatch (department)' });
   const g = (await V('GET', `/api/glossary?dept=${ecc}`)).body;
   assert.deepEqual(g.can, { county: false, dept: false });
-  assert.deepEqual(g.shared.map(s => [s.term, s.from, !!s.overrides_county]), [['CAD', 'dept', true], ['NCIC', 'dept', false]]);
+  assert.deepEqual(g.shared.map(s => [s.term, s.from, !!s.overrides_county]), [['CAD', 'dept', true], ['NCIC', 'dept', false], ['TAC', 'county', false], ['TAC', 'county', false]]);
   assert.equal((await P('GET', `/api/glossary?dept=${ecc}`)).body.can.dept, true);
 
   // the document defines PSAP itself; CAD and NCIC come from the department list
   const doc = (await A('POST', '/api/docs', { dept_id: ecc, title: 'Radio SOP', type: 'sop',
-    content: content('Use CAD, then NCIC, then call the PSAP.', [{ id: 'd1', term: 'PSAP', meaning: 'Public Safety Answering Point', note: '' }]) })).body.id;
+    content: content('Use CAD, then NCIC, then call the PSAP on TAC 2.', [{ id: 'd1', term: 'PSAP', meaning: 'Public Safety Answering Point', note: '', replace: true },
+      { id: 'd2', term: 'TAC', meaning: 'Training and Compliance', note: '' }]) })).body.id;
   assert.deepEqual((await A('GET', '/api/glossary/uses?term=NCIC')).body.map(d => d.id), [doc]);
   assert.deepEqual((await A('GET', '/api/glossary/uses?term=PSAP')).body, [], 'a document with its own meaning isn’t affected by the list');
   await A('POST', `/api/docs/${doc}/publish`, { approve_rest: true });
   const pub = async () => (await V('GET', `/api/docs/${doc}?view=published`)).body.content;
   let c = await pub();
-  assert.deepEqual(c.defsShared.map(s => [s.term, s.meaning]), [['CAD', 'Computer-Aided Dispatch (department)'], ['NCIC', 'National Crime Information Center']]);
+  assert.deepEqual(c.defsShared.map(s => [s.term, s.meaning]), [['CAD', 'Computer-Aided Dispatch (department)'], ['NCIC', 'National Crime Information Center'], ['TAC', 'Tactical channel'], ['TAC', 'Terminal Agency Coordinator']],
+    'a document’s own meaning for TAC adds to the shared ones');
   assert.equal(c.defsSuggest, undefined, 'suggestions waiting from an import stay out of versions');
 
   // changing a shared meaning doesn't change what was published; the next version picks it up
@@ -65,15 +70,18 @@ test('department and county lists: who keeps them, overrides, and what a publish
   c = await pub();
   assert.equal(c.defsShared.find(s => s.term === 'NCIC').meaning, 'National Crime Information Center');
   const d = (await A('GET', `/api/docs/${doc}`)).body;
-  await A('PUT', `/api/docs/${doc}/draft`, { content: content('Use CAD, then NCIC, then call the PSAP. Updated.', d.content.defs), rev: d.rev });
+  // replacing the shared meanings of TAC in this document
+  const defs = d.content.defs.map(x => x.term === 'TAC' ? { ...x, replace: true } : x);
+  await A('PUT', `/api/docs/${doc}/draft`, { content: content('Use CAD, then NCIC, then call the PSAP on TAC 2. Updated.', defs), rev: d.rev });
   await A('POST', `/api/docs/${doc}/publish`, { approve_rest: true });
   c = await pub();
   assert.equal(c.defsShared.find(s => s.term === 'NCIC').meaning, 'National Crime Information Center (FBI)');
+  assert.ok(!c.defsShared.some(s => s.term === 'TAC'), 'replaced, not added to');
   const old = (await V('GET', `/api/docs/${doc}?version=1`)).body.content;
   assert.equal(old.defsShared.find(s => s.term === 'NCIC').meaning, 'National Crime Information Center', 'version 1 never changes');
 
   // removing is recorded
   assert.equal((await P('DELETE', `/api/glossary/${ncic}`)).status, 200);
   const acts = (await db('audit').where('action', 'like', 'glossary.%').select('action')).map(r => r.action);
-  assert.deepEqual(acts, ['glossary.add', 'glossary.add', 'glossary.add', 'glossary.change', 'glossary.remove']);
+  assert.deepEqual(acts, ['glossary.add', 'glossary.add', 'glossary.add', 'glossary.add', 'glossary.add', 'glossary.change', 'glossary.remove']);
 });

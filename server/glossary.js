@@ -23,21 +23,25 @@ function textOf(c) {
 const used = (text, term) => termRe(term).test(text);
 const key = t => String(t || '').trim().toLowerCase();
 
-// The shared terms that apply to a department's documents: its own list over the county's.
+// The shared terms that apply to a department's documents. A term can have several meanings (one row
+// each); a department's meanings for a term take the place of the county's for that term.
 async function sharedFor(deptId) {
-  const rows = await db('glossary').where(w => w.whereNull('dept_id').orWhere('dept_id', deptId || 0)).orderBy('term');
-  const m = new Map();
-  for (const r of rows.filter(r => !r.dept_id)) m.set(key(r.term), { id: r.id, term: r.term, meaning: r.meaning, note: r.note || '', from: 'county' });
-  for (const r of rows.filter(r => r.dept_id)) m.set(key(r.term), { id: r.id, term: r.term, meaning: r.meaning, note: r.note || '', from: 'dept', overrides_county: m.has(key(r.term)) });
-  return [...m.values()];
+  const rows = await db('glossary').where(w => w.whereNull('dept_id').orWhere('dept_id', deptId || 0)).orderBy('term').orderBy('meaning');
+  const county = rows.filter(r => !r.dept_id), dept = rows.filter(r => r.dept_id), dk = new Set(dept.map(r => key(r.term))), ck = new Set(county.map(r => key(r.term)));
+  const one = (r, from) => ({ id: r.id, term: r.term, meaning: r.meaning, note: r.note || '', from, ...(from === 'dept' ? { overrides_county: ck.has(key(r.term)) } : {}) });
+  return county.filter(r => !dk.has(key(r.term))).map(r => one(r, 'county')).concat(dept.map(r => one(r, 'dept')))
+    .sort((a, b) => a.term.localeCompare(b.term, undefined, { sensitivity: 'base' }) || a.meaning.localeCompare(b.meaning));
 }
+const mk = d => key(d.term) + '|' + key(d.meaning);
+// A document's own meanings add to the shared ones for a term, unless it set them to replace them.
+const replaced = c => new Set((c.defs || []).filter(d => d.replace).map(d => key(d.term)));
 // What a version being published carries: the shared meanings its text uses that the document
 // doesn't define itself.
 async function withGlossary(doc, content) {
   const c = JSON.parse(JSON.stringify(content || {}));
   delete c.defsSuggest; // suggestions waiting from an import are for the editors, not the version
-  const own = new Set((c.defs || []).map(d => key(d.term))), text = textOf(c);
-  c.defsShared = (await sharedFor(doc.dept_id)).filter(s => !own.has(key(s.term)) && used(text, s.term)).map(s => ({ term: s.term, meaning: s.meaning, note: s.note, from: s.from }));
+  const rep = replaced(c), mine = new Set((c.defs || []).map(mk)), text = textOf(c);
+  c.defsShared = (await sharedFor(doc.dept_id)).filter(s => !rep.has(key(s.term)) && !mine.has(mk(s)) && used(text, s.term)).map(s => ({ term: s.term, meaning: s.meaning, note: s.note, from: s.from }));
   return c;
 }
 
@@ -67,7 +71,7 @@ function mount(app, H) {
     const out = [];
     for (const d of await q) {
       const c = J(d.draft, null); if (!c) continue;
-      if ((c.defs || []).some(x => key(x.term) === key(term))) continue; // it has its own meaning
+      if (replaced(c).has(key(term))) continue; // it uses its own meaning instead
       if (used(textOf(c), term)) out.push({ id: d.id, title: d.title, dept: d.code });
     }
     return out;
@@ -86,8 +90,8 @@ function mount(app, H) {
     const deptId = Number(req.body.dept_id) || null;
     await mayKeep(req, deptId);
     const v = clean(req.body);
-    const dup = await db('glossary').where(w => (deptId ? w.where({ dept_id: deptId }) : w.whereNull('dept_id'))).whereRaw('lower(term) = ?', [key(v.term)]).first();
-    if (dup) fail(409, `“${dup.term}” is already on this list. Change it there instead.`);
+    const dup = await db('glossary').where(w => (deptId ? w.where({ dept_id: deptId }) : w.whereNull('dept_id'))).whereRaw('lower(term) = ?', [key(v.term)]).whereRaw('lower(meaning) = ?', [key(v.meaning)]).first();
+    if (dup) fail(409, `“${dup.term}” already has that meaning on this list.`);
     const [id] = await db('glossary').insert({ dept_id: deptId, ...v, created_by: req.user.id, updated_by: req.user.id, updated_at: now() });
     await audit(req, deptId, 'glossary.add', `glossary:${id}`, { list: deptId ? 'department' : 'county', ...v });
     res.json({ ok: true, id });
@@ -97,6 +101,8 @@ function mount(app, H) {
     if (!r) fail(404, 'That term isn’t on the list.');
     await mayKeep(req, r.dept_id);
     const v = clean(req.body);
+    const dup = await db('glossary').whereNot({ id: r.id }).where(w => (r.dept_id ? w.where({ dept_id: r.dept_id }) : w.whereNull('dept_id'))).whereRaw('lower(term) = ?', [key(v.term)]).whereRaw('lower(meaning) = ?', [key(v.meaning)]).first();
+    if (dup) fail(409, `“${dup.term}” already has that meaning on this list.`);
     await db('glossary').where({ id: r.id }).update({ ...v, updated_by: req.user.id, updated_at: now() });
     await audit(req, r.dept_id, 'glossary.change', `glossary:${r.id}`, { before: { term: r.term, meaning: r.meaning }, after: v });
     res.json({ ok: true });
