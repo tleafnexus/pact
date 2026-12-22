@@ -106,7 +106,7 @@ async function defaultHeader(deptId, type, q = db) {
   const pick = o => Object.fromEntries(Object.entries(o || {}).filter(([k]) => DEFAULT_KEYS.includes(k)));
   return { ...BUILTIN_HEADER, ...pick(county), ...pick(dept), org: d ? d.name : '', doc: TYPE_NAME[type] ?? '' };
 }
-const HEAD_LABEL = { glPlace: 'definitions and acronyms list', policy: 'policy header block', polNo: 'policy number', layout: 'layout', org: 'organization', doc: 'document name', accent: 'accent color', font: 'page font', logo: 'logo', logoMode: 'logo', appr: 'approval line', toc: 'table of contents',
+const HEAD_LABEL = { glPlace: 'definitions and acronyms list', acrPage: 'separate acronym list', policy: 'policy header block', polNo: 'policy number', layout: 'layout', org: 'organization', doc: 'document name', accent: 'accent color', font: 'page font', logo: 'logo', logoMode: 'logo', appr: 'approval line', toc: 'table of contents',
   cover: 'cover page', coverTitle: 'cover title', coverSub: 'cover subtitle', back: 'blank back page', pgnum: 'page numbers', pgOf: '“of N”', coverDue: 'next review due on the cover', duplex: 'printed one- or double-sided', blankNote: '“intentionally left blank” on blank pages', subRight: 'each subsection on a right-hand page', chgAll: 'whole-paragraph shading cut-off', rwPct: '“rewritten” cut-off' };
 function headerDiff(a, b) {
   const out = {};

@@ -385,7 +385,7 @@ body.chgmode #outline .grip,body.chgmode [data-act=addsec]{display:none}
 .page.phd{padding:14px 24px;color:#555;font-style:italic;font-size:15px}.page.phd b{font-style:normal;margin-right:8px;color:#151515}
 .deptonly{font:700 12px "Hanken Grotesk",sans-serif;letter-spacing:.02em;color:#7a2e00;margin:-28px 0 10px}
 .wc h2{font-size:22px;margin:0 0 4px}.wc>p{color:#555;margin:0 0 18px}.wc ol{list-style:none;padding:0;margin:0}
-.gl .gll{display:grid;gap:6px}.gl .glr{display:grid;grid-template-columns:minmax(90px,max-content) 1fr;gap:4px 18px;break-inside:avoid}.gl .gln{color:var(--mut,#666)}
+.gl .gll{display:grid;gap:6px}.gl.acr .gll{display:block;columns:2;column-gap:32px}.gl.acr .glr{margin-bottom:6px}@media (max-width:640px){.gl.acr .gll{columns:1}}.gl .glr{display:grid;grid-template-columns:minmax(90px,max-content) 1fr;gap:4px 18px;break-inside:avoid}.gl .gln{color:var(--mut,#666)}
 abbr.gl{text-decoration:underline dotted;text-underline-offset:3px;text-decoration-color:color-mix(in srgb,currentColor 45%,transparent);cursor:help}
 .gltip div{white-space:pre-line}.gl .glm{margin:0;padding-left:1.4em}
 .gltip{position:absolute;z-index:80;max-width:340px;background:var(--raised);color:var(--ink,#111);border:1px solid var(--line,#ccc);border-radius:8px;padding:8px 10px;box-shadow:0 6px 20px rgba(0,0,0,.18);font-size:14px}
@@ -491,6 +491,7 @@ abbr.gl{text-decoration:underline dotted;text-underline-offset:3px;text-decorati
       <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_appr" data-m="appr"> Show approval line</span></label>
       <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_toc" data-m="toc"> Include a table of contents</span></label>
       <label>Definitions and acronyms list<select id="f_gl" data-m="glPlace"><option value="back">At the back, after works cited</option><option value="front">At the front, after the table of contents</option><option value="none">Don’t include one</option></select></label>
+      <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_acr" data-m="acrPage"> Separate acronym list at the back (the list above keeps the other terms)</span></label>
       <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_cover" data-m="cover"> Include a cover page</span></label>
       <label>Blank back page when printing<select id="f_back" data-m="back"><option value="auto">Automatic: when needed, so the last sheet’s back is blank</option><option value="always">Always</option><option value="never">Never</option></select></label>
       <label>Printed<select id="f_dup" data-m="duplex"><option value="double">Double-sided: each section starts on a right-hand page, so it can be reprinted on its own sheets</option><option value="single">One-sided</option></select></label>
@@ -1061,9 +1062,9 @@ const backHTML=()=>backMode()==='always'?'<section class="page back" aria-hidden
 function tocHTML(){
   if(S.meta.toc===false||!S.secs.length)return'';
   return`<section class="page toc" id="r-toc"><h2>Table of Contents</h2>
-  ${glOn()&&S.meta.glPlace==='front'&&glUsed().length?`<div class="tsec"><a href="#r-gl" data-go="gl"><span class="tt">Definitions and Acronyms</span><span class="tld"></span><span class="tpg" data-pg="gl"></span></a></div>`:''}${S.secs.map((s,si)=>`<div class="tsec"><a href="#r-${s.id}" data-go="${s.subs[0]?.id||s.id}"><span class="tt">${s.pre?(s.placeholder?'Preamble':esc(s.title)||'Preamble'):`Section ${roman(secNum(si))} – ${s.placeholder?'Restricted':esc(s.title)}`}</span><span class="tld"></span><span class="tpg" data-pg="${s.subs[0]?.id||s.id}"></span></a>${s.restricted&&!s.placeholder?' <span class="tdep">Department only</span>':''}</div>
+  ${glTocHTML('front')}${S.secs.map((s,si)=>`<div class="tsec"><a href="#r-${s.id}" data-go="${s.subs[0]?.id||s.id}"><span class="tt">${s.pre?(s.placeholder?'Preamble':esc(s.title)||'Preamble'):`Section ${roman(secNum(si))} – ${s.placeholder?'Restricted':esc(s.title)}`}</span><span class="tld"></span><span class="tpg" data-pg="${s.subs[0]?.id||s.id}"></span></a>${s.restricted&&!s.placeholder?' <span class="tdep">Department only</span>':''}</div>
     <ol class="tsub">${s.subs.map((u,ui)=>`<li><a href="#r-${u.id}" data-go="${u.id}"><span>${subNum(si,ui)}</span><span class="tt">${u.placeholder?'<i>Restricted</i>':esc(u.title)}</span><span class="tld"></span><span class="tpg" data-pg="${u.id}"></span></a></li>`).join('')}</ol>`).join('')}
-  ${S.refs.length?`<div class="tsec"><a href="#r-wc" data-go="wc"><span class="tt">Works Cited</span><span class="tld"></span><span class="tpg" data-pg="wc"></span></a></div>`:''}${glOn()&&S.meta.glPlace!=='front'&&glUsed().length?`<div class="tsec"><a href="#r-gl" data-go="gl"><span class="tt">Definitions and Acronyms</span><span class="tld"></span><span class="tpg" data-pg="gl"></span></a></div>`:''}</section>`;
+  ${S.refs.length?`<div class="tsec"><a href="#r-wc" data-go="wc"><span class="tt">Works Cited</span><span class="tld"></span><span class="tpg" data-pg="wc"></span></a></div>`:''}${glTocHTML('back')}</section>`;
 }
 function signoff(r){if(!DV())return'';
   return`<div class="rvs${r.approved?' ok':''}">${r.approved?`Signed off by ${esc(r.approved_by)}`:'Needs sign-off before this version can be published'}${SRV.can.approve?(r.approved?`<button data-rv="${r.id}" data-on="0">Undo sign-off</button>`:`<button class="pri" data-rv="${r.id}" data-on="1">Sign off</button>`):''}</div>`}
@@ -1112,7 +1113,7 @@ async function buildPagedNow(){
   const src=$('#pages').cloneNode(true);
   src.querySelectorAll('.cp,.rvs,.rvn,.sgb,.rsg,button,.page.back').forEach(x=>x.remove());src.querySelectorAll('abbr.gl').forEach(a=>a.replaceWith(document.createTextNode(a.textContent)));
   src.querySelectorAll(':scope>section.page').forEach(p=>{const id=p.id.replace(/^r-/,'');
-    const k=p.id==='r-cover'?{k:'cover'}:p.id==='r-summary'?{k:'sum'}:p.id==='r-toc'?{k:'toc'}:p.id==='r-wc'?{k:'wc'}:p.id==='r-gl'?{k:S.meta.glPlace==='front'?'toc':'gl'}:kind[id]||{k:'body'};
+    const k=p.id==='r-cover'?{k:'cover'}:p.id==='r-summary'?{k:'sum'}:p.id==='r-toc'?{k:'toc'}:p.id==='r-wc'?{k:'wc'}:p.id==='r-gl'?{k:glFront()?'toc':'gl'}:p.id==='r-acr'?{k:'gl'}:kind[id]||{k:'body'};
     p.dataset.k=k.k;if(k.sec){p.dataset.sec=k.sec}if(k.sid)p.dataset.sid=k.sid;
     if(['toc','sum','wc','gl'].includes(k.k)||firsts.has(id)||(S.meta.subRight&&(k.k==='body'||k.k==='pre')))p.dataset.start='1'});
   // Paged.js treats an element with an inline style and no display as hidden when it works out page
@@ -1196,8 +1197,8 @@ function renderPreview(){refMap();setTimeout(toTopPaint,0);fAgain();
   const refLine=r=>[`<i>${esc(r.title)}</i>`,esc(r.by),esc(r.ver),r.url?(webURL(r.url)?`<a href="${esc(webURL(r.url))}" target="_blank" rel="noopener noreferrer">${esc(r.url)}</a>`:esc(r.url)):''].filter(Boolean).join('. ');
   const wc=S.refs.length?`<section class="page wc" id="r-wc"><h2>Works cited</h2><p>Numbers match the bracketed citations in the text.</p><ol>${cited.map(r=>`<li id="wc-${esc(r.key)}"><b>[${CI.order.indexOf(r.key)+1}]</b><div>${refLine(r)}<div class="u">Cited in ${CI.used[r.key].join(', ')}</div></div></li>`).join('')}</ol>${rest.length?`<p style="margin-top:16px">Also referenced</p><ol>${rest.map(r=>`<li><b>·</b><div>${refLine(r)}</div></li>`).join('')}</ol>`:''}</section>`:'';
   if(AGR()){$('#pvSel').innerHTML=`<option value="all">Whole agreement</option>`+S.secs.map(s=>`<option value="${s.id}">${agrLab(s)}</option>`).join('');$('#pvSel').value=f;$('#pages').innerHTML=agreementHTML(f);return}
-  $('#pages').innerHTML=(f==='all'?coverHTML()+summaryHTML()+tocHTML()+(S.meta.glPlace==='front'?glHTML():''):'')+S.secs.map((s,si)=>f!=='all'&&f!==s.id?'':s.subs.map((u,ui)=>u.placeholder?`<section class="page phd" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<b>${subNum(si,ui)||'Preamble'}</b> Restricted to ${esc(SRV?SRV.doc.dept_code:'department')} staff.</section>`
-    :`<section class="page" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<button class="cp" data-act="copy" data-id="${u.id}">Copy text</button>${(r=>r?signoff(r):'')(DV()&&SRV.review&&SRV.review.find(x=>x.id===u.id))}${rvNotes(u.id)}${(c=>c?`<div class="rvn cov">${c}</div>`:'')(covLine(u.id))}${s.restricted||u.restricted?'<div class="deptonly">Department only</div>':''}${si===0&&ui===0?policyBlock():''}${header(si,s,ui,u)}${f==='all'&&S.meta.toc!==false?'<div class="tocl"><a href="#r-toc">Contents</a></div>':''}${(rw=>rw?`<div class="rwnote">${esc(rw)}</div><div class="rwbody">${(RWON=1,bodyHTML(si,ui,u))}</div>${(RWON=0,'')}`:bodyHTML(si,ui,u))(rwNote(u))}</section>`).join('')).join('')+(f==='all'?wc+(S.meta.glPlace!=='front'?glHTML():'')+backHTML():'');glWrap();
+  $('#pages').innerHTML=(f==='all'?coverHTML()+summaryHTML()+tocHTML()+glHTML('front'):'')+S.secs.map((s,si)=>f!=='all'&&f!==s.id?'':s.subs.map((u,ui)=>u.placeholder?`<section class="page phd" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<b>${subNum(si,ui)||'Preamble'}</b> Restricted to ${esc(SRV?SRV.doc.dept_code:'department')} staff.</section>`
+    :`<section class="page" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<button class="cp" data-act="copy" data-id="${u.id}">Copy text</button>${(r=>r?signoff(r):'')(DV()&&SRV.review&&SRV.review.find(x=>x.id===u.id))}${rvNotes(u.id)}${(c=>c?`<div class="rvn cov">${c}</div>`:'')(covLine(u.id))}${s.restricted||u.restricted?'<div class="deptonly">Department only</div>':''}${si===0&&ui===0?policyBlock():''}${header(si,s,ui,u)}${f==='all'&&S.meta.toc!==false?'<div class="tocl"><a href="#r-toc">Contents</a></div>':''}${(rw=>rw?`<div class="rwnote">${esc(rw)}</div><div class="rwbody">${(RWON=1,bodyHTML(si,ui,u))}</div>${(RWON=0,'')}`:bodyHTML(si,ui,u))(rwNote(u))}</section>`).join('')).join('')+(f==='all'?wc+glHTML('back')+backHTML():'');glWrap();
 }
 function plain(id){
   const L=locate(id),s=L.owner,si=S.secs.indexOf(s),ui=L.i,u=L.n;let pn=0;
@@ -1329,7 +1330,7 @@ document.querySelectorAll('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.
 
 function drawHead(){
   const m=S.meta;$('#f_org').value=m.org||'';$('#f_doc').value=m.doc||'';$('#f_polno').value=m.polNo||'';$('#f_policy').checked=!!m.policy;$('#f_start').value=m.start||1;$('#f_accent').value=m.accent||'#1d4f7a';$('#f_font').value=m.font||'arial';document.documentElement.style.setProperty('--pf',FONTS[m.font]||FONTS.arial);
-  $('#swatches').innerHTML=BRAND.map(([n,c])=>`<button type="button" class="sw" data-sw="${c}" title="${n} ${c}" aria-label="${n}" style="background:${c}"${(m.accent||'').toLowerCase()===c?' aria-pressed="true"':''}></button>`).join('');$('#f_appr').checked=!!m.appr;$('#f_chg').value=m.chgAll??50;$('#f_rw').value=m.rwPct??60;$('#f_due').checked=m.coverDue===true;$('#f_toc').checked=m.toc!==false;$('#f_gl').value=m.glPlace||'back';$('#f_cover').checked=m.cover!==false;$('#f_back').value=backMode();$('#f_pgn').value=m.pgnum||'cont';$('#f_pgof').checked=!!m.pgOf;$('#f_dup').value=m.duplex==='single'?'single':'double';$('#f_bnote').checked=m.blankNote!==false;$('#f_subr').checked=!!m.subRight;$('#f_subr').disabled=m.duplex==='single';$('#f_ctitle').value=m.coverTitle||'';$('#f_csub').value=m.coverSub||'';
+  $('#swatches').innerHTML=BRAND.map(([n,c])=>`<button type="button" class="sw" data-sw="${c}" title="${n} ${c}" aria-label="${n}" style="background:${c}"${(m.accent||'').toLowerCase()===c?' aria-pressed="true"':''}></button>`).join('');$('#f_appr').checked=!!m.appr;$('#f_chg').value=m.chgAll??50;$('#f_rw').value=m.rwPct??60;$('#f_due').checked=m.coverDue===true;$('#f_toc').checked=m.toc!==false;$('#f_gl').value=m.glPlace||'back';$('#f_acr').checked=!!m.acrPage;$('#f_cover').checked=m.cover!==false;$('#f_back').value=backMode();$('#f_pgn').value=m.pgnum||'cont';$('#f_pgof').checked=!!m.pgOf;$('#f_dup').value=m.duplex==='single'?'single':'double';$('#f_bnote').checked=m.blankNote!==false;$('#f_subr').checked=!!m.subRight;$('#f_subr').disabled=m.duplex==='single';$('#f_ctitle').value=m.coverTitle||'';$('#f_csub').value=m.coverSub||'';
   document.querySelectorAll('#lays button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lay===(m.layout||'classic')));
   const lm=logoMode();$('#lmWrap').hidden=!SRV;$('#f_lmode').value=lm;$('#lfWrap').hidden=!!SRV&&lm!=='own';$('#logoRm').hidden=!!SRV;
   // Preview a numbered section's header (the selected one if it's numbered): preamble pages have
@@ -1365,7 +1366,7 @@ async function headerHistoryDialog(){let L;try{L=await api('GET',`/api/docs/${SR
       <td>${r.changes.map(c=>`<div><b>${esc(c.label[0].toUpperCase()+c.label.slice(1))}:</b> ${esc(v(c.from))} → ${esc(v(c.to))}</div>`).join('')}</td></tr>`).join('')}</tbody></table>`:'<p>No header changes yet.</p>'}
     <div class="dfoot"><button class="pri" data-close>Close</button></div>`)}
 $('#lays').onclick=e=>{const b=e.target.closest('[data-lay]');if(!b)return;snap();S.meta.layout=b.dataset.lay;drawHead();renderAll();hsave('layout')};
-$('#ovHead').addEventListener('input',e=>{const k=e.target.dataset.m;if(!k)return;snap();S.meta[k]=['appr','toc','cover','coverDue','pgOf','blankNote','subRight','policy'].includes(k)?e.target.checked:k==='rwPct'?Math.min(100,Math.max(10,parseInt(e.target.value)||60)):k==='chgAll'?Math.min(100,Math.max(0,parseInt(e.target.value)||0)):k==='start'?Math.max(1,parseInt(e.target.value)||1):e.target.value;
+$('#ovHead').addEventListener('input',e=>{const k=e.target.dataset.m;if(!k)return;snap();S.meta[k]=['appr','toc','cover','coverDue','pgOf','blankNote','subRight','policy','acrPage'].includes(k)?e.target.checked:k==='rwPct'?Math.min(100,Math.max(10,parseInt(e.target.value)||60)):k==='chgAll'?Math.min(100,Math.max(0,parseInt(e.target.value)||0)):k==='start'?Math.max(1,parseInt(e.target.value)||1):e.target.value;
   const keep=e.target;drawHead();hState();keep.focus();renderAll();hsave(k)});
 $('#f_logo').onchange=e=>{const f=e.target.files[0];if(!f)return;if(f.size>1.5e6){$('#hpv').insertAdjacentHTML('afterbegin','<p style="color:var(--badt)">That image is over 1.5 MB. Please use a smaller logo.</p>');return}
   const r=new FileReader();r.onload=()=>{snap();S.meta.logo=r.result;if(SRV)S.meta.logoMode='own';drawHead();hState();renderAll();hsave('logo')};r.readAsDataURL(f)};
@@ -1499,7 +1500,7 @@ function fUnits(noDefs){const U=[];refMap();
       const w=(its,b)=>(its||[]).forEach(it=>{U.push({id:it.id,sec:s,sub:u,kind:'item',t:fPlain(it.text)});w(it.items)});
       for(const b of u.blocks){U.push({id:b.id,sec:s,sub:u,kind:'blk',t:fPlain(b.text)});w(b.items)}}}
   // RM-35: the meanings in the definitions list, when the reading view shows it
-  if(!noDefs&&mode!=='edit'&&glOn()&&($('#pvSel').value||'all')==='all'&&S.secs.length)glGroups(glUsed(U.map(u=>u.t).join('\n'))).forEach((g,i)=>U.push({id:i,sec:S.secs[0],kind:'def',t:glGroupText(g)}));
+  if(!noDefs&&mode!=='edit'&&($('#pvSel').value||'all')==='all'&&S.secs.length)Object.values(glLists(U.map(u=>u.t).join('\n'))).forEach(x=>x.G.forEach((g,i)=>U.push({id:`${x.pre}-${i}`,sec:S.secs[0],kind:'def',t:glGroupText(g)})));
   return U}
 // Numbers people type: 5, 5.2, 5.2.1, 5.2.1 C (SOPs); 13, 13.1, 13.1.2, Article 13, Appendix G (agreements)
 const fKey=l=>{l=String(l).replace(/\s+/g,'').toLowerCase();const m=/^(\d[\d.]*?)\.?([a-z].*)?$/.exec(l);return m?m[1]+(m[2]||'').replace(/\./g,''):l};
@@ -1534,7 +1535,7 @@ function fJump(id){const s=secOf(id);if(!s)return;const u=s.subs.find(x=>x.id===
   if(el){el.scrollIntoView({block:mode==='edit'?'center':'start'});el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}}
 // the elements that show a part's own text in the current view
 function fEls(u){const q=(r,s)=>r?r.querySelector(s):null,one=e=>e?[e]:[];
-  if(u.kind==='def')return one(document.getElementById('gl-'+u.id));
+  if(u.kind==='def')return one(document.getElementById(u.id));
   if(mode==='edit')return[...document.querySelectorAll(u.kind==='sect'||u.kind==='subt'?`#main input[data-f=title][data-id="${u.id}"]`:`#main .rt[data-f=text][data-id="${u.id}"]`)];
   if(AGR()){if(u.kind==='sect')return one(document.getElementById('n-'+u.id));if(u.kind==='subt')return one(document.querySelector(`h3.agrs[id="r-${u.id}"]`))}
   if(u.kind==='sect'){const f=u.sec.subs.find(x=>!x.placeholder);return one(q(f&&document.getElementById('r-'+f.id),'.hd .sec,.hd.minimal .k,.hd .l2'))}
@@ -1615,12 +1616,25 @@ const glMeanTxt=d=>`${d.meaning}${d.note?' '+d.note:''}`;
 const glGroupText=g=>`${g.term} ${g.defs.map(glMeanTxt).join('')}`;
 const glTip1=d=>`${d.meaning}${d.note?` (${d.note})`:''}`,glTipText=g=>g.defs.length>1?g.defs.map((d,i)=>`${i+1}. ${glTip1(d)}`).join('\n'):glTip1(g.defs[0]);
 const glOn=()=>!AGR()&&S.meta.glPlace!=='none';
-function glHTML(){if(!glOn())return'';const L=glUsed();if(!L.length)return'';
-  return`<section class="page gl" id="r-gl"><h2>Definitions and acronyms</h2><div class="gll">${glGroups(L).map((g,i)=>`<div class="glr" id="gl-${i}"><b>${esc(g.term)}</b> <span>${g.defs.length>1?`<ol class="glm">${g.defs.map(d=>`<li>${esc(d.meaning)}${d.note?` <i class="gln">${esc(d.note)}</i>`:''}</li>`).join('')}</ol>`:`${esc(g.defs[0].meaning)}${g.defs[0].note?` <i class="gln">${esc(g.defs[0].note)}</i>`:''}`}</span></div>`).join('')}</div></section>`}
+// The printed lists. Normally one, "Definitions and acronyms", at the front or back. With "Separate
+// acronym list" on (Header template), acronyms get their own page at the back and the first list
+// keeps the worded terms, as "Definitions".
+const glSplit=()=>!AGR()&&!!S.meta.acrPage;
+function glLists(text){if(AGR())return{};const G=glGroups(glUsed(text)),out={};
+  if(glSplit()){const a=G.filter(g=>isAcr(g.term)),w=G.filter(g=>!isAcr(g.term));
+    if(glOn()&&w.length)out.main={sid:'r-gl',pre:'gl',title:'Definitions',toc:'Definitions',G:w};
+    if(a.length)out.acr={sid:'r-acr',pre:'gla',title:'Acronyms',toc:'Acronyms',G:a}}
+  else if(glOn()&&G.length)out.main={sid:'r-gl',pre:'gl',title:'Definitions and acronyms',toc:'Definitions and Acronyms',G};
+  return out}
+const glFront=()=>S.meta.glPlace==='front';
+function glSecHTML(x){return`<section class="page gl${x.pre==='gla'?' acr':''}" id="${x.sid}"><h2>${x.title}</h2><div class="gll">${x.G.map((g,i)=>`<div class="glr" id="${x.pre}-${i}"><b>${esc(g.term)}</b> <span>${g.defs.length>1?`<ol class="glm">${g.defs.map(d=>`<li>${esc(d.meaning)}${d.note?` <i class="gln">${esc(d.note)}</i>`:''}</li>`).join('')}</ol>`:`${esc(g.defs[0].meaning)}${g.defs[0].note?` <i class="gln">${esc(g.defs[0].note)}</i>`:''}`}</span></div>`).join('')}</div></section>`}
+function glHTML(where){const X=glLists();let h='';if(X.main&&glFront()===(where==='front'))h+=glSecHTML(X.main);if(where!=='front'&&X.acr)h+=glSecHTML(X.acr);return h}
+const glToc=x=>`<div class="tsec"><a href="#${x.sid}" data-go="${x.sid.slice(2)}"><span class="tt">${x.toc}</span><span class="tld"></span><span class="tpg" data-pg="${x.sid.slice(2)}"></span></a></div>`;
+function glTocHTML(where){const X=glLists();return(X.main&&glFront()===(where==='front')?glToc(X.main):'')+(where!=='front'&&X.acr?glToc(X.acr):'')}
 // readers: hovering or tapping a defined term shows its meaning
 function glWrap(){const root=$('#pages');if(!root||AGR())return;const L=glUsed();if(!L.length)return;
   const G=glGroups(L),M=new Map(G.map(g=>[glKey(g.term),g])),re=new RegExp(`(?<![A-Za-z0-9])(?:${G.map(g=>g.term.trim()).sort((a,b)=>b.length-a.length).map(glPat).join('|')})(?![A-Za-z0-9])`,'gi');
-  const W=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.parentElement.closest('#r-gl,#r-toc,#r-cover,a,button,abbr,input,textarea,.cp,.rvs,.rvn,.tocl,.sgb,.rsg')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT}),N=[];
+  const W=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.parentElement.closest('#r-gl,#r-acr,#r-toc,#r-cover,a,button,abbr,input,textarea,.cp,.rvs,.rvn,.tocl,.sgb,.rsg')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT}),N=[];
   let n;while((n=W.nextNode()))if(n.data.trim())N.push(n);
   for(const t of N){re.lastIndex=0;let m,last=0;const f=document.createDocumentFragment();let any=false;
     while((m=re.exec(t.data))){const d=M.get(glKey(m[0]));if(!d||(!/[a-z]/.test(d.term)&&m[0]!==d.term.trim()))continue;any=true;
