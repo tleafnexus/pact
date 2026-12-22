@@ -648,6 +648,15 @@ const migrations = [
       await k('users').where({ id: u.id }).update({ first_name: p.first || u.name, last_name: p.last, name_check: p.check || null });
     }
   },
+  // RM-47.4: names as they were. A row is added whenever a name changes, so records made before the
+  // change show the name used at the time.
+  async function nameHistory(k) {
+    await k.schema.createTable('name_history', t => { t.increments('id'); t.integer('user_id').notNullable().index(); t.string('name', 160).notNullable(); t.string('since', 30).notNullable(); });
+  },
+  // RM-46: retired departments
+  async function retiredDepts(k) {
+    await k.schema.alterTable('departments', t => { t.string('retired_at', 30).nullable(); t.integer('retired_by').nullable(); t.text('retire_reason').nullable(); });
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.

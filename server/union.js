@@ -69,7 +69,7 @@ function mount(app, H) {
   // Site admins: every department with its unions, and assigning a union's departments in one go.
   app.get('/api/admin/dept-unions', wrap(async (req, res) => {
     siteAdmin(req);
-    res.json((await db('departments').orderBy('code')).map(d => ({ id: d.id, code: d.code, name: d.name, on: !!d.union_shop, union_ids: J(d.union_ids, []) })));
+    res.json((await db('departments').orderBy('code')).map(d => ({ id: d.id, code: d.code, name: d.name, on: !!d.union_shop, union_ids: J(d.union_ids, []), retired: d.retired_at ? { at: d.retired_at, reason: d.retire_reason || '' } : null })));
   }));
   app.put('/api/admin/unions/:id/depts', wrap(async (req, res) => {
     siteAdmin(req);

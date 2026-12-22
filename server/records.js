@@ -57,14 +57,15 @@ function mount(app, H) {
   H.recordsInfo = async (req, doc, acc) => {
     const S = await settings(), u = req.user;
     const holds = await H.activeHolds(doc.id);
-    const nm = await names([doc.non_record_by, doc.archived_by, ...holds.map(h => h.placed_by)]);
+    const NA = await H.nameHist([doc.non_record_by, doc.archived_by, ...holds.map(h => h.placed_by)]); // RM-47.4: the name at the time
+    const nm = { nr: NA(doc.non_record_by, doc.non_record_at), ar: NA(doc.archived_by, doc.archived_at) };
     const rec = H.isRecord(doc), seeHolds = acc.member || acc.archive || canRecords(u, S) || canHold(u, S);
     return {
       record: rec,
-      non_record: doc.non_record ? { reason: doc.non_record_reason || '', by: nm[doc.non_record_by] || '', at: doc.non_record_at } : null,
-      archived: doc.archived_at ? { on: doc.archived_on, reason: doc.archive_reason || '', by: nm[doc.archived_by] || '', at: doc.archived_at } : null,
+      non_record: doc.non_record ? { reason: doc.non_record_reason || '', by: nm.nr, at: doc.non_record_at } : null,
+      archived: doc.archived_at ? { on: doc.archived_on, reason: doc.archive_reason || '', by: nm.ar, at: doc.archived_at } : null,
       rule: acc.member || canRecords(u, S) ? await ruleFor(doc) : undefined,
-      holds: seeHolds ? holds.map(h => ({ id: h.id, ref: h.ref, reason: h.reason || '', by: nm[h.placed_by] || '', at: h.placed_at })) : holds.length ? [{ held: true }] : [],
+      holds: seeHolds ? holds.map(h => ({ id: h.id, ref: h.ref, reason: h.reason || '', by: NA(h.placed_by, h.placed_at), at: h.placed_at })) : holds.length ? [{ held: true }] : [],
       can: {
         archive: !!acc.archive && !doc.archived_at && !!doc.published_version,
         unarchive: !!acc.archive && !!doc.archived_at,

@@ -155,6 +155,9 @@ test('site admins can change a name and username; published approval stamps keep
   await A('PUT', `/api/admin/users/${aid}`, { name: 'Ada Admin-Lovelace' });
   const pub = (await A('GET', `/api/docs/${id}?view=published`)).body;
   assert.equal(pub.content.secs[0].subs[0].by, 'Ada Admin');
-  assert.equal(pub.versionInfo.published_by, 'Ada Admin-Lovelace');
+  assert.equal(pub.versionInfo.published_by, 'Ada Admin', 'RM-47.4: records show the name used at the time');
+  assert.equal((await A('GET', '/api/me')).body.user.name, 'Ada Admin-Lovelace');
+  const log = (await A('GET', '/api/audit')).body;
+  assert.equal(log.find(a => a.action === 'user.change' && a.target === 'vi').user_name, 'Ada Admin', 'done before the rename');
   assert.ok(await db('audit').where({ action: 'user.change', target: 'vi' }).first());
 });

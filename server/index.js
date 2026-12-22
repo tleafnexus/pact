@@ -235,7 +235,7 @@ async function docDates(doc, v) {
   const reviewed = vday(start), m = doc.review_months || 0;
   return { edition: cur.edition || 1, change_no: cur.change_no || 0, edition_start: start.version, adopted: doc.adopted_on || vday(rows[0]), last_reviewed: reviewed,
     last_changed: vday(changed), next_due: m ? addMonths(reviewed, m) : null, review_months: m, effective: vday(cur),
-    approved_by: (await names([cur.published_for || cur.published_by]))[cur.published_for || cur.published_by] || '' };
+    approved_by: (await namesAt([cur.published_for || cur.published_by], cur.published_at))[cur.published_for || cur.published_by] || '' };
 }
 async function nextNumbers(doc, fullReview) {
   const last = doc.latest_version ? await db('doc_versions').where({ doc_id: doc.id, version: doc.latest_version }).first() : null;
@@ -259,6 +259,22 @@ const fmtDay = d => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || ''); retur
 async function memosOf(docId) {
   return (await db('memos').where({ doc_id: docId }).orderBy('created_at', 'desc')).map(r => ({ ...JSON.parse(r.data), id: r.id }));
 }
+// RM-47.4: a person's name as it was at a moment (records show the name used at the time).
+// Returns (id, at) => name; without history (or without a time) it's the current name.
+async function nameHist(ids) {
+  const list = [...new Set(ids.filter(Boolean))];
+  if (!list.length) return () => '';
+  const cur = Object.fromEntries((await db('users').whereIn('id', list).select('id', 'name')).map(r => [r.id, r.name]));
+  const h = await db('name_history').whereIn('user_id', list).orderBy('since').orderBy('id');
+  return (id, at) => {
+    if (!id) return '';
+    const rs = h.filter(x => x.user_id === id);
+    if (!rs.length || !at) return cur[id] || '';
+    let n = rs[0].name; for (const r of rs) { if (r.since <= at) n = r.name; else break; }
+    return n;
+  };
+}
+async function namesAt(ids, at) { const f = await nameHist(ids); return Object.fromEntries([...new Set(ids.filter(Boolean))].map(id => [id, f(id, at)])); }
 async function names(ids) {
   const list = [...new Set(ids.filter(Boolean))];
   if (!list.length) return {};
@@ -333,7 +349,7 @@ async function outsideCount(req, ctx) {
 app.get('/api/me', wrap(async (req, res) => {
   const u = need(req);
   const ctx = await makeCtx(u);
-  const depts = await db('departments').orderBy('code').select('id', 'code', 'name', 'grant_role', 'logo_at', 'union_ids', db.raw('case when logo is null then 0 else 1 end as has_logo'));
+  const depts = await db('departments').whereNull('retired_at').orderBy('code').select('id', 'code', 'name', 'grant_role', 'logo_at', 'union_ids', db.raw('case when logo is null then 0 else 1 end as has_logo'));
   const county = await db('settings').where({ key: 'county_logo' }).first();
   const pending = await db('access_requests').where({ user_id: u.id, status: 'pending' }).select('dept_id');
   const can = await grantDepts(req);
@@ -491,7 +507,7 @@ app.get('/api/docs/:id', wrap(async (req, res) => {
     const row = await db('doc_versions').where({ doc_id: doc.id, version: v }).first();
     if (!row) fail(404, 'Version not found.');
     content = JSON.parse(row.content); version = v;
-    const nm = await names([row.published_by, row.published_for]);
+    const nm = await namesAt([row.published_by, row.published_for], row.published_at);
     versionInfo = { version: v, published_at: row.published_at, effective_on: row.effective_on, published_by: pubBy(row, nm), note: row.note,
       edition: row.edition || 1, change_no: row.change_no || 0, title: row.title, full_review: !!row.full_review };
   }
@@ -925,7 +941,7 @@ const appName = a => (a.for_name ? `${a.name} for ${a.for_name} (delegated)` : a
 const actName = (req, act) => (act && act.for ? `${req.user.name} for ${act.for.name}` : req.user.name);
 const forOf = act => (act && act.for ? { for: act.for.name, for_id: act.for.id, delegated: true } : {});
 const forId = req => (req.act && req.act.for ? req.act.for.id : null);
-const pubBy = (r, nm) => (r.published_for ? `${nm[r.published_by] || ''} for ${nm[r.published_for] || ''} (delegated)` : nm[r.published_by] || '');
+const pubBy = (r, nm) => { const g = id => (typeof nm === 'function' ? nm(id, r.published_at) : nm[id] || ''); return r.published_for ? `${g(r.published_by)} for ${g(r.published_for)} (delegated)` : g(r.published_by); };
 async function chainTurn(req, doc, t, st, note) {
   const who = st.mode === 'order' ? (st.next !== null ? [st.steps[st.next].user_id] : []) : st.steps.filter(x => !x.approval).map(x => x.user_id);
   const what = t.kind === 'change' ? `the change “${t.title}” to “${doc.title}”` : `“${doc.title}”`;
@@ -1210,9 +1226,9 @@ const SG_STATUS = { accepted: 'accepted', modified: 'accepted with changes', don
 const SG_RECS = ['approve', 'amend', 'reject', 'discuss'];
 async function sgOut(rows, content) {
   const L = changes.labels(content || { secs: [] });
-  const nm = await names(rows.flatMap(r => [r.user_id, r.decided_by]));
+  const NA = await nameHist(rows.flatMap(r => [r.user_id, r.decided_by]));
   return rows.map(r => ({ id: r.id, sub: r.sub, block: r.block, label: (L.get(r.block) || {}).label || null, version: r.version, original: r.original, text: r.text, why: r.why,
-    status: r.status, by: nm[r.user_id] || '', user_id: r.user_id, created_at: r.created_at, decided_by: nm[r.decided_by] || null, decided_at: r.decided_at,
+    status: r.status, by: NA(r.user_id, r.created_at), user_id: r.user_id, created_at: r.created_at, decided_by: r.decided_by ? NA(r.decided_by, r.decided_at) : null, decided_at: r.decided_at,
     decision_reason: r.decision_reason, decision_text: r.decision_text, recs: D.J(r.recs, []) }));
 }
 // What the person opening the document should see: open suggestions for editors (on the full draft),
@@ -1320,9 +1336,9 @@ app.get('/api/docs/:id/header-history', wrap(async (req, res) => {
   const { doc, acc } = await ctxDoc(req, req.params.id);
   if (!acc.member) fail(403, 'Only department staff can see the header history.');
   const rows = await db('audit').where({ action: 'doc.header', target: `doc:${doc.id}` }).orderBy('id', 'desc').limit(200);
-  const nm = await names(rows.map(r => r.user_id));
+  const NA = await nameHist(rows.map(r => r.user_id));
   res.json(rows.map(r => { let d = {}; try { d = JSON.parse(r.detail || '{}'); } catch (e) { d = {}; }
-    return { at: r.at, by: nm[r.user_id] || '', from_default: !!d.from_default, changes: Object.entries(d.changes || {}).map(([k, v]) => ({ key: k, label: HEAD_LABEL[k] || k, from: v.from, to: v.to })) }; }));
+    return { at: r.at, by: NA(r.user_id, r.at), from_default: !!d.from_default, changes: Object.entries(d.changes || {}).map(([k, v]) => ({ key: k, label: HEAD_LABEL[k] || k, from: v.from, to: v.to })) }; }));
 }));
 // RM-14.5: default headers, for the county (site admins) and each department (its approvers and admins).
 const pickDefault = h => { const c = cleanHeader(h || {}); return Object.fromEntries(Object.entries(c).filter(([k]) => DEFAULT_KEYS.includes(k))); };
@@ -1496,10 +1512,10 @@ app.get('/api/docs/:id/edition', wrap(async (req, res) => {
   const meta = await db('doc_versions').where({ doc_id: doc.id }).andWhere('version', '<=', upto).orderBy('version').select('version', 'edition', 'change_no', 'title', 'note', 'effective_on', 'published_at', 'published_by', 'signed_file', 'signed_restricted', 'full_review', 'changed');
   const start = [...meta].reverse().find(r => r.change_no === 0) || meta[0];
   const vs = await readableVersions(doc, acc, upto);
-  const nm = await names(meta.map(r => r.published_by));
+  const NA = await nameHist(meta.map(r => r.published_by));
   const keepFrom = Math.max(1, start.version);
   res.json({ start: start.version, versions: meta.filter(r => r.version >= keepFrom).map(r => ({ version: r.version, edition: r.edition || 1, change_no: r.change_no || 0, title: r.title, note: acc.member ? r.note : undefined,
-    date: vday(r), by: nm[r.published_by] || '', signed: !!r.signed_file && (!acc.onlySubs && (acc.seeRestricted || !r.signed_restricted)) ? r.signed_file : null, full_review: !!r.full_review,
+    date: vday(r), by: NA(r.published_by, r.published_at), signed: !!r.signed_file && (!acc.onlySubs && (acc.seeRestricted || !r.signed_restricted)) ? r.signed_file : null, full_review: !!r.full_review,
     content: (vs.find(x => x.version === r.version) || {}).content })) });
 }));
 
@@ -1509,8 +1525,8 @@ app.get('/api/docs/:id/versions', wrap(async (req, res) => {
   let q = db('doc_versions').where({ doc_id: doc.id }).orderBy('version', 'desc').select('version', 'note', 'published_by', 'submitted_by', 'published_at', 'effective_on', 'edition', 'change_no', 'title', 'full_review', 'changed', 'change_id', 'signed_file', 'signed_restricted', 'approvals', 'published_for');
   if (!acc.member) q = q.andWhere('version', '<=', doc.published_version || 0);
   const rows = await q;
-  const nm = await names(rows.flatMap(r => [r.published_by, r.submitted_by, r.published_for]));
-  res.json(rows.map(r => ({ version: r.version, note: acc.member ? r.note : undefined, published_at: r.published_at, effective_on: r.effective_on, current: r.version === doc.published_version, published_by: pubBy(r, nm), submitted_by: acc.member ? nm[r.submitted_by] || '' : undefined,
+  const nm = await names(rows.flatMap(r => [r.published_by, r.submitted_by, r.published_for])), NA = await nameHist(rows.flatMap(r => [r.published_by, r.published_for]));
+  res.json(rows.map(r => ({ version: r.version, note: acc.member ? r.note : undefined, published_at: r.published_at, effective_on: r.effective_on, current: r.version === doc.published_version, published_by: pubBy(r, NA), submitted_by: acc.member ? nm[r.submitted_by] || '' : undefined,
     edition: r.edition || 1, change_no: r.change_no || 0, title: r.title, full_review: !!r.full_review, changed: r.changed, change_id: r.change_id,
     approvals: acc.member || acc.docRole ? D.J(r.approvals, []).map(x => ({ step: x.step, name: x.name, for_name: x.for_name, at: x.at, note: x.note })) : undefined,
     signed: r.signed_file && (!acc.onlySubs && (acc.seeRestricted || !r.signed_restricted)) ? r.signed_file : null })));
@@ -1520,11 +1536,11 @@ app.get('/api/docs/:id/versions', wrap(async (req, res) => {
 async function readableVersions(doc, acc, upto) {
   const max = acc.member ? doc.latest_version || 0 : doc.published_version || 0;
   const rows = await db('doc_versions').where({ doc_id: doc.id }).andWhere('version', '<=', Math.min(upto || max, max)).orderBy('version');
-  const nm = await names(rows.map(r => r.published_by));
+  const NA = await nameHist(rows.map(r => r.published_by));
   return rows.map(r => {
     let content = JSON.parse(r.content);
     content = visibleTo(acc, content).content;
-    return { version: r.version, content, effective_on: r.effective_on, published_at: r.published_at, by: nm[r.published_by] || '' };
+    return { version: r.version, content, effective_on: r.effective_on, published_at: r.published_at, by: NA(r.published_by, r.published_at) };
   });
 }
 
@@ -1827,6 +1843,10 @@ app.put('/api/admin/users/:uid', wrap(async (req, res) => {
   if (req.body.email !== undefined) { const e = str(req.body.email, 200); if (e && !N.validEmail(e)) fail(400, 'That email address doesn’t look right.'); up.email = e || null; }
   if (!Object.keys(up).length) return res.json({ ok: true });
   await db('users').where({ id: u.id }).update(up);
+  if (up.name) { // RM-47.4: keep the old name for records made before today
+    if (!(await db('name_history').where({ user_id: u.id }).first())) await db('name_history').insert({ user_id: u.id, name: u.name, since: u.created_at || '1970-01-01' });
+    await db('name_history').insert({ user_id: u.id, name: up.name, since: now() });
+  }
   if (up.name_check === null && Object.keys(up).length === 1) return res.json({ ok: true });
   if (up.name || up.username) await N.notify(u.id, { cat: 'account', kind: 'account.name', security: true, link: '#account',
     title: up.username ? `Your PACT username is now ${up.username}` : `Your name in PACT is now ${up.name}`,
@@ -1960,7 +1980,8 @@ app.get('/api/audit', wrap(async (req, res) => {
   let q = db('audit').leftJoin('users', 'users.id', 'audit.user_id').leftJoin('departments', 'departments.id', 'audit.dept_id')
     .select('audit.*', 'users.name as user_name', 'departments.code as dept_code').orderBy('audit.id', 'desc').limit(300);
   if (!req.user.is_admin) q = q.whereIn('audit.dept_id', ids);
-  res.json(await q);
+  const rows = await q, NA = await nameHist(rows.map(r => r.user_id));
+  res.json(rows.map(r => ({ ...r, user_name: r.user_id ? NA(r.user_id, r.at) : r.user_name })));
 }));
 
 /* ---------------- notifications ---------------- */
@@ -2128,7 +2149,7 @@ app.put('/api/admin/settings', wrap(async (req, res) => {
 }));
 
 /* ---------------- RM-21 people and access (server/people.js) ---------------- */
-const H = { createDoc, localDay, wrap, need, fail, str, isDate, now, audit, ctxDoc, getDoc, names, docLink, docLinkC, target, versionContent, docDates, addDays, addMonths, reviewsOf, today, cidOf, adminDepts, mustAdmin, setDeptRole, uid, B, memosOf, chainView, versionState, enumLabel };
+const H = { purgeDoc, nameHist, namesAt, createDoc, localDay, wrap, need, fail, str, isDate, now, audit, ctxDoc, getDoc, names, docLink, docLinkC, target, versionContent, docDates, addDays, addMonths, reviewsOf, today, cidOf, adminDepts, mustAdmin, setDeptRole, uid, B, memosOf, chainView, versionState, enumLabel };
 require('./dashboard')(app, H);
 require('./people')(app, H);
 require('./roles')(app, H);
@@ -2139,6 +2160,8 @@ require('./union').mount(app, H);
 require('./doctypes').mount(app, H);
 require('./agreements').mount(app, H);
 require('./records').mount(app, H);
+require('./depts').mount(app, H);
+require('./xrefs').mount(app, H);
 
 /* ---------------- errors, static files ---------------- */
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
