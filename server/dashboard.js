@@ -25,9 +25,10 @@ module.exports = function mount(app, H) {
     return TEXT.get(k);
   }
   // Every document still in use, with what this person may do with it.
-  async function myDocs(u) {
+  // Archived documents (RM-32.4) are left out unless asked for (search's "Include archived").
+  async function myDocs(u, withArchived) {
     const ctx = await makeCtx(u);
-    const rows = await db('docs').join('departments', 'departments.id', 'docs.dept_id').whereNull('docs.deleted_at').select('docs.*', 'departments.code as dept_code');
+    const rows = await db('docs').join('departments', 'departments.id', 'docs.dept_id').whereNull('docs.deleted_at').where(w => { if (!withArchived) w.whereNull('docs.archived_at'); }).select('docs.*', 'departments.code as dept_code');
     const vr = rows.length ? await db('doc_versions').whereIn('doc_id', rows.map(r => r.id)).select('doc_id', 'version', 'effective_on') : [];
     const out = [];
     for (const d of rows) { H.versionState(d, vr); const acc = docAccess(ctx, d); if (acc.any) out.push({ doc: d, acc }); }
@@ -231,10 +232,10 @@ module.exports = function mount(app, H) {
     if (q.length < 2) return res.json({ q, hits: [] });
     const words = q.split(/\s+/).filter(Boolean);
     const has = t => { const x = t.toLowerCase(); return words.every(w => x.includes(w)); };
-    const { docs } = await myDocs(u);
+    const { docs } = await myDocs(u, req.query.archived === '1');
     const hits = [];
     for (const { doc, acc } of docs) {
-      if (has(doc.title)) hits.push({ doc_id: doc.id, doc_title: doc.title, dept: doc.dept_code, where: 'Title', text: doc.title, link: `#doc-${doc.id}`, score: 3 });
+      if (has(doc.title)) hits.push({ doc_id: doc.id, doc_title: doc.title, dept: doc.dept_code, where: 'Title', text: doc.title, link: `#doc-${doc.id}`, score: 3, archived: doc.archived_on || undefined });
       // readers search the published text; people who work on the draft search that too
       let c = acc.readPublished && doc.published_version ? await published(doc) : null;
       if (!c && acc.readDraft) c = JSON.parse(doc.draft);
@@ -258,6 +259,8 @@ module.exports = function mount(app, H) {
         sub.blocks.forEach(b => walk(b, sub.id));
       }
     }
+    const arch = Object.fromEntries(docs.filter(x => x.doc.archived_at).map(x => [x.doc.id, x.doc.archived_on]));
+    hits.forEach(h => { if (arch[h.doc_id]) h.archived = arch[h.doc_id]; });
     hits.sort((a, b) => b.score - a.score);
     res.json({ q, hits: hits.slice(0, 40), more: hits.length > 40 });
   }));

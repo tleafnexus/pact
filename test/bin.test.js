@@ -107,6 +107,7 @@ test('a reviewer sorts suggestions in their subsections; the editor decides', as
 });
 
 test('recycle bin: delete, hidden, restore; purge by hand or after 30 days', async () => {
+  await A('PUT', `/api/docs/${docId}/non-record`, { on: true, reason: 'Practice copy' }); // RM-32.3: only non-records are deleted
   assert.equal((await E('DELETE', `/api/docs/${docId}`, { confirm: 'Uniform Policy' })).status, 403);
   assert.equal((await A('DELETE', `/api/docs/${docId}`, { confirm: 'Wrong' })).status, 400);
   const r = await A('DELETE', `/api/docs/${docId}`, { confirm: 'Uniform Policy', reason: 'Test' });

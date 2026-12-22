@@ -127,6 +127,8 @@ test('whoever brings agreements in can delete one brought in by mistake; its typ
   await A('PUT', `/api/docs/${wrong}/settings`, { type: 'sop', visibility: 'department' });
   const d = (await A('GET', `/api/docs/${wrong}`)).body.doc;
   assert.equal(d.type, 'agreement'); assert.equal(d.visibility, 'all');
+  assert.equal((await U.lara.c('DELETE', `/api/docs/${wrong}`, { confirm: 'Wrong import' })).status, 409, 'a county record until marked Non-record');
+  assert.equal((await U.lara.c('PUT', `/api/docs/${wrong}/non-record`, { on: true, reason: 'Brought in by mistake' })).status, 200);
   assert.equal((await U.lara.c('DELETE', `/api/docs/${wrong}`, { confirm: 'Wrong import' })).status, 200);
   assert.equal((await U.val.c('GET', '/api/agreements')).body.agreements.some(a => a.id === wrong), false);
 });

@@ -614,6 +614,30 @@ const migrations = [
   async function listFolds(k) {
     await k.schema.alterTable('users', t => { t.text('folds').nullable(); });
   },
+  // RM-32 (first round): retention rules, non-records, archive, legal holds, Records Liaisons
+  async function records(k) {
+    await k.schema.createTable('retention_rules', t => {
+      t.increments('id'); t.string('name', 120).notNullable(); t.string('ref', 200).nullable();
+      t.boolean('permanent').notNullable().defaultTo(false); t.integer('years').nullable();
+      t.string('trigger', 20).notNullable(); t.string('action', 20).notNullable(); t.integer('after_years').nullable();
+      t.text('note').nullable(); t.boolean('retired').notNullable().defaultTo(false); t.string('created_at', 30);
+    });
+    const [rid] = await k('retention_rules').insert({ name: 'Policies and procedures', ref: '1.21.2.511 NMAC, Policies and Procedures', permanent: true, years: null, trigger: 'obsolete', action: 'transfer', after_years: 1,
+      note: 'Starting rule from RM10 and 1.21.2.511 NMAC; confirm with the county Records Manager.', retired: false, created_at: new Date().toISOString() });
+    await k.schema.alterTable('doc_types', t => { t.integer('retention_rule_id').nullable(); });
+    await k('doc_types').update({ retention_rule_id: rid });
+    await k.schema.alterTable('docs', t => {
+      t.boolean('non_record').notNullable().defaultTo(false); t.text('non_record_reason').nullable(); t.integer('non_record_by').nullable(); t.string('non_record_at', 30).nullable();
+      t.string('archived_at', 30).nullable(); t.string('archived_on', 10).nullable(); t.integer('archived_by').nullable(); t.text('archive_reason').nullable();
+      t.integer('retention_rule_id').nullable(); t.text('retention_reason').nullable();
+    });
+    await k.schema.alterTable('departments', t => { t.integer('records_liaison').nullable(); });
+    await k.schema.createTable('legal_holds', t => {
+      t.increments('id'); t.integer('doc_id').notNullable().index(); t.string('ref', 120).notNullable(); t.text('reason').nullable();
+      t.integer('placed_by').nullable(); t.string('placed_at', 30); t.integer('lifted_by').nullable(); t.string('lifted_at', 30).nullable(); t.text('lift_note').nullable();
+    });
+    await k('settings').insert({ key: 'records', value: JSON.stringify({ memo_rule_id: rid }), updated_at: new Date().toISOString() });
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.

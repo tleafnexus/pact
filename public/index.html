@@ -57,7 +57,7 @@ details.curw{margin:6px 0 8px;font-size:14px}details.curw summary{cursor:pointer
 button.lnk{border:0;background:none;padding:0;min-height:0;color:var(--acct);text-decoration:underline;cursor:pointer;font:inherit}
 .asgsubs{max-height:42vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-top:6px}.asgsec{margin:6px 0 10px}.asgsec>b{display:block;margin-bottom:4px}.rowlab{font-weight:600}
 .warnbox{padding:10px 12px;border-radius:var(--rad);background:var(--warn);color:var(--warnt);border:1px solid var(--warnl);margin:8px 0}
-.mut13{font-size:13px;color:var(--mut)}.hsearch{position:relative;margin:4px 0 18px}.hsearch input{width:100%;font-size:17px;padding:12px 14px;border-radius:10px}.hsearch .dl{margin-top:8px}a.drow.shit{text-decoration:none;color:inherit}mark{background:#ffe27a;color:#111;border-radius:2px}
+.mut13{font-size:13px;color:var(--mut)}.hsearch{position:relative;margin:4px 0 18px}.hsearch input{width:100%;font-size:17px;padding:12px 14px;border-radius:10px}.hsearch .dl{margin-top:8px}.harch{font-size:13px;margin:6px 2px 0}a.drow.shit{text-decoration:none;color:inherit}mark{background:#ffe27a;color:#111;border-radius:2px}
 .caught{font-size:17px;margin:0 0 14px;color:var(--mut)}.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin:0 0 26px}.card{border:1px solid transparent;border-radius:var(--rad);background:var(--card);padding:13px 15px 11px;display:flex;flex-direction:column;box-shadow:var(--shadow)}.card.act{border-color:var(--att)}
 .sh-main .card h3{display:flex;align-items:center;gap:10px;margin:0 0 8px;font-size:16px}.card h3 span:first-child{flex:1}.card .cnt{min-width:26px;text-align:center;border-radius:13px;padding:1px 8px;background:var(--conc);font-size:14px}.card.act .cnt{background:var(--att);color:var(--onatt)}
 .card ul{list-style:none;margin:0;padding:0;flex:1}.card li a{display:block;padding:6px 0;border-top:1px solid var(--line);color:inherit;text-decoration:none}.card li:first-child a{border-top:0}.card li a:hover .ct{text-decoration:underline}.card .ct{font-weight:600}.card .cs{display:block;font-size:13px;color:var(--mut);margin-top:1px}.card .cs.warnt{color:var(--attt)}.card .cfoot{display:flex;justify-content:space-between;gap:10px;margin-top:6px;font-size:14px}.admin2{display:grid;grid-template-columns:200px minmax(0,1fr);gap:28px;max-width:1240px}.aside{position:sticky;top:12px;align-self:start}.aside .ag{margin-bottom:16px}.aside .agl{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:0 0 4px 10px}.aside a{display:block;padding:6px 10px;border-radius:6px;color:var(--ink);text-decoration:none;font-size:15px}.aside a:hover{background:var(--conc)}.aside a[aria-current]{background:var(--acc);color:var(--onacc);font-weight:600}.ahead{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:12px}.ahead h2{margin:0;flex:1}a.drow.attn{text-decoration:none;color:inherit}@media (max-width:760px){.admin2{grid-template-columns:1fr}.aside{position:static;display:flex;flex-wrap:wrap;gap:4px 16px}.aside .ag{margin:0}}a.homel{color:inherit;text-decoration:none;border-radius:4px}a.homel[href]:hover{text-decoration:underline}a.homel:focus-visible{outline:2px solid currentColor;outline-offset:2px}.rgrid th span{display:inline-block;max-width:84px;white-space:normal;font-size:12px;line-height:1.2}.rgrid td.rc{text-align:center;font-weight:700}.rgrid td:first-child{min-width:230px}.rgrid td:nth-last-child(2){min-width:130px}.permgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px}.covl{font-size:13px;color:var(--mut);flex-basis:100%}.rvn.cov{border-color:#7a9cc6}.h3s{font-size:16px;margin:18px 0 6px}.flagrow td{background:color-mix(in srgb,var(--warn) 60%,transparent)}.chainol{margin:6px 0 10px 20px;padding:0}.chainol li{margin:3px 0}
@@ -1838,6 +1838,11 @@ async function agrFingerprints(j){const arts=((j&&j.agreement)||{}).articles||[]
     if(String(x.fingerprint).toLowerCase()==='sha256:'+h)out.match++;else out.bad.push(nm)}
   return out}
 // RM-39.8: the Agreements page.
+// RM-32.4: documents no longer in effect, kept for the record
+async function viewArchived(){const L=await api('GET','/api/docs?archived=1');
+  showShell(`${topBar()}<div class="sh-main"><h2>Archived documents</h2><p class="lede">Documents that are no longer in effect: replaced, combined or rescinded. They’re read-only and kept for the record, with their full history, “On a date…” and printing. Their approvers can bring one back. To search them, tick “Include archived documents” under the search box on the home page.</p>
+    ${L.length?`<div class="dl">${L.map(d=>`<div class="drow" data-doc="${d.id}" role="link" tabindex="0"><span class="t">${esc(d.title)}<br><span class="mut13">${esc(d.archive_reason||'')}</span></span><span class="tag">${esc(typeLabel(d.type))}</span><span class="tag">${esc(d.dept_code)}</span><span class="tag">No longer in effect from ${esc(fmtDate(d.archived_on))}</span></div>`).join('')}</div>`:'<p class="mut13">No archived documents you can read.</p>'}</div>`);
+  $('#shell').querySelectorAll('[data-doc]').forEach(r=>{const go=()=>location.hash='doc-'+r.dataset.doc;r.onclick=go;r.onkeydown=e=>{if(e.key==='Enter')go()}})}
 async function viewAgreements(){const [X,U]=await Promise.all([api('GET','/api/agreements'),api('GET','/api/unions')]);
   const by={};X.agreements.forEach(a=>(by[a.union||'No union']=by[a.union||'No union']||[]).push(a));
   showShell(`${topBar()}<div class="sh-main"><h2>Agreements</h2><p class="lede">Agreements approved outside PACT, such as collective bargaining agreements, kept as searchable copies. The signed agreement governs.</p>
@@ -2273,10 +2278,10 @@ async function viewHome(){
     ${d.published_version?`<span class="tag good">Published v${d.published_version}</span>`:'<span class="tag">Not published</span>'}
     ${d.can.readDraft&&d.draft_state==='submitted'?'<span class="tag warn">Waiting for approval</span>':''}${d.open_memos?`<span class="tag">${d.open_memos} memo${d.open_memos>1?'s':''}</span>`:''}</div>`;
   showShell(`${topBar()}<div class="sh-main">
-  <div class="hsearch"><input id="hq" type="search" placeholder="Search every document you can read: titles and text" aria-label="Search documents" autocomplete="off"><div id="hres" role="region" aria-live="polite"></div></div>
+  <div class="hsearch"><input id="hq" type="search" placeholder="Search every document you can read: titles and text" aria-label="Search documents" autocomplete="off"><label class="chk harch"><input type="checkbox" id="hqA"> <span>Include archived documents</span></label><div id="hres" role="region" aria-live="polite"></div></div>
   ${DB.caught_up?`<p class="caught">You’re all caught up.${DB.cards.length?'':' Nothing is waiting for you.'}</p>`:''}
   ${DB.cards.length?`<div class="cards">${DB.cards.map(dashCard).join('')}</div>`:''}
-  <div class="dtop"><h2>Documents</h2><span class="sp"></span><button type="button" class="mini" data-folds="1">Fold all</button><button type="button" class="mini" data-folds="0">Unfold all</button></div><p class="lede">Published documents that are open to everyone can be read by anyone with a PACT account. Drafts, department-only documents and department-only sections stay inside their department.</p>
+  <div class="dtop"><h2>Documents</h2><span class="sp"></span><button type="button" class="mini" data-folds="1">Fold all</button><button type="button" class="mini" data-folds="0">Unfold all</button><a class="mini" href="#archived">Archived documents</a></div><p class="lede">Published documents that are open to everyone can be read by anyone with a PACT account. Drafts, department-only documents and department-only sections stay inside their department.</p>
   ${mine.length?`<h3>${mine.length>1?'Your departments':'Your department'}</h3>`:''}
   ${mine.map(dp=>deptBox(dp,`<span class="tag">${esc(roleList(dp))||'Member'}</span>`,hasP(dp,'edit')?`<button data-new="${dp.id}">+ New document</button>`:'','No documents yet.',false)).join('')}
   ${granted.length?`<h3>Read access</h3>${granted.map(dp=>deptBox(dp,`<span class="tag">${dp.grant==='restricted'?'Read access, including department-only parts':'Read access'}</span>`,'','Nothing published yet.',true)).join('')}`:''}
@@ -2292,10 +2297,10 @@ async function viewHome(){
   $('#shell').querySelectorAll('[data-req]').forEach(b=>b.onclick=()=>requestDialog(ME.depts.find(d=>d.id===+b.dataset.req)));
   $('#shell').querySelectorAll('[data-all]').forEach(b=>b.onclick=()=>{const c=b.closest('.card');c.querySelectorAll('li[hidden]').forEach(x=>x.hidden=false);b.remove()});
   // search as you type
-  let sT=null,sQ='';const q=$('#hq'),out=$('#hres');
+  let sT=null,sQ='';const q=$('#hq'),out=$('#hres');$('#hqA').onchange=()=>{sQ='';q.oninput()};
   q.oninput=()=>{clearTimeout(sT);sT=setTimeout(async()=>{const v=q.value.trim();sQ=v;if(v.length<2){out.innerHTML='';return}
-    try{const r=await api('GET','/api/search?q='+encodeURIComponent(v));if(sQ!==v)return;
-      out.innerHTML=r.hits.length?`<div class="dl">${r.hits.map(h=>`<a class="drow shit" href="${esc(h.link+(h.link.includes('-at-')?'?q='+encodeURIComponent(v):''))}"><span class="t">${esc(h.doc_title)}${h.where&&h.where!=='Title'?` <span class="mut13">${esc(h.where)}</span>`:''}${h.where==='Title'?'':`<br><span class="mut13">${hiWords(h.text,v)}</span>`}</span><span class="tag">${esc(h.dept)}</span></a>`).join('')}</div>${r.more?'<p class="mut13">More matches than shown: add another word to narrow it down.</p>':''}`:'<p class="mut13">Nothing found in the documents you can read.</p>'}catch(x){out.textContent=x.message}},250)};
+    try{const r=await api('GET','/api/search?q='+encodeURIComponent(v)+($('#hqA').checked?'&archived=1':''));if(sQ!==v)return;
+      out.innerHTML=r.hits.length?`<div class="dl">${r.hits.map(h=>`<a class="drow shit" href="${esc(h.link+(h.link.includes('-at-')?'?q='+encodeURIComponent(v):''))}"><span class="t">${esc(h.doc_title)}${h.where&&h.where!=='Title'?` <span class="mut13">${esc(h.where)}</span>`:''}${h.where==='Title'?'':`<br><span class="mut13">${hiWords(h.text,v)}</span>`}</span><span class="tag">${esc(h.dept)}</span>${h.archived?`<span class="tag">Archived ${esc(fmtDate(h.archived))}</span>`:''}</a>`).join('')}</div>${r.more?'<p class="mut13">More matches than shown: add another word to narrow it down.</p>':''}`:'<p class="mut13">Nothing found in the documents you can read.</p>'}catch(x){out.textContent=x.message}},250)};
   q.onkeydown=e=>{if(e.key==='Escape'){q.value='';out.innerHTML=''}};
 }
 // RM-25: one dashboard card. The first few items show; "Show all" opens the rest.
@@ -2585,6 +2590,81 @@ function bulkAddDialog(mine,site){
       ${r.preview?'<p class="mut13">Nothing has changed yet. Check the list, then add.</p>':r.results.some(x=>x.temp_password)?'<p class="warnbox">Copy the temporary passwords now: they aren’t shown again. Each person picks their own at first sign-in.</p>':''}`;
     if(r.preview){previewed=true;$('#bkGo2').textContent=`Add ${r.results.filter(x=>x.status==='new'||x.status==='added').length}`}else{previewed=false;$('#bkGo2').hidden=true}}catch(x){$('#eBk2').textContent=x.message}};
 }
+
+/* ----- RM-32 records retention: settings, and a document's records status ----- */
+async function recordsAdmin(el){
+  if(!ME.records.records){el.innerHTML=`<p class="lede">You can place and lift legal holds from a document’s Settings (Records). The list of holds in place is kept by the people with Records settings.</p>`;return}
+  const R=await api('GET','/api/records/settings'),S=R.settings,un=id=>(R.users.find(u=>u.id===id)||{}).name||'',rOpt=(sel,none)=>`${none?`<option value="">${none}</option>`:''}${R.rules.filter(r=>!r.retired||r.id===sel).map(r=>`<option value="${r.id}"${r.id===sel?' selected':''}>${esc(r.name)}</option>`).join('')}`;
+  const uOpt=(sel,none)=>`<option value="">${none||'Nobody yet'}</option>${R.users.map(u=>`<option value="${u.id}"${u.id===sel?' selected':''}>${esc(u.name)}</option>`).join('')}`;
+  const pick=(key,ids)=>`<span class="mut13">${ids.map(un).filter(Boolean).map(esc).join(', ')||'Nobody'}</span>${R.can_people?` <button class="lnk" data-rp="${key}">Change…</button>`:''}`;
+  el.innerHTML=`<p class="lede">How long PACT keeps documents and when it hands them to the county’s Records Management Program, following Administrative Instruction RM10 and the state schedules it adopts. PACT is the working system, not the archive of record. Nothing here is fixed in code: when a schedule changes or the Records Manager decides differently, change it here. Every change is logged.</p>
+    <h3>Retention rules</h3><p class="mut13">Each document follows its type’s rule unless it’s given its own (with a reason) from its Settings.</p>
+    <table class="tbl"><thead><tr><th>Rule</th><th>Schedule</th><th>What happens</th><th></th></tr></thead><tbody>${R.rules.map(r=>`<tr${r.retired?' class="mut13"':''}><td>${esc(r.name)}${r.retired?' <span class="tag">Retired</span>':''}</td><td>${esc(r.ref)}</td><td>${esc(r.text)}${r.note?`<div class="mut13">${esc(r.note)}</div>`:''}</td><td style="white-space:nowrap"><button data-rr="${r.id}">Change…</button> <button data-rret="${r.id}">${r.retired?'Bring back':'Retire'}</button></td></tr>`).join('')}</tbody></table>
+    <p><button id="rrAdd">Add a rule…</button></p>
+    <h3>Rule for each document type</h3><table class="tbl"><tbody>${R.types.filter(t=>!t.retired||t.rule_id).map(t=>`<tr><td>${esc(t.name)}</td><td><select data-rt="${esc(t.key)}">${rOpt(t.rule_id,'No rule set')}</select></td></tr>`).join('')}
+      <tr><td>Memos</td><td><select id="rMemo">${rOpt(S.memo_rule_id,'No rule set')}</select></td></tr></tbody></table>
+    <h3>People</h3><table class="tbl"><tbody>
+      <tr><td>Records Manager <div class="mut13">The county’s records contact (RM10 III.C). Changes records settings and gets every hand-over notice.</div></td><td>${R.can_people?`<select id="rMgr">${uOpt(S.manager_id)}</select>`:esc(un(S.manager_id)||'Nobody yet')}</td></tr>
+      <tr><td>Also changes records settings</td><td>${pick('editors',S.editors)}</td></tr>
+      <tr><td>County Legal <div class="mut13">Place and lift legal holds, and later record ${esc(S.legal_label.toLowerCase())}.</div></td><td>${pick('legal',S.legal)}</td></tr></tbody></table>
+    <h4>Records Liaison for each department</h4><p class="mut13">Appointed by the department’s director (RM10 III.E). PACT’s records contact for the department; gets its hand-over notices.</p>
+    <table class="tbl"><tbody>${R.depts.map(d=>`<tr><td>${esc(d.code)} · ${esc(d.name)}</td><td><select data-rl="${d.id}">${uOpt(d.liaison_id,'Not named')}</select></td></tr>`).join('')}</tbody></table>
+    <h3>Notices and approvals</h3><form class="form" id="fRs">
+      <label>Notices before a transfer is due (days before, comma separated)<input name="leads" value="${esc(S.leads.join(', '))}"></label>
+      <label>Offer a package of superseded versions every (months)<input name="pm" type="number" min="1" max="120" value="${S.package_months}"></label>
+      <label class="chk"><input type="checkbox" name="lr"${S.legal_required?' checked':''}> <span>Disposing of PACT’s copy needs County Legal’s approval recorded (RM10 III.G)</span></label>
+      <label>What that approval is called<input name="ll" value="${esc(S.legal_label)}" maxlength="80"></label>
+      <div class="row2"><button class="pri">Save</button><span class="err" id="eRs"></span></div></form>
+    <h3>Legal holds in place</h3>${R.holds.length?`<div class="dl">${R.holds.map(h=>`<a class="drow" href="#doc-${h.doc_id}"><span class="t">${esc(h.title)}</span><span class="tag warn">Hold ${esc(h.ref)}</span><span class="mut13">${esc(h.reason)} · ${esc(h.by)}, ${esc(fmtDate(h.at.slice(0,10)))}</span></a>`).join('')}</div>`:'<p class="mut13">None.</p>'}
+    <p class="mut13">Transfers to Records and disposal (RM-32.5 and RM-32.6) come next; these settings are what they’ll follow.</p>`;
+  const done=b=>{b.textContent='Saved';setTimeout(()=>b.textContent='Save',1500)},err=m=>$('#eRs').textContent=m;
+  $('#rrAdd').onclick=()=>ruleDialog(null,R);
+  el.querySelectorAll('[data-rr]').forEach(b=>b.onclick=()=>ruleDialog(R.rules.find(r=>r.id===+b.dataset.rr),R));
+  el.querySelectorAll('[data-rret]').forEach(b=>b.onclick=async()=>{const r=R.rules.find(x=>x.id===+b.dataset.rret);try{await api('PUT',`/api/records/rules/${r.id}`,{retired:!r.retired});viewAdmin()}catch(x){alert(x.message)}});
+  el.querySelectorAll('[data-rt]').forEach(s=>s.onchange=async()=>{try{await api('PUT',`/api/records/types/${s.dataset.rt}`,{rule_id:+s.value||null})}catch(x){alert(x.message)}});
+  $('#rMemo').onchange=async e=>{try{await api('PUT','/api/records/settings',{memo_rule_id:+e.target.value||null})}catch(x){alert(x.message)}};
+  if($('#rMgr'))$('#rMgr').onchange=async e=>{try{await api('PUT','/api/records/settings',{manager_id:+e.target.value||null});ME=await api('GET','/api/me')}catch(x){alert(x.message)}};
+  el.querySelectorAll('[data-rl]').forEach(s=>s.onchange=async()=>{try{await api('PUT',`/api/records/depts/${s.dataset.rl}`,{liaison_id:+s.value||null})}catch(x){alert(x.message)}});
+  el.querySelectorAll('[data-rp]').forEach(b=>b.onclick=()=>{const key=b.dataset.rp,cur=S[key];
+    gen(`<h2>${key==='legal'?'County Legal':'Also changes records settings'}</h2><p class="sub2">${key==='legal'?'These people place and lift legal holds on documents.':'These people change retention rules, contacts and the other records settings, alongside the Records Manager and site admins.'}</p>
+      <form class="form" id="fRp"><div class="lun">${R.users.map(u=>`<label class="chk"><input type="checkbox" data-rpu="${u.id}"${cur.includes(u.id)?' checked':''}> <span>${esc(u.name)}</span></label>`).join('')}</div><div class="err" id="eRp"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Save</button></div></form>`);
+    $('#fRp').onsubmit=async e=>{e.preventDefault();try{await api('PUT','/api/records/settings',{[key]:[...document.querySelectorAll('[data-rpu]:checked')].map(x=>+x.dataset.rpu)});closeGen();viewAdmin()}catch(x){$('#eRp').textContent=x.message}}});
+  $('#fRs').onsubmit=async e=>{e.preventDefault();const f=e.target;try{await api('PUT','/api/records/settings',{leads:f.leads.value,package_months:+f.pm.value,legal_required:f.lr.checked,legal_label:f.ll.value});done(f.querySelector('.pri'));err('')}catch(x){err(x.message)}}}
+async function ruleDialog(r,R){const T=R.triggers,A=R.actions,aff=r?await api('GET',`/api/records/rules/${r.id}/affected`):null;
+  gen(`<h2>${r?'Change a retention rule':'Add a retention rule'}</h2><form class="form" id="fRr">
+    <label>Name<input name="name" required maxlength="120" value="${esc(r?r.name:'')}"></label>
+    <label>Schedule reference<input name="ref" maxlength="200" placeholder="1.21.2.511 NMAC, Policies and Procedures" value="${esc(r?r.ref:'')}"></label>
+    <label>Keep<select name="perm"><option value="1"${!r||r.permanent?' selected':''}>Permanently</option><option value="0"${r&&!r.permanent?' selected':''}>For a number of years</option></select></label>
+    <label id="rrY">Years to keep<input name="years" type="number" min="0" max="200" value="${r&&r.years!=null?r.years:''}"></label>
+    <label>The clock starts when the document is<select name="trigger">${Object.entries(T).map(([k,v])=>`<option value="${k}"${r&&r.trigger===k?' selected':''}>${esc(v)}</option>`).join('')}</select></label>
+    <label>Then<select name="action">${Object.entries(A).map(([k,v])=>`<option value="${k}"${r&&r.action===k?' selected':''}>${esc(v)}</option>`).join('')}</select></label>
+    <label>That happens this many years after the clock starts (blank: when the keeping period ends)<input name="after" type="number" min="0" max="200" value="${r&&r.after_years!=null?r.after_years:''}"></label>
+    <label>Note<textarea name="note" rows="2" maxlength="1000">${esc(r?r.note:'')}</textarea></label>
+    ${aff?`<div class="note2"><b>This rule applies to:</b> ${aff.types.length?`${aff.types.length} document type${aff.types.length>1?'s':''}`:'no document types'}${aff.memos?', memos':''}, and ${aff.docs.length} document${aff.docs.length===1?'':'s'}${aff.docs.length?`: ${aff.docs.slice(0,12).map(d=>`${esc(d.dept_code)} ${esc(d.title)}${d.archived?' (archived)':''}`).join('; ')}${aff.docs.length>12?'; …':''}`:''}. Saving changes it for all of them.</div>`:''}
+    <div class="err" id="eRr"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">${r?'Save the change':'Add the rule'}</button></div></form>`);
+  const f=$('#fRr'),sy=()=>{$('#rrY').hidden=f.perm.value==='1'};f.perm.onchange=sy;sy();
+  f.onsubmit=async e=>{e.preventDefault();const b={name:f.name.value,ref:f.ref.value,permanent:f.perm.value==='1',years:f.perm.value==='1'?null:+f.years.value,trigger:f.trigger.value,action:f.action.value,after_years:f.after.value===''?null:+f.after.value,note:f.note.value};
+    try{await api(r?'PUT':'POST',r?`/api/records/rules/${r.id}`:'/api/records/rules',b);closeGen();viewAdmin()}catch(x){$('#eRr').textContent=x.message}}}
+// The Records part of a document's Settings: archive, non-record, its rule, legal holds
+function recordsBlock(){const R=SRV.records;if(!R)return'';const c=R.can;
+  const st=R.archived?`Archived: no longer in effect from ${fmtDate(R.archived.on)} (${esc(R.archived.reason)}; ${esc(R.archived.by)}).`:R.non_record?`Non-record: ${esc(R.non_record.reason)} (${esc(R.non_record.by)}). It can be deleted.`:R.record?'A county record (it has been published), so it’s archived when it’s no longer in effect, not deleted.':'Not a record yet: it has never been published, so it can be deleted.';
+  return`<h3>Records</h3><p class="sub2">${st}${R.rule?` Retention: <b>${esc(R.rule.name)}</b> (${esc(R.rule.text)}${R.rule.from==='document'?`; set for this document: ${esc(R.rule.reason)}`:'; from its type'}).`:R.rule===null?' No retention rule set for its type.':''}</p>
+    ${(R.holds||[]).filter(h=>h.ref).map(h=>`<p class="warnt">On legal hold ${esc(h.ref)}${h.reason?`: ${esc(h.reason)}`:''} (${esc(h.by)}, ${esc(fmtDate(h.at.slice(0,10)))}). It can’t be deleted, transferred or disposed of until County Legal lifts it.${c.hold?` <button type="button" data-hlift="${h.id}">Lift…</button>`:''}</p>`).join('')}
+    <p class="row2">${c.archive?'<button type="button" id="rArch">Archive…</button>':''}${c.unarchive?'<button type="button" id="rUnarch">Bring back…</button>':''}${c.non_record&&!R.archived?`<button type="button" id="rNonRec">${R.non_record?'Mark as a county record':'Mark Non-record…'}</button>`:''}${c.rule?'<button type="button" id="rRule">Retention rule…</button>':''}${c.hold?'<button type="button" id="rHold">Legal hold…</button>':''}</p>`}
+function wireRecords(){const d=SRV.doc,R=SRV.records,again=async()=>{closeGen();await reopen()},on=(q,f)=>{const b=document.querySelector(q);if(b)b.onclick=f};if(!R)return;
+  const ask=(title,lede,fields,go)=>{gen(`<h2>${title}</h2><p class="sub2">${lede}</p><form class="form" id="fRec">${fields}<div class="err" id="eRec"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">${title.replace(/…$/,'')}</button></div></form>`);
+    $('#fRec').onsubmit=async e=>{e.preventDefault();try{await go(e.target);await again()}catch(x){$('#eRec').textContent=x.message}}};
+  on('#rArch',()=>ask('Archive…',`Archive ${esc(d.title)} when it’s no longer in effect: replaced, combined into another document, or rescinded. It leaves the Documents page, the home page and search, becomes read-only, and stays on the Archived list with its full history. Its retention clock starts from the date below. It can be brought back if this is a mistake.`,
+    `<label>No longer in effect from<input type="date" name="on" required max="${todayISO()}" value="${todayISO()}"></label><label>Why (and what replaces it)<textarea name="reason" rows="2" required maxlength="1000" placeholder="Replaced by SOP 5.3, Radio Procedures"></textarea></label>`,
+    f=>api('POST',`/api/docs/${d.id}/archive`,{on:f.on.value,reason:f.reason.value})));
+  on('#rUnarch',()=>ask('Bring back…',`Put ${esc(d.title)} back in use. It returns to the Documents page and can be changed again.`,`<label>Why<textarea name="reason" rows="2" required maxlength="1000" placeholder="Archived by mistake"></textarea></label>`,f=>api('POST',`/api/docs/${d.id}/unarchive`,{reason:f.reason.value})));
+  on('#rNonRec',()=>R.non_record?api('PUT',`/api/docs/${d.id}/non-record`,{on:false}).then(again).catch(x=>alert(x.message)):ask('Mark Non-record…',`Only for something that isn’t a county record (RM10 II.C): a test document, a practice copy, an extra copy, or something brought in by mistake. A non-record can be deleted. A real document that’s no longer in effect is archived instead.`,
+    `<label>Why it isn’t a record<textarea name="reason" rows="2" required maxlength="1000" placeholder="Practice copy for training new approvers"></textarea></label>`,f=>api('PUT',`/api/docs/${d.id}/non-record`,{on:true,reason:f.reason.value})));
+  on('#rRule',async()=>{let rules=[];try{rules=(await api('GET','/api/records/settings')).rules.filter(r=>!r.retired)}catch(x){alert(x.message);return}
+    ask('Retention rule…',`Which retention rule ${esc(d.title)} follows. Leave it on its type’s rule unless it really differs.`,`<label>Rule<select name="rule"><option value="">Its type’s rule</option>${rules.map(r=>`<option value="${r.id}"${R.rule&&R.rule.from==='document'&&R.rule.id===r.id?' selected':''}>${esc(r.name)}: ${esc(r.text)}</option>`).join('')}</select></label><label>Why it differs<textarea name="reason" rows="2" maxlength="1000">${esc(R.rule&&R.rule.reason||'')}</textarea></label>`,
+      f=>api('PUT',`/api/docs/${d.id}/retention`,{rule_id:+f.rule.value||null,reason:f.reason.value}))});
+  on('#rHold',()=>ask('Legal hold…',`Hold ${esc(d.title)} on County Legal’s instruction. While it’s held it can’t be deleted, transferred to Records or disposed of, and its retention countdown stops.`,`<label>County Legal’s reference<input name="ref" required maxlength="120" placeholder="L-2026-14"></label><label>Reason (optional)<textarea name="reason" rows="2" maxlength="1000"></textarea></label>`,f=>api('POST',`/api/docs/${d.id}/holds`,{ref:f.ref.value,reason:f.reason.value})));
+  document.querySelectorAll('[data-hlift]').forEach(b=>b.onclick=()=>ask('Lift the hold…','Lift this legal hold on County Legal’s instruction. The document’s retention countdown picks up again.',`<label>Why (County Legal’s instruction)<textarea name="note" rows="2" required maxlength="1000"></textarea></label>`,f=>api('POST',`/api/holds/${b.dataset.hlift}/lift`,{note:f.note.value})))}
 /* ----- Admin (RM-24): a grouped side menu, one department picker, and an address per section ----- */
 const ADMIN_GROUPS=[['attention','Needs attention'],['people','People'],['documents','Documents'],['branding','Branding'],['records','Records'],['site','Site']];
 // [group, key, label, shown, per department]
@@ -2593,7 +2673,7 @@ function adminSections(){if(!ME)return[];const site=ME.user.is_admin,adm=isAdmin
     ['people','people','People and roles',adm,true],['people','roles','Roles',adm,true],['people','groups','Groups',adm,true],['people','requests',`Access requests${ME.requests_waiting?` (${ME.requests_waiting})`:''}`,adm||grant,true],['people','grants','Read access',adm||grant,true],['people','delegations','Delegations',adm,false],['people','access','Who has access',adm,true],
     ['documents','experts','Subject-matter experts',any&&ME.depts.some(d=>['edit','approve','reviews','people'].some(p=>hasP(d,p))),true],['documents','bin','Recycle bin',anyP('delete'),true],['documents','union','Union shop',adm,true],['documents','types','Document types',adm||site,true],
     ['branding','headers','Default header',hdr,true],['branding','logos','Logos',hdr,true],
-    ['records','log','Activity log',adm,true],['records','csv','Access list (CSV)',adm,true],
+    ['records','retention','Retention and holds',!!(ME.records&&(ME.records.records||ME.records.holds)),false],['records','log','Activity log',adm,true],['records','csv','Access list (CSV)',adm,true],
     ['site','depts','Departments',site,false],['site','county','County header and logo',site,false],['site','mail','Email',site,false],['site','backups','Backups',site,false],['site','theme','Color theme',site,false],['site','unions','Unions',site,false]].filter(x=>x[3])}
 const adminHash=k=>{const x=adminSections().find(y=>y[1]===k);return x?`admin/${x[0]}/${x[1]}`:'admin'};
 // RM-24.2: one department picker for every per-department section, remembered between visits.
@@ -2631,6 +2711,8 @@ async function viewAdmin(section){
     const again=async()=>{ME=await api('GET','/api/me');viewAdmin()};
     el.querySelectorAll('[data-ty]').forEach(b=>b.onclick=()=>typeDialog(L.find(t=>t.id===+b.dataset.ty),did,again));
     if($('#tyNewC'))$('#tyNewC').onclick=()=>typeDialog(null,null,again);if($('#tyNewD'))$('#tyNewD').onclick=()=>typeDialog(null,did,again)}
+  // RM-32.8: records settings (Admin → Records → Retention and holds)
+  if(adminTab==='retention'){await recordsAdmin(el)}
   if(adminTab==='unions'){const [L,DU]=await Promise.all([api('GET','/api/unions'),api('GET','/api/admin/dept-unions')]);const dOf=u=>DU.filter(d=>d.union_ids.includes(u.id));
     el.innerHTML=`<p class="lede">The unions PACT knows, spelled one way everywhere. Departments pick theirs in Documents → Union shop. A union in use can be renamed (records keep the name as it was when answered) or retired (no longer offered, kept on old records), not deleted.</p>
       <form class="row2" id="fUn" style="margin:0 0 14px"><input name="name" placeholder="Name" required maxlength="120"><input name="code" placeholder="Local number or short code" maxlength="30"><button class="pri">Add union</button><span class="err" id="eUn"></span></form>
@@ -2735,7 +2817,7 @@ async function viewAdmin(section){
   }
   if(adminTab==='delegations'){el.innerHTML='';await dlgRender(el,true)}
   if(adminTab==='bin'){const L=(await api('GET','/api/recycle')).filter(x=>!Dd||x.dept_code===Dd.code);
-    el.innerHTML=`<p class="lede">Deleted documents stay here for 30 days. Restoring one brings back everything in it; after 30 days it’s removed for good.</p>${L.length?`<table class="tbl"><thead><tr><th>Document</th><th>Deleted</th><th>Removed for good on</th><th></th></tr></thead><tbody>${L.map(x=>`<tr><td><b>${esc(x.title)}</b> <span class="tag">${esc(x.dept_code)}</span>${x.reason?`<br><span class="mut13">${esc(x.reason)}</span>`:''}</td><td>${esc(fmtDate(day(x.deleted_at)))}${x.deleted_by?' by '+esc(x.deleted_by):''}</td><td>${esc(fmtDate(x.purge_on))}</td><td style="white-space:nowrap"><button data-rst="${x.id}">Restore</button><button data-prg="${x.id}">Remove for good</button></td></tr>`).join('')}</tbody></table>`:'<p class="mut13">The recycle bin is empty.</p>'}<div class="err" id="eBin"></div>`;
+    el.innerHTML=`<p class="lede">Deleted documents stay here for 30 days. Restoring one brings back everything in it; after 30 days it’s removed for good.</p>${L.length?`<table class="tbl"><thead><tr><th>Document</th><th>Deleted</th><th>Removed for good on</th><th></th></tr></thead><tbody>${L.map(x=>`<tr><td><b>${esc(x.title)}</b> <span class="tag">${esc(x.dept_code)}</span>${x.reason?`<br><span class="mut13">${esc(x.reason)}</span>`:''}</td><td>${esc(fmtDate(day(x.deleted_at)))}${x.deleted_by?' by '+esc(x.deleted_by):''}</td><td>${x.record?'<span class="mut13">Never: it has been published, so it’s a county record. Restore it, then archive it or mark it Non-record.</span>':esc(fmtDate(x.purge_on))}</td><td style="white-space:nowrap"><button data-rst="${x.id}">Restore</button>${x.record?'':`<button data-prg="${x.id}">Remove for good</button>`}</td></tr>`).join('')}</tbody></table>`:'<p class="mut13">The recycle bin is empty.</p>'}<div class="err" id="eBin"></div>`;
     el.querySelectorAll('[data-rst]').forEach(b=>b.onclick=async()=>{try{await api('POST',`/api/docs/${b.dataset.rst}/restore`,{});viewAdmin()}catch(x){$('#eBin').textContent=x.message}});
     el.querySelectorAll('[data-prg]').forEach(b=>b.onclick=()=>purgeDialog(L.find(y=>y.id==b.dataset.prg),()=>viewAdmin()))}
   if(adminTab==='csv'){el.innerHTML=`<p class="lede">The access list for audits: one row per thing each person holds in ${Dd?esc(Dd.code):'every department'}: their roles (and through which group), document roles, read-only shares, subject-matter expert places, read access, delegations and approval chains, with end dates. Downloading it is noted in the activity log.</p>
@@ -2885,7 +2967,7 @@ async function openDoc(id,opt={}){if(!SRV||SRV.doc.id!==id){FLASH=null;fClear()}
   if(SRV&&SRV.doc.id!==id)await flushSave();
   const q=opt.on?`?on=${encodeURIComponent(opt.on)}`:opt.version?`?version=${opt.version}`:opt.view==='published'?'?view=published':opt.change?`?change=${opt.change}`:'';
   let d;try{d=await api('GET',`/api/docs/${id}${q}`)}catch(x){if(opt.on&&SRV&&SRV.doc.id===id){alertBar(x.message);return}showShell(`${topBar()}<div class="sh-main"><h2>Can’t open that document</h2><p class="lede">${esc(x.message)}</p><button data-go="home">Back to documents</button></div>`);return}
-  SRV={on:d.on||null,doc:d.doc,view:d.view,version:d.version,versionInfo:d.versionInfo,rev:d.rev,can:d.can,filtered:d.filtered,base:d.base,review:d.review||[],assignment:d.assignment||null,asg:[],following:!!d.following,
+  SRV={on:d.on||null,records:d.records||null,doc:d.doc,view:d.view,version:d.version,versionInfo:d.versionInfo,rev:d.rev,can:d.can,filtered:d.filtered,base:d.base,review:d.review||[],assignment:d.assignment||null,asg:[],following:!!d.following,
     change:d.change||null,conflicts:d.conflicts||[],can_header:!!d.can_header,suggestions:d.suggestions||[],can_suggest:!!d.can_suggest,dates:d.dates||null,changes:d.changes||[],review_months:d.review_months,adopted_on:d.adopted_on,chain:d.chain||null,shared:d.shared||null,coverage:d.coverage||null,pinned:!!d.pinned,union:d.union||null,agreement:d.agreement||null};
   document.body.classList.toggle('chgmode',d.view==='change');
   SRV.baseSig=d.base?new Map(d.base.secs.flatMap(s=>s.subs.map(u=>[u.id,JSON.stringify([u.title,u.blocks,!!u.restricted])]))):null;
@@ -3153,10 +3235,14 @@ function srvBar(){
     ${v!=='change'&&(c.changes||SRV.changes.length)?`<button id="dbChg" title="Update a few subsections on their own, without waiting for the rest of the draft">Change drafts${SRV.changes.length?` (${SRV.changes.length})`:''}</button>`:''}
     ${v==='change'&&c.member&&['editing','submitted'].includes(ds)?'<button id="dbChgMore" title="Rename or cancel this change draft">…</button>':''}
     ${(dv||A&&A.expert)&&A?`<button class="pri" id="dbMyRev">${A.status==='submitted'?'Your report (sent)':A.expert?'Your review':'Write your report'}</button>`:''}
-    ${c.member||d.published_version?`<button id="dbHist">History</button>${d.published_version||d.latest_version?'<button id="dbOn" title="See the document exactly as it stood on a date, with the memos in effect that day">On a date…</button>':''}`:''}${AGR()?`<button id="dbAgr">Agreement${AGR().open_reports?` <span class="badge">${AGR().open_reports}</span>`:''}</button>`:''}${c.labor?'<button id="dbLab" title="Meet and confer answers for each version and memo">Labor record</button>':''}${c.acks?'<button id="dbAck" title="Who has confirmed they’ve read the changes that required it">Acknowledgments</button>':''}${c.people?'<button id="dbPeople" title="Who works on this document, besides the department’s roles">People</button>':''}${c.settings?'<button id="dbSet">Settings</button>':''}
+    ${c.member||d.published_version?`<button id="dbHist">History</button>${d.published_version||d.latest_version?'<button id="dbOn" title="See the document exactly as it stood on a date, with the memos in effect that day">On a date…</button>':''}`:''}${AGR()?`<button id="dbAgr">Agreement${AGR().open_reports?` <span class="badge">${AGR().open_reports}</span>`:''}</button>`:''}${c.labor?'<button id="dbLab" title="Meet and confer answers for each version and memo">Labor record</button>':''}${c.acks?'<button id="dbAck" title="Who has confirmed they’ve read the changes that required it">Acknowledgments</button>':''}${c.people?'<button id="dbPeople" title="Who works on this document, besides the department’s roles">People</button>':''}${c.settings||(SRV.records&&Object.values(SRV.records.can).some(Boolean))?'<button id="dbSet">Settings</button>':''}
     <button id="dbPin" aria-pressed="${!!SRV.pinned}" title="${SRV.pinned?'Pinned to your home page. Click to unpin.':'Pin it to your home page'}">${SRV.pinned?'📌 Pinned':'📌 Pin'}</button>
     <button id="dbFollow" aria-pressed="${!!SRV.following}" title="${SRV.following?'You hear when a new version is published or a memo changes it. Click to stop.':'Hear when a new version is published or a memo changes this document'}">${SRV.following?'★ Following':'☆ Follow'}</button>${bellBtn()}
-    ${note?`<div class="snote">${note}</div>`:''}${FLASH?`<div class="snote">${FLASH}</div>`:''}`;
+    ${(()=>{const R=SRV.records;if(!R)return'';const x=[];
+      if(R.archived)x.push(`<b>Archived:</b> no longer in effect from ${esc(fmtDate(R.archived.on))}. ${esc(R.archived.reason)}. It’s read-only and kept for the record.${R.can.unarchive?' <button id="dbUnarch">Bring back…</button>':''}`);
+      if((R.holds||[]).length)x.push(`<b>On legal hold</b>${R.holds[0].ref?` ${esc(R.holds.map(h=>h.ref).join(', '))}`:''}: it can’t be deleted, transferred or disposed of.`);
+      if(R.non_record&&c.delete)x.push(`<b>Non-record:</b> ${esc(R.non_record.reason)}`);
+      return x.map(t=>`<div class="snote">${t}</div>`).join('')})()}${note?`<div class="snote">${note}</div>`:''}${FLASH?`<div class="snote">${FLASH}</div>`:''}`;
   const on=(id,f)=>{const b=el.querySelector(id);if(b)b.onclick=f};
   on('#dbHome',()=>{location.hash='home'});
   el.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>openDoc(d.id,{view:b.dataset.v}));
@@ -3167,7 +3253,7 @@ function srvBar(){
   on('#dbPin',async()=>{try{const r=await api('PUT',`/api/docs/${d.id}/pin`,{pin:!SRV.pinned});SRV.pinned=r.pinned;srvBar()}catch(x){alertBar(x.message)}});
   on('#dbFollow',async()=>{try{const r=await api('PUT',`/api/docs/${d.id}/follow`,{follow:!SRV.following});SRV.following=r.following;srvBar()}catch(x){alertBar(x.message)}});
   on('#dbHist',historyDialog);on('#dbOn',onDateDialog);on('#dbOnPick',onDateDialog);on('#dbOnNow',()=>openDoc(d.id,{view:'published'}));
-  el.querySelectorAll('[data-onmemo]').forEach(b=>b.onclick=()=>viewMemo(b.dataset.onmemo));on('#dbAck',acksDialog);on('#dbLab',laborDialog);on('#dbAgr',()=>agrDialog());$('#bMemos').hidden=$('#bRefs').hidden=!!AGR();ackBar();on('#dbSet',settingsDialog);on('#dbPeople',()=>peopleDialog());on('#dbRev',reviewsDialog);on('#dbMyRev',reportDialog);
+  el.querySelectorAll('[data-onmemo]').forEach(b=>b.onclick=()=>viewMemo(b.dataset.onmemo));on('#dbAck',acksDialog);on('#dbLab',laborDialog);on('#dbAgr',()=>agrDialog());$('#bMemos').hidden=$('#bRefs').hidden=!!AGR();ackBar();on('#dbSet',settingsDialog);on('#dbUnarch',()=>{settingsDialog();setTimeout(()=>{const b=$('#rUnarch');if(b)b.click()},0)});on('#dbPeople',()=>peopleDialog());on('#dbRev',reviewsDialog);on('#dbMyRev',reportDialog);
 }
 async function stateDialog(kind){
   await flushSave();
@@ -3687,7 +3773,10 @@ function approveDialog(){const CH=SRV.chain,C=CV();
     barNote(r.done?'Approved. All approvals are in: it can be published now.':'Approved. The others in the approval chain have been told.')}catch(x){$('#eAp').textContent=x.message}};
 }
 function settingsDialog(){const d=SRV.doc;
-  const agr=!!AGR();
+  const agr=!!AGR(),R=SRV.records||{},form=SRV.can.settings&&!R.archived,held=(R.holds||[]).length>0;
+  // RM-32.3: a county record (ever published) isn't deleted; nothing on legal hold is
+  const del=SRV.can.delete?(held?'<div class="danger"><b>Delete this document</b><p>It’s on legal hold, so it can’t be deleted.</p></div>':R.record?'':`<div class="danger"><b>Delete this document</b><p>${R.non_record?'It’s marked Non-record, so it can be deleted. ':''}Moves it to the recycle bin. It can be restored for 30 days, then it’s removed for good.</p><button type="button" class="bad" id="dsDel">Delete document…</button></div>`):'';
+  if(!form){gen(`<h2>Document settings</h2>${R.archived?'<p class="sub2">An archived document is read-only. Bring it back to change its settings.</p>':''}${recordsBlock()}${del}`);if($('#dsDel'))$('#dsDel').onclick=deleteDialog;wireRecords();return}
   gen(`<h2>Document settings</h2><form class="form" id="fDs"><label>Title<input name="title" value="${esc(d.title)}" required></label>
     ${agr?'<p class="sub2">An agreement is readable by everyone with a PACT account and has no review cycle; its union, term and signed copy are under Agreement.</p>':`<label>Type<select name="type">${[...docTypes(d.dept_id),...(docTypes(d.dept_id).some(t=>t.key===d.type)?[]:[{key:d.type,name:typeLabel(d.type)+' (retired)'}])].map(t=>`<option value="${esc(t.key)}"${d.type===t.key?' selected':''}>${esc(t.name)}</option>`).join('')}</select></label>
     <label>Who can read the published version<select name="visibility"><option value="all"${d.visibility==='all'?' selected':''}>Everyone with a PACT account</option><option value="department"${d.visibility==='department'?' selected':''}>${esc(d.dept_code)} only</option></select></label>
@@ -3696,8 +3785,8 @@ function settingsDialog(){const d=SRV.doc;
     <p class="sub2" style="margin-top:-6px">Approvers are reminded 30 days before a full review is due, and when it’s overdue.</p>
     <label>Adopted (original approval date; blank uses the date of the first version in PACT)<input type="date" name="adopted_on" value="${esc(SRV.adopted_on||'')}"></label>`}
     <div class="err" id="eDs"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Save</button></div></form>
-    ${SRV.can.delete?`<div class="danger"><b>Delete this document</b><p>Moves it to the recycle bin. It can be restored for 30 days, then it’s removed for good.</p><button type="button" class="bad" id="dsDel">Delete document…</button></div>`:''}`);
-  if($('#dsDel'))$('#dsDel').onclick=deleteDialog;
+    ${recordsBlock()}${del}`);
+  if($('#dsDel'))$('#dsDel').onclick=deleteDialog;wireRecords();
   $('#fDs').onsubmit=async e=>{e.preventDefault();try{await api('PUT',`/api/docs/${d.id}/settings`,Object.fromEntries(new FormData(e.target)));closeGen();CV()?reopen():openDoc(d.id,{view:SRV.view})}catch(x){$('#eDs').textContent=x.message}};
 }
 function deleteDialog(){const d=SRV.doc;
@@ -3769,6 +3858,7 @@ async function route(){
     if(am)return viewAdmin(am[1]||am[2]||null);
     if(h==='notifications')return viewNotify();
     if(h==='agreements'){ME=await api('GET','/api/me');return viewAgreements()}
+    if(h==='archived'){ME=await api('GET','/api/me');return viewArchived()}
     // RM-24.4: #account/<section>; older links still work
     const ac=/^account(?:\/([a-z]+)|-(delegation))?$|^(delegation)$/.exec(h);
     if(ac)return viewAccount(false,ac[1]||(ac[2]||ac[3]?'away':'profile'));

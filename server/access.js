@@ -157,6 +157,8 @@ function docAccess(ctx, doc) {
   const inChain = !!(ctx.user && chain && Array.isArray(chain.steps) && chain.steps.includes(ctx.user.id));
   acc.suggest = !!doc.published_version && acc.readPublished && (member || docRole || !!expert || inChain || acc.approve || (!!share && !!doc.suggest_shared));
   acc.any = acc.readPublished || acc.readDraft;
+  // RM-32.4: approvers archive a document that's no longer in effect (for agreements, those who bring them in)
+  acc.archive = doc.type === 'agreement' ? can(ctx, doc.dept_id, 'correct') : acc.approve;
   // RM-39: an agreement (CBA) is read-only for everyone: no drafts, change drafts, suggestions, reviews,
   // approval chains or memos. People with Correct reference documents bring it in, proofread it and fix
   // transcription errors; everyone with an account reads it.
@@ -165,6 +167,11 @@ function docAccess(ctx, doc) {
       readPublished: !!doc.published_version, seeRestricted: true });
     acc.correct = can(ctx, doc.dept_id, 'correct');
     acc.delete = acc.delete || acc.correct; // those who bring agreements in can also remove one brought in by mistake
+  }
+  // An archived document is read-only: no drafts, change drafts, suggestions, reviews, approvals or memos.
+  if (doc.archived_at) {
+    Object.assign(acc, { edit: false, readDraft: false, approve: false, ownApprove: false, reviews: false, suggestions: false, suggest: false, memoWrite: false, memoDecide: false, header: false, correct: false });
+    acc.archived = true;
   }
   return acc;
 }

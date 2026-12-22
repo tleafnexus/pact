@@ -92,7 +92,7 @@ function mount(app, H) {
 
   // What I've been asked to acknowledge.
   async function mine(u) {
-    const rows = await db('ack_people').join('ack_reqs', 'ack_reqs.id', 'ack_people.req_id').join('docs', 'docs.id', 'ack_reqs.doc_id').whereNull('docs.deleted_at')
+    const rows = await db('ack_people').join('ack_reqs', 'ack_reqs.id', 'ack_people.req_id').join('docs', 'docs.id', 'ack_reqs.doc_id').whereNull('docs.deleted_at').whereNull('docs.archived_at')
       .where('ack_people.user_id', u.id).select('ack_reqs.*', 'docs.title', 'ack_people.acked_at', 'ack_people.due_on as my_due');
     return rows.map(r => { const due = r.my_due || r.due_on; return { id: r.id, doc_id: r.doc_id, title: r.title, version: r.version, label: r.label, due_on: due, acked_at: r.acked_at, overdue: !r.acked_at && due < today() }; });
   }
@@ -190,7 +190,7 @@ function mount(app, H) {
     return fresh.length;
   }
   async function syncJoiners(u) {
-    const docs = await db('docs').where({ ack_onboard: true }).whereNull('deleted_at');
+    const docs = await db('docs').where({ ack_onboard: true }).whereNull('deleted_at').whereNull('archived_at');
     for (const d of docs) {
       const rq = await db('ack_reqs').where({ doc_id: d.id }).orderBy('version', 'desc').orderBy('id', 'desc').first();
       if (!rq || await db('ack_people').where({ req_id: rq.id, user_id: u.id }).first()) continue;
@@ -201,9 +201,9 @@ function mount(app, H) {
 
   // Scheduled: new joiners, and reminders two days before it's due and once when it's overdue.
   H.ackTick = async () => {
-    for (const d of await db('docs').where({ ack_onboard: true }).whereNull('deleted_at')) await syncDoc(d);
+    for (const d of await db('docs').where({ ack_onboard: true }).whereNull('deleted_at').whereNull('archived_at')) await syncDoc(d);
     const t = today();
-    const open = await db('ack_people').join('ack_reqs', 'ack_reqs.id', 'ack_people.req_id').join('docs', 'docs.id', 'ack_reqs.doc_id').whereNull('docs.deleted_at').whereNull('ack_people.acked_at')
+    const open = await db('ack_people').join('ack_reqs', 'ack_reqs.id', 'ack_people.req_id').join('docs', 'docs.id', 'ack_reqs.doc_id').whereNull('docs.deleted_at').whereNull('docs.archived_at').whereNull('ack_people.acked_at')
       .select('ack_people.user_id', 'ack_people.req_id', 'ack_people.added_at', 'ack_people.due_on as my_due', 'ack_reqs.due_on as req_due', 'ack_reqs.label', 'ack_reqs.doc_id', 'docs.title');
     for (const a of open) {
       a.due_on = a.my_due || a.req_due;

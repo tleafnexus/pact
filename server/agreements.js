@@ -106,7 +106,7 @@ function mount(app, H) {
   app.get('/api/agreements', wrap(async (req, res) => {
     const u = need(req);
     const ctx = await makeCtx(u);
-    const docs = await db('docs').where({ type: 'agreement' }).whereNull('deleted_at').whereNotNull('published_version');
+    const docs = await db('docs').where({ type: 'agreement' }).whereNull('deleted_at').whereNull('archived_at').whereNotNull('published_version');
     const unions = await db('unions');
     // the unions of the departments this person belongs to (Union shop, RM-05.1)
     const mine = new Set();

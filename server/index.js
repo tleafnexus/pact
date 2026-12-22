@@ -335,7 +335,7 @@ app.get('/api/me', wrap(async (req, res) => {
       member: mem, role: u.is_admin ? 'admin' : mem ? summary(P) : null, grant: ctx.grants[d.id] || null, pending: pending.some(p => p.dept_id === d.id),
       grant_role: d.grant_role || 'approver', can_grant: can.includes(d.id), requests_waiting: waiting.filter(w => w.dept_id === d.id).length,
       logo_v: d.has_logo ? d.logo_at : null, union_ids: (() => { try { return JSON.parse(d.union_ids || '[]'); } catch (e) { return []; } })() }; }),
-    requests_waiting: waiting.length, perms: PERMS,
+    requests_waiting: waiting.length, perms: PERMS, records: await H.recordsCan(u),
     county_logo_v: county && county.value ? county.updated_at : null,
     view_as: req.viewAs ? { ...req.viewAs, outside: await outsideCount(req, ctx) } : null,
     doc_types: H.docTypes ? await H.docTypes() : [],
@@ -387,8 +387,11 @@ async function createDoc(trx, { userId, deptId, title, type, visibility, content
 app.get('/api/docs', wrap(async (req, res) => {
   need(req);
   const ctx = await makeCtx(req.user);
+  // RM-32.4: archived documents are listed only on the Archived page (?archived=1)
+  const arch = req.query.archived === '1';
   const rows = await db('docs').join('departments', 'docs.dept_id', 'departments.id').whereNull('docs.deleted_at')
-    .select('docs.id', 'docs.dept_id', 'docs.title', 'docs.type', 'docs.visibility', 'docs.draft_state', 'docs.published_version', 'docs.updated_at', 'docs.agr_union_id', 'departments.code as dept_code', 'departments.name as dept_name')
+    .where(w => (arch ? w.whereNotNull('docs.archived_at') : w.whereNull('docs.archived_at')))
+    .select('docs.id', 'docs.dept_id', 'docs.title', 'docs.type', 'docs.visibility', 'docs.draft_state', 'docs.published_version', 'docs.updated_at', 'docs.agr_union_id', 'docs.archived_at', 'docs.archived_on', 'docs.archive_reason', 'departments.code as dept_code', 'departments.name as dept_name')
     .orderBy(['departments.code', 'docs.title']);
   const vrows = rows.length ? await db('doc_versions').whereIn('doc_id', rows.map(r => r.id)).select('doc_id', 'version', 'effective_on') : [];
   rows.forEach(d => versionState(d, vrows));
@@ -496,6 +499,7 @@ app.get('/api/docs/:id', wrap(async (req, res) => {
     view, version, versionInfo, rev: view === 'draft' ? doc.draft_rev : view === 'change' ? change.rev : null, base, review, assignment, change, conflicts,
     union: acc.member || acc.docRole || acc.approve ? await H.unionShop(doc.dept_id) : null,
     agreement: await H.agreementInfo(req, doc, acc),
+    records: await H.recordsInfo(req, doc, acc),
     can: { edit: acc.edit && (view === 'draft' ? doc.draft_state === 'editing' : view === 'change' ? change.state === 'editing' : false), approve: acc.approve, delete: acc.delete, settings: acc.settings, readDraft: acc.readDraft, memos: acc.memoWrite, memo_decide: acc.memoDecide, suggestions: acc.suggestions, reviews: acc.reviews, decide: acc.approve, member: acc.member,
       assign: acc.reviews && (view === 'draft' || (view === 'change' && SUB_STATE[change.state])), changes: acc.edit && !!doc.latest_version, people: acc.people, correct: !!acc.correct, labor: !H.isAgreement(doc) && await H.laborCan(req, doc, acc), acks: (acc.approve || acc.people) && !!(await db('ack_reqs').where({ doc_id: doc.id }).first()), acting_for: !acc.ownApprove && acc.delegatedFor.length ? acc.delegatedFor[0].name : null },
     dates: await docDates(doc, view === 'draft' || view === 'change' ? doc.latest_version : version),
@@ -548,6 +552,7 @@ app.put('/api/docs/:id/settings', wrap(async (req, res) => {
   if (!acc.settings) fail(403, 'You need Document settings to change these.');
   const up = {};
   if (req.body.title !== undefined) up.title = str(req.body.title) || doc.title;
+  if (doc.archived_at) fail(409, 'This document is archived, so it’s read-only. Bring it back to change its settings.');
   if (['all', 'department'].includes(req.body.visibility) && doc.type !== 'agreement') up.visibility = req.body.visibility;
   if (req.body.type !== undefined && req.body.type !== doc.type && doc.type !== 'agreement') { const T = await H.docType(req.body.type, doc.dept_id); if (!T) fail(400, 'That document type isn’t available in this department.'); up.type = T.key; }
   if (req.body.review_months !== undefined) { const m = parseInt(req.body.review_months, 10); if (![0, 6, 12, 24, 36, 60].includes(m)) fail(400, 'Pick a review cycle from the list.'); up.review_months = m; }
@@ -567,6 +572,7 @@ app.delete('/api/docs/:id', wrap(async (req, res) => {
   const { doc, acc } = await ctxDoc(req, req.params.id);
   if (!acc.delete) fail(403, 'You need Delete and restore to delete a document.');
   if (String(req.body.confirm || '').trim() !== doc.title.trim()) fail(400, 'Type the document’s title exactly to confirm.');
+  await H.mayDelete(doc); // RM-32.3: a county record (ever published) is archived, not deleted; nothing on legal hold
   const reason = str(req.body.reason, 500);
   await db('docs').where({ id: doc.id }).update({ deleted_at: now(), deleted_by: req.user.id, delete_reason: reason || null });
   await audit(req, doc.dept_id, 'doc.delete', `doc:${doc.id}`, { title: doc.title, reason: reason || undefined, bin: true });
@@ -580,7 +586,9 @@ app.get('/api/recycle', wrap(async (req, res) => {
     .select('docs.id', 'docs.title', 'docs.dept_id', 'docs.deleted_at', 'docs.deleted_by', 'docs.delete_reason', 'departments.code as dept_code').orderBy('docs.deleted_at', 'desc');
   const mine = rows.filter(d => can(ctx, d.dept_id, 'delete'));
   const nm = await names(mine.map(d => d.deleted_by));
-  res.json(mine.map(d => ({ id: d.id, title: d.title, dept_code: d.dept_code, deleted_at: d.deleted_at, deleted_by: nm[d.deleted_by] || '', reason: d.delete_reason, purge_on: addDays(d.deleted_at.slice(0, 10), BIN_DAYS) })));
+  const recs = await db('docs').whereIn('id', mine.map(d => d.id)).select('id', 'published_version', 'non_record');
+  const isRec = Object.fromEntries(recs.map(d => [d.id, H.isRecord(d)]));
+  res.json(mine.map(d => ({ id: d.id, title: d.title, dept_code: d.dept_code, deleted_at: d.deleted_at, deleted_by: nm[d.deleted_by] || '', reason: d.delete_reason, record: isRec[d.id], purge_on: isRec[d.id] ? null : addDays(d.deleted_at.slice(0, 10), BIN_DAYS) })));
 }));
 async function binDoc(req, id) {
   need(req);
@@ -599,6 +607,7 @@ app.post('/api/docs/:id/restore', wrap(async (req, res) => {
 app.post('/api/docs/:id/purge', wrap(async (req, res) => {
   const doc = await binDoc(req, req.params.id);
   if (String(req.body.confirm || '').trim() !== doc.title.trim()) fail(400, 'Type the document’s title exactly to confirm.');
+  await H.mayDelete(doc);
   await purgeDoc(doc, req);
   res.json({ ok: true });
 }));
@@ -606,8 +615,9 @@ app.post('/api/docs/:id/purge', wrap(async (req, res) => {
 async function purgeOld() {
   const cut = new Date(Date.now() - BIN_DAYS * 864e5).toISOString();
   const old = await db('docs').whereNotNull('deleted_at').andWhere('deleted_at', '<', cut);
-  for (const d of old) { try { await purgeDoc(d, null); } catch (e) { console.error('purge:', e.message); } }
-  return old.length;
+  let n = 0;
+  for (const d of old) { try { await H.mayDelete(d); await purgeDoc(d, null); n++; } catch (e) { if (!e.status) console.error('purge:', e.message); } }
+  return n;
 }
 async function purgeDoc(doc, req) {
   const files = await db('files').where({ doc_id: doc.id }).select('stored');
@@ -2083,6 +2093,7 @@ require('./acks').mount(app, H);
 require('./union').mount(app, H);
 require('./doctypes').mount(app, H);
 require('./agreements').mount(app, H);
+require('./records').mount(app, H);
 
 /* ---------------- errors, static files ---------------- */
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));

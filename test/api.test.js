@@ -321,6 +321,8 @@ test('department admins can delete a document after typing its title', async () 
   const fid = up.body.id;
   assert.equal((await E('DELETE', `/api/docs/${id}`, { confirm: 'Throwaway test' })).status, 403); // editors can't
   assert.equal((await A('DELETE', `/api/docs/${id}`, { confirm: 'Throwaway' })).status, 400);  // title must match
+  assert.equal((await A('DELETE', `/api/docs/${id}`, { confirm: 'Throwaway test', reason: 'test doc' })).status, 409, 'published, so a county record (RM-32.3)');
+  assert.equal((await A('PUT', `/api/docs/${id}/non-record`, { on: true, reason: 'Test document' })).status, 200);
   assert.equal((await A('DELETE', `/api/docs/${id}`, { confirm: 'Throwaway test', reason: 'test doc' })).status, 200);
   assert.equal((await A('GET', `/api/docs/${id}`)).status, 404);
   assert.equal((await A('GET', `/api/files/${fid}`)).status, 404);
