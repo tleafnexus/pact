@@ -3,6 +3,7 @@
 // experts), delegations, expert reviews and coverage, and the admin views. Permission decisions are
 // made in access.js; this file only checks what docAccess() says.
 const { db } = require('./db');
+const cfg = require('./cfg');
 const { makeCtx, docAccess, today, live, running, covers, J, can, isMember, deptPerms, deptsWith, roleMap } = require('./access');
 const { PERMS } = require('./perms');
 const N = require('./notify');
@@ -218,7 +219,7 @@ module.exports = function mount(app, H) {
      When a permanent assignment comes due, PACT opens a review for that person on the current
      published text (an ordinary review assignment marked with expert_id and on_version), due in
      14 days, with the usual reminders. Their answer records the review date for those parts. */
-  const EXPERT_DAYS = 14;
+  const EXPERT_DAYS = () => cfg.get('expert_days'); // RM-43: a setting (default 14)
   H.expertTick = async () => {
     const t = today();
     const rows = await db('doc_people').join('docs', 'docs.id', 'doc_people.doc_id').where('doc_people.role', 'expert').whereNull('docs.deleted_at')
@@ -236,7 +237,7 @@ module.exports = function mount(app, H) {
       const have = new Set(content.secs.flatMap(x => x.subs.map(v => v.id)));
       const subs = J(r.subs, []).filter(id => have.has(id));
       if (!subs.length) continue;
-      const due = H.addDays(t, EXPERT_DAYS);
+      const due = H.addDays(t, EXPERT_DAYS());
       const [aid] = (await db('assignments').insert({ doc_id: doc.id, dept_id: doc.dept_id, reviewer_id: u.id, assigned_by: r.added_by, subs: JSON.stringify(subs), due_on: due,
         note: r.note || null, status: 'open', created_at: now(), change_id: null, include_sugg: false, expert_id: r.id, on_version: doc.published_version }).returning('id')).map(x => x.id ?? x);
       await db('audit').insert({ at: now(), user_id: null, dept_id: doc.dept_id, action: 'expert.review.open', target: `doc:${doc.id}`, detail: JSON.stringify({ who: u.username, review: aid, subsections: subs.length, due_on: due }) });
@@ -535,7 +536,7 @@ module.exports = function mount(app, H) {
   H.shareTick = async () => {
     const t = today();
     const rows = await db('doc_people').join('docs', 'docs.id', 'doc_people.doc_id').where('doc_people.role', 'reader').whereNull('docs.deleted_at').whereNotNull('doc_people.ends_on')
-      .andWhere('doc_people.ends_on', '>=', t).andWhere('doc_people.ends_on', '<=', H.addDays(t, 7)).select('doc_people.*', 'docs.title');
+      .andWhere('doc_people.ends_on', '>=', t).andWhere('doc_people.ends_on', '<=', H.addDays(t, cfg.get('reader_ending_days'))).select('doc_people.*', 'docs.title');
     for (const r of rows) await N.once(`share-exp:${r.id}:${r.ends_on}`, () => tell(r, null, { id: r.doc_id }, `Your read-only access to “${r.title}” ends ${r.ends_on}`, 'Ask the document’s approver if you still need it.'));
   };
   H.delegationTick = async () => {
@@ -827,7 +828,7 @@ module.exports = function mount(app, H) {
       await H.setRoles(Object.assign(Object.create(req), { bulk: true }), deptId, id, [r.role_id]);
       let sent = false;
       if (welcome) {
-        try { const token = await N.makeToken(id, 'welcome', 24 * 7); await N.sendMail([r.email], 'Your new account', [`Hi ${r.name},`, `${req.user.name} set up a PACT account for you. Your username is ${un}.`, 'Use the button below to choose your password. The link works once and lasts 7 days.'], `#welcome-${token}`); sent = true; } catch (e) { /* falls back to a temporary password below */ }
+        try { const token = await N.makeToken(id, 'welcome', 24 * 7); await N.sendMail([r.email], 'Your new account', [cfg.fill(cfg.get('mail_greeting'), { name: r.name }), `${req.user.name} set up a PACT account for you. Your username is ${un}.`, 'Use the button below to choose your password. The link works once and lasts 7 days.'], `#welcome-${token}`); sent = true; } catch (e) { /* falls back to a temporary password below */ }
       }
       if (!sent && welcome) { const p2 = require('crypto').randomBytes(9).toString('base64url'); await db('users').where({ id }).update({ pass_hash: auth.hashPassword(p2), must_change: true }); out.push({ ...r, username: un, status: 'created', message: 'Welcome email failed: give them this temporary password', temp_password: p2 }); continue; }
       out.push({ ...r, username: un, status: 'created', message: sent ? 'Welcome email sent' : 'Give them this temporary password', temp_password: sent ? undefined : pw });

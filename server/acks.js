@@ -9,6 +9,7 @@
 //  - with "ask people who join later" on (per document), someone who joins the department, or a chosen
 //    role or group, is asked to acknowledge the newest version that required it.
 const { db } = require('./db');
+const cfg = require('./cfg');
 const N = require('./notify');
 const { makeCtx, docAccess, today, J } = require('./access');
 
@@ -63,7 +64,7 @@ function mount(app, H) {
     if (!a || !a.require) return null;
     const who = { all: !!a.all, roles: (a.roles || []).map(Number).filter(Boolean), groups: (a.groups || []).map(Number).filter(Boolean) };
     if (!who.all && !who.roles.length && !who.groups.length) fail(400, 'Choose who has to acknowledge: the whole department, or at least one role or group.');
-    const due = isDate(a.due_on) && a.due_on >= today() ? a.due_on : addDays(today(), 14);
+    const due = isDate(a.due_on) && a.due_on >= today() ? a.due_on : addDays(today(), cfg.get('ack_days'));
     const v = await db('doc_versions').where({ doc_id: doc.id, version }).first();
     const fresh = await getDoc(doc.id);
     const [id] = await db('ack_reqs').insert({ doc_id: doc.id, version, who: JSON.stringify(who), due_on: due, created_by: req.user.id, created_at: now(), label: vlabel(v) });
@@ -185,7 +186,7 @@ function mount(app, H) {
     const have = new Set((await db('ack_people').where({ req_id: rq.id }).select('user_id')).map(r => r.user_id));
     const fresh = (await audience(doc, J(rq.who, {}))).filter(u => !have.has(u.id));
     // they get the full time to do it
-    const due = rq.due_on < addDays(today(), 14) ? addDays(today(), 14) : rq.due_on;
+    const due = rq.due_on < addDays(today(), cfg.get('ack_days')) ? addDays(today(), cfg.get('ack_days')) : rq.due_on;
     if (fresh.length) await ask(null, doc, { ...rq, due_on: due }, fresh, 'joined');
     return fresh.length;
   }
@@ -194,7 +195,7 @@ function mount(app, H) {
     for (const d of docs) {
       const rq = await db('ack_reqs').where({ doc_id: d.id }).orderBy('version', 'desc').orderBy('id', 'desc').first();
       if (!rq || await db('ack_people').where({ req_id: rq.id, user_id: u.id }).first()) continue;
-      if ((await audience(d, J(rq.who, {}))).some(x => x.id === u.id)) await ask(null, d, { ...rq, due_on: rq.due_on < addDays(today(), 14) ? addDays(today(), 14) : rq.due_on }, [u], 'joined');
+      if ((await audience(d, J(rq.who, {}))).some(x => x.id === u.id)) await ask(null, d, { ...rq, due_on: rq.due_on < addDays(today(), cfg.get('ack_days')) ? addDays(today(), cfg.get('ack_days')) : rq.due_on }, [u], 'joined');
     }
   }
   H.ackSyncJoiners = syncJoiners;
@@ -208,7 +209,7 @@ function mount(app, H) {
     for (const a of open) {
       a.due_on = a.my_due || a.req_due;
       const base = { cat: 'acks', doc_id: a.doc_id, link: ackLink(a.doc_id, a.req_id) };
-      if (a.due_on >= t && a.due_on <= addDays(t, 2) && a.added_at.slice(0, 10) < t) await N.once(`ack-soon:${a.req_id}:${a.user_id}`, () => N.notify(a.user_id, { ...base, kind: 'ack.due', title: `Please confirm you’ve read ${a.label} of “${a.title}”: due ${a.due_on === t ? 'today' : a.due_on}` }));
+      if (a.due_on >= t && a.due_on <= addDays(t, cfg.get('ack_soon_days')) && a.added_at.slice(0, 10) < t) await N.once(`ack-soon:${a.req_id}:${a.user_id}`, () => N.notify(a.user_id, { ...base, kind: 'ack.due', title: `Please confirm you’ve read ${a.label} of “${a.title}”: due ${a.due_on === t ? 'today' : a.due_on}` }));
       if (a.due_on < t) await N.once(`ack-late:${a.req_id}:${a.user_id}`, () => N.notify(a.user_id, { ...base, kind: 'ack.overdue', title: `Overdue: please confirm you’ve read ${a.label} of “${a.title}” (it was due ${a.due_on})` }));
     }
   };

@@ -11,6 +11,7 @@
 // address on file and can't be turned off.
 const crypto = require('crypto');
 const { db } = require('./db');
+const cfg = require('./cfg');
 const { today, makeCtx, docAccess, roleMap } = require('./access');
 
 let nodemailer = null;
@@ -71,13 +72,14 @@ const escH = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;'
 async function sendMail(to, subject, lines, link) {
   const m = await mailSettings();
   const url = link ? (await siteUrl()) + '/' + link : '';
-  const foot = 'You get this email from PACT (Policy Approval & Creation Tracker). Choose which emails you get under Notifications in PACT.';
-  const text = [...lines, url ? `\nOpen PACT: ${url}` : '', '\n--\n' + foot].join('\n');
+  await cfg.ready();
+  const foot = cfg.fill(cfg.get('mail_footer'), { org: cfg.get('org_name') }), button = cfg.get('mail_button');
+  const text = [...lines, url ? `\n${button}: ${url}` : '', '\n--\n' + foot].join('\n');
   const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#1d1d1d">${lines.map(l => `<p style="margin:0 0 10px">${escH(l)}</p>`).join('')}`
-    + (url ? `<p style="margin:16px 0"><a href="${escH(url)}" style="background:#285952;color:#fff;padding:8px 14px;border-radius:6px;text-decoration:none">Open in PACT</a></p>` : '')
+    + (url ? `<p style="margin:16px 0"><a href="${escH(url)}" style="background:#285952;color:#fff;padding:8px 14px;border-radius:6px;text-decoration:none">${escH(button)}</a></p>` : '')
     + `<p style="margin-top:24px;font-size:12px;color:#666">${escH(foot)}</p></div>`;
   const t = await transport();
-  await t.sendMail({ from: m.from || m.user, to, subject: `PACT: ${subject}`, text, html });
+  await t.sendMail({ from: m.from || m.user, to, subject: `${cfg.get('mail_subject_prefix')}${subject}`, text, html });
 }
 
 /* ---------------- preferences ---------------- */
@@ -98,6 +100,14 @@ const validEmail = v => typeof v === 'string' && /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s
 async function notify(userIds, opts) {
   const ids = [...new Set((Array.isArray(userIds) ? userIds : [userIds]).map(Number).filter(Boolean))].filter(id => id !== opts.actor || opts.security);
   if (!ids.length) return;
+  // RM-43: the site's own wording for this kind of notice, if it set one
+  await cfg.ready();
+  let title = opts.title;
+  if (opts.kind) {
+    const doc = opts.doc_id ? await db('docs').join('departments', 'departments.id', 'docs.dept_id').where('docs.id', opts.doc_id).first('docs.title', 'departments.code').catch(() => null) : null;
+    title = cfg.noticeTitle(opts.kind, { default: opts.title, doc: doc ? doc.title : '', dept: doc ? doc.code : '' });
+  }
+  opts = { ...opts, title };
   const users = await db('users').whereIn('id', ids).select('id', 'notify', 'email', 'personal_email', 'active');
   const mail = await mailSettings();
   const rows = [];
@@ -133,7 +143,7 @@ async function flushMail() {
       const to = u ? await addressesFor(u, n.cat, !!n.security) : [];
       if (!to.length) { await db('notifications').where({ id: n.id }).update({ mailed: 'no' }); continue; }
       try {
-        await sendMail(to, n.title, [`Hi ${u.name},`, n.title + '.'], n.link);
+        await sendMail(to, n.title, [cfg.fill(cfg.get('mail_greeting'), { name: u.name }), n.title + (/[.!?]$/.test(n.title) ? '' : '.')], n.link);
         await db('notifications').where({ id: n.id }).update({ mailed: 'sent', mailed_at: now() });
       } catch (e) {
         const tries = n.mail_tries + 1;
@@ -157,7 +167,7 @@ async function sendDigests(d = new Date()) {
     const to = u ? [...new Set((await Promise.all(cats.map(c => addressesFor(u, c, false)))).flat())] : [];
     if (unread.length && to.length) {
       try {
-        await sendMail(to, `${unread.length} new notice${unread.length > 1 ? 's' : ''}`, [`Hi ${u.name},`, `Here’s what happened in PACT since your last daily email:`, ...unread.slice(0, 40).map(r => '• ' + r.title), unread.length > 40 ? `…and ${unread.length - 40} more.` : ''].filter(Boolean), '#notifications');
+        await sendMail(to, `${unread.length} new notice${unread.length > 1 ? 's' : ''}`, [cfg.fill(cfg.get('mail_greeting'), { name: u.name }), cfg.get('digest_intro'), ...unread.slice(0, 40).map(r => '• ' + r.title), unread.length > 40 ? `…and ${unread.length - 40} more.` : ''].filter(Boolean), '#notifications');
       } catch (e) { console.error('digest:', e.message); continue; }
     }
     await db('notifications').whereIn('id', list.map(r => r.id)).update({ mailed: unread.length && to.length ? 'sent' : 'no', mailed_at: now() });
@@ -240,12 +250,13 @@ async function once(key, fn) {
 const addDays = (d, n) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
 const addMonths = (d, n) => { const t = new Date(d + 'T12:00:00Z'); const day = t.getUTCDate(); t.setUTCDate(1); t.setUTCMonth(t.getUTCMonth() + n); const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate(); t.setUTCDate(Math.min(day, last)); return t.toISOString().slice(0, 10); };
 async function reminders() {
+  await cfg.ready();
   const t = today();
   // Reviews due in 2 days, and overdue.
   const asg = await db('assignments').join('docs', 'docs.id', 'assignments.doc_id').where('assignments.status', 'open').whereNotNull('assignments.due_on').whereNull('docs.deleted_at')
     .select('assignments.*', 'docs.title');
   for (const a of asg) {
-    if (a.due_on >= t && a.due_on <= addDays(t, 2)) await once(`rev-soon:${a.id}:${a.due_on}`, () => notify(a.reviewer_id, { cat: 'reviews', kind: 'review.due', title: `Your review of “${a.title}” is due ${a.due_on === t ? 'today' : a.due_on}`, link: `#doc-${a.doc_id}${a.change_id ? '-c' + a.change_id : ''}-report`, doc_id: a.doc_id }));
+    if (a.due_on >= t && a.due_on <= addDays(t, cfg.get('review_soon_days'))) await once(`rev-soon:${a.id}:${a.due_on}`, () => notify(a.reviewer_id, { cat: 'reviews', kind: 'review.due', title: `Your review of “${a.title}” is due ${a.due_on === t ? 'today' : a.due_on}`, link: `#doc-${a.doc_id}${a.change_id ? '-c' + a.change_id : ''}-report`, doc_id: a.doc_id }));
     if (a.due_on < t) await once(`rev-late:${a.id}:${a.due_on}`, () => notify(a.reviewer_id, { cat: 'reviews', kind: 'review.overdue', title: `Your review of “${a.title}” was due ${a.due_on} and hasn’t been sent`, link: `#doc-${a.doc_id}${a.change_id ? '-c' + a.change_id : ''}-report`, doc_id: a.doc_id }));
   }
   // Memos: yearly review due, expiring within 7 days, expired and waiting for confirmation.
@@ -256,12 +267,12 @@ async function reminders() {
     const who = () => docMembers({ id: r.doc_id, dept_id: r.dept_id }, 'memo_decide');
     const base = { cat: 'memos', link: `#doc-${r.doc_id}`, doc_id: r.doc_id };
     if (m.review && m.review <= t) await once(`memo-rev:${r.id}:${m.review}`, async () => notify(await who(), { ...base, kind: 'memo.review', title: `Memo ${m.no} on “${r.title}” is due for its yearly review: adopt, extend or rescind it` }));
-    if (m.expires && m.expires >= t && m.expires <= addDays(t, 7)) await once(`memo-exp:${r.id}:${m.expires}`, async () => notify(await who(), { ...base, kind: 'memo.expiring', title: `Memo ${m.no} on “${r.title}” expires ${m.expires}` }));
+    if (m.expires && m.expires >= t && m.expires <= addDays(t, cfg.get('memo_expiring_days'))) await once(`memo-exp:${r.id}:${m.expires}`, async () => notify(await who(), { ...base, kind: 'memo.expiring', title: `Memo ${m.no} on “${r.title}” expires ${m.expires}` }));
     if (m.expires && m.expires < t) await once(`memo-gone:${r.id}:${m.expires}`, async () => notify(await who(), { ...base, kind: 'memo.expired', title: `Memo ${m.no} on “${r.title}” has expired: confirm it so it can be cleared` }));
   }
   // Read access ending within 14 days.
   const grants = await db('grants').join('departments', 'departments.id', 'grants.dept_id').where('grants.revoked', false)
-    .andWhere('grants.expires_on', '>=', t).andWhere('grants.expires_on', '<=', addDays(t, 14)).select('grants.*', 'departments.code');
+    .andWhere('grants.expires_on', '>=', t).andWhere('grants.expires_on', '<=', addDays(t, cfg.get('grant_expiring_days'))).select('grants.*', 'departments.code');
   for (const g of grants) await once(`grant-exp:${g.id}:${g.expires_on}`, () => notify(g.user_id, { cat: 'access', kind: 'access.expiring', title: `Your read access to ${g.code} documents ends ${g.expires_on}`, body: 'Ask for read access again from the Documents page if you still need it.', link: '#home' }));
   // Review cycle (RM-11.5): tell approvers 30 days before a full review is due, and when it's overdue.
   const docs = await db('docs').where('review_months', '>', 0).whereNotNull('published_version').whereNull('deleted_at').whereNull('archived_at').select('id', 'title', 'dept_id', 'review_months', 'published_version');
@@ -271,7 +282,7 @@ async function reminders() {
     if (!start) continue;
     const due = addMonths(start.effective_on || String(start.published_at).slice(0, 10), d.review_months);
     const base = { cat: 'drafts', link: `#doc-${d.id}`, doc_id: d.id };
-    if (due >= t && due <= addDays(t, 30)) await once(`doc-due:${d.id}:${due}`, async () => notify(await docMembers(d, 'approve'), { ...base, kind: 'doc.review_due', title: `“${d.title}” is due for its full review by ${due}` }));
+    if (due >= t && due <= addDays(t, cfg.get('doc_review_lead_days'))) await once(`doc-due:${d.id}:${due}`, async () => notify(await docMembers(d, 'approve'), { ...base, kind: 'doc.review_due', title: `“${d.title}” is due for its full review by ${due}` }));
     if (due < t) await once(`doc-late:${d.id}:${due}`, async () => notify(await docMembers(d, 'approve'), { ...base, kind: 'doc.review_overdue', title: `“${d.title}” was due for its full review on ${due}` }));
   }
   // Versions published with a later effective date: tell followers when they take effect.

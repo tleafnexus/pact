@@ -99,6 +99,9 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
 .sh-main h2{font-size:28px;letter-spacing:-.02em;margin:0 0 6px;line-height:1.1}
 .sh-main h3{font-size:18px;margin:28px 0 10px}
 .lede{color:var(--mut);margin:0 0 20px}
+.signin-note{font-size:14px;padding:10px 12px;border-left:4px solid var(--acc);background:var(--conc);border-radius:6px}
+.sset{display:grid;grid-template-columns:minmax(220px,1fr) minmax(220px,1.3fr) auto;gap:6px 14px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}.sset .h{font-size:13px;color:var(--mut)}.sset input,.sset textarea{width:100%}.sset .ch{font-size:12px;color:var(--acc);font-weight:600}
+@media(max-width:800px){.sset{grid-template-columns:1fr}}
 .auth{max-width:440px;margin:8vh auto;padding:28px;border-radius:12px;background:var(--card);box-shadow:var(--shadow)}
 .auth h2{margin-bottom:4px}
 .form{display:grid;gap:12px}
@@ -476,7 +479,7 @@ body.chgmode #outline .grip,body.chgmode [data-act=addsec]{display:none}
       <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_cover" data-m="cover"> Include a cover page</span></label>
       <label>Blank back page when printing<select id="f_back" data-m="back"><option value="auto">Automatic: when needed, so the last sheet’s back is blank</option><option value="always">Always</option><option value="never">Never</option></select></label>
       <label>Printed<select id="f_dup" data-m="duplex"><option value="double">Double-sided: each section starts on a right-hand page, so it can be reprinted on its own sheets</option><option value="single">One-sided</option></select></label>
-      <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_bnote" data-m="blankNote"> Print “This page intentionally left blank” on blank pages PACT adds</span></label>
+      <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_bnote" data-m="blankNote"> Print the blank-page note (“This page intentionally left blank” unless the site changed it) on blank pages PACT adds</span></label>
       <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_subr" data-m="subRight"> Double-sided: start each subsection on a right-hand page too (uses more paper)</span></label>
       <label>Page numbers<select id="f_pgn" data-m="pgnum"><option value="cont">Continuous (1, 2, 3…)</option><option value="sec">By section (V-1, V-2…), so one section can be reprinted</option><option value="none">None</option></select></label>
       <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_pgof" data-m="pgOf"> Show “of N” (Page 3 of 7)</span></label>
@@ -1095,7 +1098,7 @@ async function buildPagedNow(){
   else if(mode==='always'||(mode==='auto'&&count()%2===0))addBlank('pg-blank');
   // RM-22.2: blank pages PACT added say so, in small type, unless the header leaves them completely blank.
   box.querySelectorAll('.pagedjs_blank_page:not(.pg-blank)').forEach(el=>{el.querySelectorAll('.pg-blanknote').forEach(z=>z.remove());if(S.meta.blankNote===false)return;
-    const d=document.createElement('div');d.className='pg-blanknote';d.textContent='This page intentionally left blank';el.appendChild(d)});
+    const d=document.createElement('div');d.className='pg-blanknote';d.textContent=CF('blank_page');el.appendChild(d)});
   // RM-16: page numbers. Cover, contents, summary of changes and blank pages aren't numbered;
   // preamble pages get i, ii…; the rest 1, 2, 3… or V-1, V-2… by section.
   const style=S.meta.pgnum||'cont',pages=[...box.querySelectorAll('.pagedjs_page')],info=pages.map(el=>{
@@ -1760,7 +1763,7 @@ const agrRep=id=>`<button class="sgb" data-agrrep="${id}" title="Report a transc
 function agreementHTML(f){const A=AGR();
   const proof=s=>{const a=A.articles[s.id]||{};return`<div class="agrproof">${a.proofread_at?`Proofread by ${esc(a.proofread_by)}, ${esc(fmtDate(day(a.proofread_at)))}`:'<span class="np">Not proofread</span>'}${a.confirms&&a.confirms.length?`, confirmed by ${a.confirms.map(c=>`${esc(c.name)} (${esc(c.union)})`).join(', ')}`:''}${a.corrected_at&&(!a.proofread_at||a.corrected_at>a.proofread_at)?` · corrected by ${esc(a.corrected_by)}, ${esc(fmtDate(day(a.corrected_at)))}`:''}
     ${SRV.can.correct?`<button class="lnk" data-agrfix="${s.id}">Proofread or correct</button>`:''}${A.rep&&!(a.confirms||[]).some(c=>c.name===ME.user.name)?`<button class="lnk" data-agrok="${s.id}">Looks right to me</button>`:''}</div>`};
-  const ban=s=>`<div class="agrban">Searchable copy. The signed agreement governs. ${signedLink((A.articles[s.id]||{}).page)}${A.official_url?` · <a href="${esc(A.official_url)}" target="_blank" rel="noopener noreferrer">the county’s official copy</a>`:''}</div>`;
+  const ban=s=>`<div class="agrban">${esc(CF('agreement_banner'))} ${signedLink((A.articles[s.id]||{}).page)}${A.official_url?` · <a href="${esc(A.official_url)}" target="_blank" rel="noopener noreferrer">the county’s official copy</a>`:''}</div>`;
   const toc=`<section class="page toc" id="r-toc"><h2>${esc(SRV.doc.title)}</h2><p class="agrmeta">${A.union?esc(A.union.label):''}${A.term_start?` · ${esc(fmtDate(A.term_start))} to ${esc(fmtDate(A.term_end||''))}`:''} · ${A.proofread.done} of ${A.proofread.total} articles proofread</p>${ban({id:''})}
     ${S.secs.map(s=>`<div class="tsec"><a href="#r-${s.id}" data-go="${s.subs[0]?.id||s.id}">${agrLab(s)}</a></div>`).join('')}</section>`;
   return(f==='all'?toc:'')+S.secs.filter(s=>f==='all'||f===s.id).map(s=>`<section class="page agr" id="r-${s.subs[0]?.id||s.id}"><span id="r-${s.id}"></span>${ban(s)}<h2 class="agrh" id="n-${s.id}">${agrLab(s)}${agrRep(s.id)}</h2>${proof(s)}
@@ -1991,7 +1994,7 @@ function vaBanner(){let b=document.getElementById('vaBar');const v=ME&&ME.view_a
   $('#vaExit').onclick=async()=>{try{await api('POST','/api/view-as/exit',{})}catch(e){}location.hash='#admin';location.reload()};
   clearTimeout(vaTimer);vaTimer=setTimeout(()=>location.reload(),Math.max(1000,Date.parse(v.expires_at)-Date.now()+1500))}
 function viewAsDialog(u){gen(`<h2>View as ${esc(u.name)}</h2><form class="form" id="fVa">
-  <p class="sub2">You’ll see PACT exactly as ${esc(u.name)} does${anyP('people')&&!ME.user.is_admin?', limited to the departments you manage people for':''}, read-only: nothing can be changed, it doesn’t count as their visit, and no notices go out. It ends after 30 minutes or when you choose Exit. ${esc(u.name)} can see that you did, and why, under Account → My access, and it’s in the activity log.</p>
+  <p class="sub2">You’ll see PACT exactly as ${esc(u.name)} does${anyP('people')&&!ME.user.is_admin?', limited to the departments you manage people for':''}, read-only: nothing can be changed, it doesn’t count as their visit, and no notices go out. It ends after ${CF('viewas_minutes')} minutes or when you choose Exit. ${esc(u.name)} can see that you did, and why, under Account → My access, and it’s in the activity log.</p>
   <label>Why? (for the record)<input name="r" required minlength="3" maxlength="200" placeholder="For example: Can’t see 3.16"></label>
   <div class="err" id="eVa"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">View as ${esc(u.name)}</button></div></form>`);
   $('#fVa').onsubmit=async e=>{e.preventDefault();try{await api('POST','/api/view-as',{user_id:u.id,reason:e.target.r.value});location.hash='#home';location.reload()}catch(x){$('#eVa').textContent=x.message}}}
@@ -2005,7 +2008,7 @@ function applySiteTheme(t,cache=true){SITE_THEME=t;const c=PT.css(PT.resolve(t))
 const tokStyle=(r,mode)=>`color-scheme:${mode};`+PT.TOK.map(k=>`--${k}:${r[mode][k]}`).join(';');
 const swatchStrip=t=>{const r=PT.resolve(t);return`<span class="tstrip" aria-hidden="true">${['top','acc','line','att','bg','ink'].map(k=>`<i style="background:${r.light[k]}"></i>`).join('')}<b></b>${['top','acc','line','att','bg','ink'].map(k=>`<i style="background:${r.dark[k]}"></i>`).join('')}</span>`};
 function themePreview(r,mode){return`<div class="tpv" style="${tokStyle(r,mode)}"><div class="tpvlab">${mode==='light'?'Light':'Dark'}</div>
-  <div class="sh-top"><h1>PACT <small>Policy Approval &amp; Creation Tracker</small></h1><span class="sp"></span><button class="bellb" type="button" tabindex="-1">🔔<span class="bn">3</span></button><span class="who">Pat Lee</span><button type="button" tabindex="-1">Documents</button><button type="button" tabindex="-1">Account</button></div>
+  <div class="sh-top"><h1>PACT <small>${esc(CF('app_subtitle'))}</small></h1><span class="sp"></span><button class="bellb" type="button" tabindex="-1">🔔<span class="bn">3</span></button><span class="who">Pat Lee</span><button type="button" tabindex="-1">Documents</button><button type="button" tabindex="-1">Account</button></div>
   <div class="tpvbody"><div class="tabs" role="presentation"><button type="button" tabindex="-1" aria-selected="true">Dashboard</button><button type="button" tabindex="-1">All documents</button></div>
   <div class="cards"><div class="card act"><h3><span>Waiting for you</span><span class="cnt">2</span></h3><ul><li><a><span class="ct">Radio procedures</span><span class="cs warnt">Acknowledgment due Friday</span></a></li><li><a><span class="ct">CAD outage</span><span class="cs">Sign-off · Edition 3</span></a></li></ul></div>
   <div class="card"><h3><span>Your drafts</span><span class="cnt">1</span></h3><ul><li><a><span class="ct">Hiring standards</span><span class="cs">Changed 2 days ago</span></a></li></ul><div class="cfoot"><a href="#" onclick="return false">Show all</a></div></div></div>
@@ -2077,7 +2080,11 @@ function showEditor(){
 function alertBar(t){const n=$('#docbar .snote')||null;if(n){n.textContent=t;n.classList.add('bad')}else console.warn(t)}
 function gen(html,cls){$('#genBody').className='dlg'+(cls?' '+cls:'');$('#genBody').innerHTML=html;$('#ovGen').classList.add('open');$('#genBody').querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$('#ovGen').classList.remove('open'));const f=$('#genBody input,#genBody textarea,#genBody select');if(f)setTimeout(()=>f.focus())}
 const closeGen=()=>$('#ovGen').classList.remove('open');
-const topBar=()=>`<div class="sh-top"><h1><a class="homel" href="#home" title="Home">PACT</a> <small>Policy Approval &amp; Creation Tracker</small></h1><span class="sp"></span><button class="thm" data-theme-btn title="Light or dark" aria-label="Light or dark">${themeLabel()}</button>
+// RM-43: wording and periods set under Admin → Site → Settings (these are PACT's defaults, for the browser-only copy and before signing in)
+const CFD={org_name:'Bernalillo County',app_subtitle:'Policy Approval & Creation Tracker',signin_note:'',agreement_banner:'Searchable copy. The signed agreement governs.',blank_page:'This page intentionally left blank',bin_days:30,doc_review_lead_days:30,viewas_minutes:30,ack_days:14,grant_default_days:365};
+let SITE_TEXT=null;
+const CF=k=>{const v=(ME&&ME.cfg&&ME.cfg[k]!=null)?ME.cfg[k]:(SITE_TEXT&&SITE_TEXT[k]!=null)?SITE_TEXT[k]:CFD[k];return v};
+const topBar=()=>`<div class="sh-top"><h1><a class="homel" href="#home" title="Home">PACT</a> <small>${esc(CF('app_subtitle'))}</small></h1><span class="sp"></span><button class="thm" data-theme-btn title="Light or dark" aria-label="Light or dark">${themeLabel()}</button>
   ${ME?`${bellBtn()}<span class="who">${esc(ME.user.name)}</span><button data-go="home">Documents</button><button data-go="agreements">Agreements</button>${adminSections().length?'<button data-go="admin">Admin</button>':''}<button data-go="account">Account</button><button data-go="logout">Sign out</button>`:''}</div>`;
 document.addEventListener('click',e=>{const b=e.target.closest('#shell [data-go]');if(!b)return;const g=b.dataset.go;
   if(g==='logout')api('POST','/api/logout').finally(()=>{ME=null;location.hash='';route()});else location.hash=g==='home'?'home':g});
@@ -2156,8 +2163,9 @@ function viewSetup(){
   $('#fSetup').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));
     try{await api('POST','/api/setup',{...f,sample:f.sample?{title:'Sample Policy: Public Records Requests',type:'other',content:sampleContent()}:null});location.hash='home';route()}catch(x){$('#eSetup').textContent=x.message}};
 }
-function viewLogin(){
-  showShell(`${topBar()}<div class="auth"><h2>Sign in</h2><p class="lede">Use the account your administrator gave you.</p>
+async function viewLogin(){
+  if(!SITE_TEXT){try{SITE_TEXT=await api('GET','/api/site-text')}catch(x){SITE_TEXT={}}}
+  showShell(`${topBar()}<div class="auth"><h2>Sign in</h2><p class="lede">Use the account your administrator gave you${CF('org_name')?` at ${esc(CF('org_name'))}`:''}.</p>${CF('signin_note')?`<p class="signin-note">${esc(CF('signin_note')).replace(/\n/g,'<br>')}</p>`:''}
   <form class="form" id="fLogin"><label>Username<input name="username" required autocomplete="username"></label><label>Password<input name="password" type="password" required autocomplete="current-password"></label>
   <div class="err" id="eLogin"></div><button class="pri">Sign in</button><button type="button" class="linkbtn" id="bForgot" style="justify-self:start">Forgot your password?</button></form></div>`);
   $('#bForgot').onclick=forgotDialog;
@@ -2591,6 +2599,21 @@ function bulkAddDialog(mine,site){
     if(r.preview){previewed=true;$('#bkGo2').textContent=`Add ${r.results.filter(x=>x.status==='new'||x.status==='added').length}`}else{previewed=false;$('#bkGo2').hidden=true}}catch(x){$('#eBk2').textContent=x.message}};
 }
 
+
+/* ----- RM-43: Admin → Site → Settings: wording and periods, each with PACT's default and Reset ----- */
+async function siteSettings(el){const {defs}=await api('GET','/api/admin/settings');
+  const G=[['periods','Time periods','How far ahead PACT reminds people, and how long things last.'],['wording','Wording','Names and fixed notes that appear in PACT and on printed pages.'],['email','Emails','Every email and notice only says what happened and links back to PACT; no document text goes out by email, whatever the wording here says.'],
+    ['notices','Notices','The one-line wording of each kind of notice (and the subject of its email). Leave one blank to keep PACT’s wording. You can use {default} for PACT’s own wording, {doc} for the document’s title and {dept} for its department.']];
+  const field=d=>d.type==='number'?`<input type="number" data-sk="${d.key}" min="${d.min}" max="${d.max}" value="${d.value}">`:d.type==='long'?`<textarea data-sk="${d.key}" rows="3" maxlength="${d.max}">${esc(d.value)}</textarea>`:`<input data-sk="${d.key}" maxlength="${d.max}" value="${esc(d.value)}"${d.type==='notice'?' placeholder="PACT’s wording"':''}>`;
+  el.innerHTML=`<p class="lede">Wording and time periods that the county may want to change without changing PACT itself. Each starts at PACT’s own value; <b>Reset</b> puts it back. Every change is logged in the activity log. Retention and records settings are under Records, document type names under Document types, and printed headers under Default header.</p>
+    <p class="row2"><button class="pri" id="ssSave">Save changes</button><span class="err" id="eSs"></span><span class="mut13" id="ssMsg"></span></p>
+    ${G.map(([g,t,h])=>`<h3>${t}</h3><p class="mut13">${h}</p>${defs.filter(d=>d.group===g).map(d=>`<div class="sset"><div><b>${esc(d.label)}</b>${d.help?`<div class="h">${esc(d.help)}</div>`:''}${d.type==='notice'?`<div class="h">Kind: ${esc(d.kind)}</div>`:''}</div><div>${field(d)}${d.type!=='notice'&&d.type!=='number'?`<div class="h">PACT’s default: ${d.def?esc(String(d.def)):'(none)'}</div>`:d.type==='number'?`<div class="h">PACT’s default: ${d.def}</div>`:''}</div><div>${d.changed?`<span class="ch">Changed</span><br><button type="button" class="lnk" data-sreset="${d.key}">Reset</button>`:''}</div></div>`).join('')}`).join('')}
+    <p class="row2"><button class="pri" id="ssSave2">Save changes</button></p>`;
+  const save=async(changes)=>{try{await api('PUT','/api/admin/settings',{changes});ME=await api('GET','/api/me');viewAdmin()}catch(x){$('#eSs').textContent=x.message;$('#eSs').scrollIntoView({block:'center'})}};
+  const go=()=>{const ch={};el.querySelectorAll('[data-sk]').forEach(i=>{const d=defs.find(x=>x.key===i.dataset.sk);const v=d.type==='number'?+i.value:i.value;if(String(v)!==String(d.value))ch[d.key]=v});
+    if(!Object.keys(ch).length){$('#ssMsg').textContent='Nothing has changed.';return}save(ch)};
+  $('#ssSave').onclick=go;$('#ssSave2').onclick=go;
+  el.querySelectorAll('[data-sreset]').forEach(b=>b.onclick=()=>save({[b.dataset.sreset]:null}))}
 /* ----- RM-32 records retention: settings, and a document's records status ----- */
 async function recordsAdmin(el){
   if(!ME.records.records){el.innerHTML=`<p class="lede">You can place and lift legal holds from a document’s Settings (Records). The list of holds in place is kept by the people with Records settings.</p>`;return}
@@ -2674,7 +2697,7 @@ function adminSections(){if(!ME)return[];const site=ME.user.is_admin,adm=isAdmin
     ['documents','experts','Subject-matter experts',any&&ME.depts.some(d=>['edit','approve','reviews','people'].some(p=>hasP(d,p))),true],['documents','bin','Recycle bin',anyP('delete'),true],['documents','union','Union shop',adm,true],['documents','types','Document types',adm||site,true],
     ['branding','headers','Default header',hdr,true],['branding','logos','Logos',hdr,true],
     ['records','retention','Retention and holds',!!(ME.records&&(ME.records.records||ME.records.holds)),false],['records','log','Activity log',adm,true],['records','csv','Access list (CSV)',adm,true],
-    ['site','depts','Departments',site,false],['site','county','County header and logo',site,false],['site','mail','Email',site,false],['site','backups','Backups',site,false],['site','theme','Color theme',site,false],['site','unions','Unions',site,false]].filter(x=>x[3])}
+    ['site','depts','Departments',site,false],['site','county','County header and logo',site,false],['site','mail','Email',site,false],['site','backups','Backups',site,false],['site','theme','Color theme',site,false],['site','unions','Unions',site,false],['site','settings','Settings',site,false]].filter(x=>x[3])}
 const adminHash=k=>{const x=adminSections().find(y=>y[1]===k);return x?`admin/${x[0]}/${x[1]}`:'admin'};
 // RM-24.2: one department picker for every per-department section, remembered between visits.
 let admDept=(()=>{try{const v=localStorage.getItem('pact.admDept');return v==='all'?'all':v?+v:null}catch(e){return null}})();
@@ -2713,6 +2736,7 @@ async function viewAdmin(section){
     if($('#tyNewC'))$('#tyNewC').onclick=()=>typeDialog(null,null,again);if($('#tyNewD'))$('#tyNewD').onclick=()=>typeDialog(null,did,again)}
   // RM-32.8: records settings (Admin → Records → Retention and holds)
   if(adminTab==='retention'){await recordsAdmin(el)}
+  if(adminTab==='settings'){await siteSettings(el)}
   if(adminTab==='unions'){const [L,DU]=await Promise.all([api('GET','/api/unions'),api('GET','/api/admin/dept-unions')]);const dOf=u=>DU.filter(d=>d.union_ids.includes(u.id));
     el.innerHTML=`<p class="lede">The unions PACT knows, spelled one way everywhere. Departments pick theirs in Documents → Union shop. A union in use can be renamed (records keep the name as it was when answered) or retired (no longer offered, kept on old records), not deleted.</p>
       <form class="row2" id="fUn" style="margin:0 0 14px"><input name="name" placeholder="Name" required maxlength="120"><input name="code" placeholder="Local number or short code" maxlength="30"><button class="pri">Add union</button><span class="err" id="eUn"></span></form>
@@ -2817,7 +2841,7 @@ async function viewAdmin(section){
   }
   if(adminTab==='delegations'){el.innerHTML='';await dlgRender(el,true)}
   if(adminTab==='bin'){const L=(await api('GET','/api/recycle')).filter(x=>!Dd||x.dept_code===Dd.code);
-    el.innerHTML=`<p class="lede">Deleted documents stay here for 30 days. Restoring one brings back everything in it; after 30 days it’s removed for good.</p>${L.length?`<table class="tbl"><thead><tr><th>Document</th><th>Deleted</th><th>Removed for good on</th><th></th></tr></thead><tbody>${L.map(x=>`<tr><td><b>${esc(x.title)}</b> <span class="tag">${esc(x.dept_code)}</span>${x.reason?`<br><span class="mut13">${esc(x.reason)}</span>`:''}</td><td>${esc(fmtDate(day(x.deleted_at)))}${x.deleted_by?' by '+esc(x.deleted_by):''}</td><td>${x.record?'<span class="mut13">Never: it has been published, so it’s a county record. Restore it, then archive it or mark it Non-record.</span>':esc(fmtDate(x.purge_on))}</td><td style="white-space:nowrap"><button data-rst="${x.id}">Restore</button>${x.record?'':`<button data-prg="${x.id}">Remove for good</button>`}</td></tr>`).join('')}</tbody></table>`:'<p class="mut13">The recycle bin is empty.</p>'}<div class="err" id="eBin"></div>`;
+    el.innerHTML=`<p class="lede">Deleted documents stay here for ${CF('bin_days')} days. Restoring one brings back everything in it; after that it’s removed for good. Published documents are county records: they’re archived, not deleted.</p>${L.length?`<table class="tbl"><thead><tr><th>Document</th><th>Deleted</th><th>Removed for good on</th><th></th></tr></thead><tbody>${L.map(x=>`<tr><td><b>${esc(x.title)}</b> <span class="tag">${esc(x.dept_code)}</span>${x.reason?`<br><span class="mut13">${esc(x.reason)}</span>`:''}</td><td>${esc(fmtDate(day(x.deleted_at)))}${x.deleted_by?' by '+esc(x.deleted_by):''}</td><td>${x.record?'<span class="mut13">Never: it has been published, so it’s a county record. Restore it, then archive it or mark it Non-record.</span>':esc(fmtDate(x.purge_on))}</td><td style="white-space:nowrap"><button data-rst="${x.id}">Restore</button>${x.record?'':`<button data-prg="${x.id}">Remove for good</button>`}</td></tr>`).join('')}</tbody></table>`:'<p class="mut13">The recycle bin is empty.</p>'}<div class="err" id="eBin"></div>`;
     el.querySelectorAll('[data-rst]').forEach(b=>b.onclick=async()=>{try{await api('POST',`/api/docs/${b.dataset.rst}/restore`,{});viewAdmin()}catch(x){$('#eBin').textContent=x.message}});
     el.querySelectorAll('[data-prg]').forEach(b=>b.onclick=()=>purgeDialog(L.find(y=>y.id==b.dataset.prg),()=>viewAdmin()))}
   if(adminTab==='csv'){el.innerHTML=`<p class="lede">The access list for audits: one row per thing each person holds in ${Dd?esc(Dd.code):'every department'}: their roles (and through which group), document roles, read-only shares, subject-matter expert places, read access, delegations and approval chains, with end dates. Downloading it is noted in the activity log.</p>
@@ -2905,7 +2929,7 @@ async function viewAdmin(section){
         ${sel('duplex',[['double','Double-sided (each section on its own sheets)'],['single','One-sided']],'Printed')}
         <label>Whole-paragraph shading over (%)<input type="number" name="chgAll" min="0" max="100" step="5" value="${esc(String(h.chgAll))}"></label>
         <label>“Rewritten” over (%)<input type="number" name="rwPct" min="10" max="100" step="5" value="${esc(String(h.rwPct))}"></label>
-        ${chk('appr','Approval line')}${chk('toc','Table of contents')}${chk('cover','Cover page')}${chk('pgOf','“of N” in page numbers')}${chk('coverDue','Next review due on the cover')}${chk('blankNote','“This page intentionally left blank” on blank pages')}
+        ${chk('appr','Approval line')}${chk('toc','Table of contents')}${chk('cover','Cover page')}${chk('pgOf','“of N” in page numbers')}${chk('coverDue','Next review due on the cover')}${chk('blankNote','The blank-page note on blank pages')}
         <div class="err" id="eHd" style="grid-column:1/-1"></div><div class="dfoot" style="grid-column:1/-1"><button type="button" data-close>Cancel</button><button class="pri">Save default</button></div></form>`);
       $('#fHd').onsubmit=async e=>{e.preventDefault();const f=e.target,o={};['layout','accent','font','logoMode','back','pgnum','duplex'].forEach(k=>o[k]=f[k].value);['chgAll','rwPct'].forEach(k=>o[k]=Number(f[k].value));['appr','toc','cover','pgOf','coverDue','blankNote'].forEach(k=>o[k]=f[k].checked);
         try{await api('PUT',key==='county'?'/api/header-default':`/api/depts/${key}/header-default`,{header:o});closeGen();viewAdmin()}catch(x){$('#eHd').textContent=x.message}}};
@@ -3614,7 +3638,7 @@ async function replacementPages(n){
     ${!duplex()?'<p class="rs-note">This document prints one-sided.</p>':''}
     <p class="rs-foot">Printed ${esc(fmtDate(today()))} from PACT. Keep this sheet with the binder’s record of changes.</p>`;
   const box=$('#paged .pagedjs_pages')||$('#paged');box.prepend(sheet);
-  let back=null;if(duplex()){back=document.createElement('div');back.className='rep-sheet rep-back';back.innerHTML=S.meta.blankNote===false?'':'<div class="pg-blanknote">This page intentionally left blank</div>';sheet.after(back)}
+  let back=null;if(duplex()){back=document.createElement('div');back.className='rep-sheet rep-back';back.innerHTML=S.meta.blankNote===false?'':`<div class="pg-blanknote">${esc(CF('blank_page'))}</div>`;sheet.after(back)}
   const undo=()=>{sheet.remove();if(back)back.remove();pages.forEach(el=>el.classList.remove('pg-skip'));document.body.classList.remove('paging');window.removeEventListener('afterprint',undo);if(!($('#pgdOn')&&$('#pgdOn').checked))showPaged(false)};
   document.body.classList.add('paging');$('#paged').hidden=false;$('#pages').hidden=true;window.addEventListener('afterprint',undo);
   barNote(`Replacement pages for ${esc(nNew)}: ${rows.length-1} part${rows.length-1===1?'':'s'} changed. Printing the instruction sheet and ${keep.size} page${keep.size===1?'':'s'}.`);
@@ -3775,14 +3799,14 @@ function approveDialog(){const CH=SRV.chain,C=CV();
 function settingsDialog(){const d=SRV.doc;
   const agr=!!AGR(),R=SRV.records||{},form=SRV.can.settings&&!R.archived,held=(R.holds||[]).length>0;
   // RM-32.3: a county record (ever published) isn't deleted; nothing on legal hold is
-  const del=SRV.can.delete?(held?'<div class="danger"><b>Delete this document</b><p>It’s on legal hold, so it can’t be deleted.</p></div>':R.record?'':`<div class="danger"><b>Delete this document</b><p>${R.non_record?'It’s marked Non-record, so it can be deleted. ':''}Moves it to the recycle bin. It can be restored for 30 days, then it’s removed for good.</p><button type="button" class="bad" id="dsDel">Delete document…</button></div>`):'';
+  const del=SRV.can.delete?(held?'<div class="danger"><b>Delete this document</b><p>It’s on legal hold, so it can’t be deleted.</p></div>':R.record?'':`<div class="danger"><b>Delete this document</b><p>${R.non_record?'It’s marked Non-record, so it can be deleted. ':''}Moves it to the recycle bin. It can be restored for ${CF('bin_days')} days, then it’s removed for good.</p><button type="button" class="bad" id="dsDel">Delete document…</button></div>`):'';
   if(!form){gen(`<h2>Document settings</h2>${R.archived?'<p class="sub2">An archived document is read-only. Bring it back to change its settings.</p>':''}${recordsBlock()}${del}`);if($('#dsDel'))$('#dsDel').onclick=deleteDialog;wireRecords();return}
   gen(`<h2>Document settings</h2><form class="form" id="fDs"><label>Title<input name="title" value="${esc(d.title)}" required></label>
     ${agr?'<p class="sub2">An agreement is readable by everyone with a PACT account and has no review cycle; its union, term and signed copy are under Agreement.</p>':`<label>Type<select name="type">${[...docTypes(d.dept_id),...(docTypes(d.dept_id).some(t=>t.key===d.type)?[]:[{key:d.type,name:typeLabel(d.type)+' (retired)'}])].map(t=>`<option value="${esc(t.key)}"${d.type===t.key?' selected':''}>${esc(t.name)}</option>`).join('')}</select></label>
     <label>Who can read the published version<select name="visibility"><option value="all"${d.visibility==='all'?' selected':''}>Everyone with a PACT account</option><option value="department"${d.visibility==='department'?' selected':''}>${esc(d.dept_code)} only</option></select></label>
     <p class="sub2">To keep only some sections inside the department, tick “Department only” on those sections in the editor instead.</p>
     <label>Full review cycle<select name="review_months">${[[12,'Every year'],[24,'Every 2 years'],[36,'Every 3 years'],[60,'Every 5 years'],[6,'Every 6 months'],[0,'No review cycle']].map(([v,l])=>`<option value="${v}"${(SRV.review_months??12)===v?' selected':''}>${l}</option>`).join('')}</select></label>
-    <p class="sub2" style="margin-top:-6px">Approvers are reminded 30 days before a full review is due, and when it’s overdue.</p>
+    <p class="sub2" style="margin-top:-6px">Approvers are reminded ${CF('doc_review_lead_days')} days before a full review is due, and when it’s overdue.</p>
     <label>Adopted (original approval date; blank uses the date of the first version in PACT)<input type="date" name="adopted_on" value="${esc(SRV.adopted_on||'')}"></label>`}
     <div class="err" id="eDs"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Save</button></div></form>
     ${recordsBlock()}${del}`);
@@ -3790,7 +3814,7 @@ function settingsDialog(){const d=SRV.doc;
   $('#fDs').onsubmit=async e=>{e.preventDefault();try{await api('PUT',`/api/docs/${d.id}/settings`,Object.fromEntries(new FormData(e.target)));closeGen();CV()?reopen():openDoc(d.id,{view:SRV.view})}catch(x){$('#eDs').textContent=x.message}};
 }
 function deleteDialog(){const d=SRV.doc;
-  gen(`<h2>Delete “${esc(d.title)}”?</h2><p class="sub2">It moves to the recycle bin on the Documents page: nobody can open it, and open reviews on it are hidden. A department admin can restore it, with everything in it, for 30 days. After that the draft${d.published_version?`, every published version`:''}, change drafts, memos, reviews and uploaded files are removed for good.</p>
+  gen(`<h2>Delete “${esc(d.title)}”?</h2><p class="sub2">It moves to the recycle bin on the Documents page: nobody can open it, and open reviews on it are hidden. A department admin can restore it, with everything in it, for ${CF('bin_days')} days. After that the draft${d.published_version?`, every published version`:''}, change drafts, memos, reviews and uploaded files are removed for good.</p>
     <form class="form" id="fDel"><label>Type the title to confirm<input name="confirm" autocomplete="off" placeholder="${esc(d.title)}"></label><label>Reason (optional, for the activity log)<input name="reason" maxlength="500" placeholder="Test document"></label>
     <div class="err" id="eDel"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="bad" id="delGo" disabled>Move to the recycle bin</button></div></form>`);
   const f=$('#fDel');f.confirm.oninput=()=>$('#delGo').disabled=f.confirm.value.trim()!==d.title.trim();f.confirm.focus();

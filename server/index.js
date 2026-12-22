@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const express = require('express');
 const multer = require('multer');
 const { db, migrate, DATA_DIR, baselineDate } = require('./db');
+const cfg = require('./cfg');
 const auth = require('./auth');
 const VA = require('./viewas');
 const { makeCtx, docAccess, deptPerms, can, isMember, deptsWith, roleMap, filterRestricted, visibleTo, filterMemos, today, actingFor, chainState, chainActor } = require('./access');
@@ -31,6 +32,7 @@ app.use('/api', express.json({ limit: '15mb' }));
 app.use('/api', auth.loadUser);
 app.use('/api', VA.layer);
 app.use('/api', (req, res, next) => { N.noteOrigin(req); next(); });
+app.use('/api', (req, res, next) => { cfg.ready().then(() => next(), () => next()); }); // RM-43: site settings loaded before use
 // Requests that change data must carry this header. Browsers won't send a custom header
 // cross-site without CORS approval, which blocks cross-site request forgery.
 app.use('/api', (req, res, next) => {
@@ -335,7 +337,7 @@ app.get('/api/me', wrap(async (req, res) => {
       member: mem, role: u.is_admin ? 'admin' : mem ? summary(P) : null, grant: ctx.grants[d.id] || null, pending: pending.some(p => p.dept_id === d.id),
       grant_role: d.grant_role || 'approver', can_grant: can.includes(d.id), requests_waiting: waiting.filter(w => w.dept_id === d.id).length,
       logo_v: d.has_logo ? d.logo_at : null, union_ids: (() => { try { return JSON.parse(d.union_ids || '[]'); } catch (e) { return []; } })() }; }),
-    requests_waiting: waiting.length, perms: PERMS, records: await H.recordsCan(u),
+    requests_waiting: waiting.length, perms: PERMS, records: await H.recordsCan(u), cfg: cfg.pick(cfg.CLIENT),
     county_logo_v: county && county.value ? county.updated_at : null,
     view_as: req.viewAs ? { ...req.viewAs, outside: await outsideCount(req, ctx) } : null,
     doc_types: H.docTypes ? await H.docTypes() : [],
@@ -567,7 +569,7 @@ app.put('/api/docs/:id/settings', wrap(async (req, res) => {
 // admin can restore it for 30 days. After that it's removed for good: its draft, every version,
 // change drafts, memos, reviews, suggestions and uploaded files. The activity log keeps a record.
 // Department admins only, and they must type the title to confirm.
-const BIN_DAYS = 30;
+const binDays = () => cfg.get('bin_days'); // RM-43: a setting (default 30)
 app.delete('/api/docs/:id', wrap(async (req, res) => {
   const { doc, acc } = await ctxDoc(req, req.params.id);
   if (!acc.delete) fail(403, 'You need Delete and restore to delete a document.');
@@ -576,7 +578,7 @@ app.delete('/api/docs/:id', wrap(async (req, res) => {
   const reason = str(req.body.reason, 500);
   await db('docs').where({ id: doc.id }).update({ deleted_at: now(), deleted_by: req.user.id, delete_reason: reason || null });
   await audit(req, doc.dept_id, 'doc.delete', `doc:${doc.id}`, { title: doc.title, reason: reason || undefined, bin: true });
-  res.json({ ok: true, purge_on: addDays(today(), BIN_DAYS) });
+  res.json({ ok: true, purge_on: addDays(today(), binDays()) });
 }));
 // The recycle bin: deleted documents in departments where you're an admin (all of them for site admins).
 app.get('/api/recycle', wrap(async (req, res) => {
@@ -588,7 +590,7 @@ app.get('/api/recycle', wrap(async (req, res) => {
   const nm = await names(mine.map(d => d.deleted_by));
   const recs = await db('docs').whereIn('id', mine.map(d => d.id)).select('id', 'published_version', 'non_record');
   const isRec = Object.fromEntries(recs.map(d => [d.id, H.isRecord(d)]));
-  res.json(mine.map(d => ({ id: d.id, title: d.title, dept_code: d.dept_code, deleted_at: d.deleted_at, deleted_by: nm[d.deleted_by] || '', reason: d.delete_reason, record: isRec[d.id], purge_on: isRec[d.id] ? null : addDays(d.deleted_at.slice(0, 10), BIN_DAYS) })));
+  res.json(mine.map(d => ({ id: d.id, title: d.title, dept_code: d.dept_code, deleted_at: d.deleted_at, deleted_by: nm[d.deleted_by] || '', reason: d.delete_reason, record: isRec[d.id], purge_on: isRec[d.id] ? null : addDays(d.deleted_at.slice(0, 10), binDays()) })));
 }));
 async function binDoc(req, id) {
   need(req);
@@ -613,7 +615,7 @@ app.post('/api/docs/:id/purge', wrap(async (req, res) => {
 }));
 // Remove documents that have been in the recycle bin longer than 30 days. Runs every few hours.
 async function purgeOld() {
-  const cut = new Date(Date.now() - BIN_DAYS * 864e5).toISOString();
+  const cut = new Date(Date.now() - binDays() * 864e5).toISOString();
   const old = await db('docs').whereNotNull('deleted_at').andWhere('deleted_at', '<', cut);
   let n = 0;
   for (const d of old) { try { await H.mayDelete(d); await purgeDoc(d, null); n++; } catch (e) { if (!e.status) console.error('purge:', e.message); } }
@@ -1704,7 +1706,7 @@ app.post('/api/requests/:rid/decide', wrap(async (req, res) => {
     await trx('access_requests').where({ id: r.id }).update({ status: approve ? 'approved' : 'denied', decided_by: req.user.id, decided_at: now(), decision_note: note || null });
     if (approve) {
       const scope = req.body.scope === 'restricted' ? 'restricted' : 'published';
-      const expires = isDate(req.body.expires_on) ? req.body.expires_on : addDays(today(), 365);
+      const expires = isDate(req.body.expires_on) ? req.body.expires_on : addDays(today(), cfg.get('grant_default_days'));
       // RM-05: whoever approves can mark them as a representative of one of the unions
       const un = Number(req.body.union_id) ? await trx('unions').where({ id: Number(req.body.union_id) }).first() : null;
       await trx('grants').insert({ user_id: r.user_id, dept_id: r.dept_id, scope, expires_on: expires, reason: r.reason, granted_by: req.user.id, created_at: now(), union_id: un ? un.id : null });
@@ -1772,7 +1774,7 @@ app.post('/api/admin/users', wrap(async (req, res) => {
   if (welcome) {
     const token = await N.makeToken(id, 'welcome', 24 * 7);
     try {
-      await N.sendMail([email], 'Your new account', [`Hi ${name},`, `${req.user.name} set up a PACT account for you. Your username is ${username}.`,
+      await N.sendMail([email], 'Your new account', [cfg.fill(cfg.get('mail_greeting'), { name: name }), `${req.user.name} set up a PACT account for you. Your username is ${username}.`,
         'Use the button below to choose your password. The link works once and lasts 7 days.'], `#welcome-${token}`);
       sent = true;
     } catch (e) { await db('users').where({ id }).del().catch(() => {}); fail(502, `The welcome email couldn’t be sent (${e.message}). The account wasn’t created.`); }
@@ -1976,7 +1978,7 @@ app.put('/api/me/notify', wrap(async (req, res) => {
     const fresh = { ...u, ...up };
     const old = [u.email, u.personal_email].filter(Boolean).filter(e => ![fresh.email, fresh.personal_email].includes(e));
     await N.notify(u.id, { cat: 'account', kind: 'account.email', security: true, title: 'The email addresses on your PACT account were changed', body: 'If you didn’t change them, tell an administrator.', link: '#account/profile' });
-    if (old.length && mail.enabled) N.sendMail(old, 'Email address changed', [`Hi ${u.name},`, 'This address was removed from your PACT account. If you didn’t do this, tell an administrator.'], '').catch(() => {});
+    if (old.length && mail.enabled) N.sendMail(old, 'Email address changed', [cfg.fill(cfg.get('mail_greeting'), { name: u.name }), 'This address was removed from your PACT account. If you didn’t do this, tell an administrator.'], '').catch(() => {});
   }
   await audit(req, null, 'notify.prefs', u.username);
   res.json({ ok: true });
@@ -2005,7 +2007,7 @@ app.post('/api/password/forgot', wrap(async (req, res) => {
   const to = [u.email, mail.allow_personal ? u.personal_email : null].filter(Boolean);
   if (!to.length) return done();
   const token = await N.makeToken(u.id, 'reset', 1);
-  try { await N.sendMail(to, 'Reset your password', [`Hi ${u.name},`, `Someone asked to reset the password for your PACT account (${u.username}).`,
+  try { await N.sendMail(to, 'Reset your password', [cfg.fill(cfg.get('mail_greeting'), { name: u.name }), `Someone asked to reset the password for your PACT account (${u.username}).`,
     'Use the button below to choose a new password. The link works once and lasts 1 hour. If you didn’t ask for this, ignore this email; your password stays the same.'], `#reset-${token}`); }
   catch (e) { console.error('reset mail:', e.message); }
   req.user = u; await audit(req, null, 'password.forgot', u.username); req.user = null;
@@ -2076,10 +2078,26 @@ app.post('/api/admin/mail/test', wrap(async (req, res) => {
   need(req); if (!req.user.is_admin) fail(403, 'Only site admins can set up email.');
   const to = str(req.body.to, 200) || req.user.email;
   if (!N.validEmail(to || '')) fail(400, 'Enter the address to send the test to.');
-  try { await N.sendMail([to], 'Test email', [`Hi ${req.user.name},`, 'This is a test email from PACT. If you can read this, email is working.'], '#home'); }
+  try { await N.sendMail([to], 'Test email', [cfg.fill(cfg.get('mail_greeting'), { name: req.user.name }), 'This is a test email from PACT. If you can read this, email is working.'], '#home'); }
   catch (e) { fail(502, `The test email didn’t go: ${e.message}`); }
   await audit(req, null, 'mail.test', to);
   res.json({ ok: true, to });
+}));
+
+/* ---------------- RM-43 settings, not code (server/cfg.js) ---------------- */
+// Wording for the sign-in page (no account needed)
+app.get('/api/site-text', wrap(async (req, res) => { await cfg.ready(); res.json(cfg.pick(cfg.PUBLIC)); }));
+app.get('/api/admin/settings', wrap(async (req, res) => {
+  need(req); if (!req.user.is_admin) fail(403, 'Only site admins change site settings.');
+  await cfg.ready();
+  res.json({ defs: cfg.DEFS.map(d => ({ ...d, value: cfg.get(d.key), changed: cfg.get(d.key) !== d.def })) });
+}));
+app.put('/api/admin/settings', wrap(async (req, res) => {
+  need(req); if (!req.user.is_admin) fail(403, 'Only site admins change site settings.');
+  let changed;
+  try { changed = await cfg.save(req.body && req.body.changes); } catch (e) { fail(400, e.message); }
+  if (Object.keys(changed).length) await audit(req, null, 'site.settings', 'settings', Object.fromEntries(Object.entries(changed).map(([k, v]) => [k, v === null ? '(PACT’s default)' : v])));
+  res.json({ ok: true, changed });
 }));
 
 /* ---------------- RM-21 people and access (server/people.js) ---------------- */

@@ -12,7 +12,8 @@ const { db } = require('./db');
 const auth = require('./auth');
 const { makeCtx, deptsWith, isMember } = require('./access');
 
-const MINUTES = 30;
+const cfg = require('./cfg');
+const minutes = () => cfg.get('viewas_minutes'); // RM-43: a setting (default 30)
 const now = () => new Date().toISOString();
 const J = (s, d) => { try { return s ? JSON.parse(s) : d; } catch (e) { return d; } };
 const log = (adminId, action, target, detail) => db('audit').insert({ at: now(), user_id: adminId, dept_id: null, action, target, detail: detail ? JSON.stringify(detail) : null });
@@ -77,9 +78,9 @@ function mount(app, H) {
     for (const r of open) await end(r, 'replaced');
     const t = Date.now();
     const [id] = await db('view_as').insert({ session_token: token, admin_id: admin.id, user_id: target.id, reason, scope: scope ? JSON.stringify(scope) : null,
-      started_at: new Date(t).toISOString(), expires_at: new Date(t + MINUTES * 60e3).toISOString() });
-    await log(admin.id, 'viewas.start', `user:${target.id}`, { as: target.name, reason, minutes: MINUTES, limited_to: scope || undefined });
-    res.json({ ok: true, id, minutes: MINUTES });
+      started_at: new Date(t).toISOString(), expires_at: new Date(t + minutes() * 60e3).toISOString() });
+    await log(admin.id, 'viewas.start', `user:${target.id}`, { as: target.name, reason, minutes: minutes(), limited_to: scope || undefined });
+    res.json({ ok: true, id, minutes: minutes() });
   }));
 
   app.post('/api/view-as/exit', wrap(async (req, res) => {
@@ -94,4 +95,4 @@ function mount(app, H) {
     .map(r => ({ at: r.started_at, ended_at: r.ended_at, reason: r.reason, by: r.by }));
 }
 
-module.exports = { layer, mount, end, MINUTES };
+module.exports = { layer, mount, end, minutes };
