@@ -657,6 +657,13 @@ const migrations = [
   async function retiredDepts(k) {
     await k.schema.alterTable('departments', t => { t.string('retired_at', 30).nullable(); t.integer('retired_by').nullable(); t.text('retire_reason').nullable(); });
   },
+  // RM-35: shared definitions (a department's list, or the county's when dept_id is empty)
+  async function glossary(k) {
+    await k.schema.createTable('glossary', t => {
+      t.increments('id'); t.integer('dept_id').nullable().index(); t.string('term', 120).notNullable(); t.text('meaning').notNullable(); t.text('note').nullable();
+      t.integer('created_by').nullable(); t.integer('updated_by').nullable(); t.string('updated_at', 30);
+    });
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.

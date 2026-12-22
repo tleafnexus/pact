@@ -177,6 +177,7 @@ input.fhit{box-shadow:inset 0 0 0 2px #e8c33c}input.fcur{box-shadow:inset 0 0 0 
   <span class="sp"></span>
   <span id="status"></span>
   <button id="bMemos">Memos<span class="badge" id="mBadge" hidden></span></button>
+  <button id="bDefs">Definitions<span class="badge" id="glBadge" hidden></span></button>
   <button id="bRefs">Works cited</button>
   <button id="bHead">Header template</button>
   <button id="bData">Save / load</button>
@@ -383,7 +384,19 @@ body.chgmode #outline .grip,body.chgmode [data-act=addsec]{display:none}
 .rvs.ok{background:#dcefe2;color:#1d5a33}.rvs button{min-height:30px;padding:2px 10px;font-size:14px}.sc .rvs{margin:6px 0 0 1em}
 .page.phd{padding:14px 24px;color:#555;font-style:italic;font-size:15px}.page.phd b{font-style:normal;margin-right:8px;color:#151515}
 .deptonly{font:700 12px "Hanken Grotesk",sans-serif;letter-spacing:.02em;color:#7a2e00;margin:-28px 0 10px}
-.wc h2{font-size:22px;margin:0 0 4px}.wc>p{color:#555;margin:0 0 18px}.wc ol{list-style:none;padding:0;margin:0}.wc li{display:grid;grid-template-columns:3em minmax(0,1fr);margin-bottom:12px}.wc .u{font-size:13px;color:#555}
+.wc h2{font-size:22px;margin:0 0 4px}.wc>p{color:#555;margin:0 0 18px}.wc ol{list-style:none;padding:0;margin:0}
+.gl .gll{display:grid;gap:6px}.gl .glr{display:grid;grid-template-columns:minmax(90px,max-content) 1fr;gap:4px 18px;break-inside:avoid}.gl .gln{color:var(--mut,#666)}
+abbr.gl{text-decoration:underline dotted;text-underline-offset:3px;text-decoration-color:color-mix(in srgb,currentColor 45%,transparent);cursor:help}
+.gltip{position:absolute;z-index:80;max-width:340px;background:var(--raised);color:var(--ink,#111);border:1px solid var(--line,#ccc);border-radius:8px;padding:8px 10px;box-shadow:0 6px 20px rgba(0,0,0,.18);font-size:14px}
+.gloffer{position:fixed;right:16px;bottom:16px;z-index:80;display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:520px;background:var(--raised);border:1px solid var(--line,#ccc);border-radius:10px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.glsel{position:absolute;z-index:80;font-size:13px;padding:4px 10px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.glbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:6px 0 10px}.glbar input[type=search]{flex:1 1 200px}
+.glf{display:grid;grid-template-columns:minmax(110px,1fr) minmax(0,2.4fr) minmax(0,1.4fr) auto auto;gap:8px;align-items:center;margin-bottom:6px}.glf .err{grid-column:1/-1;margin:0}
+@media (max-width:700px){.glf{grid-template-columns:1fr}}
+.glrow{display:grid;grid-template-columns:minmax(80px,max-content) 1fr auto;gap:6px 14px;align-items:start;padding:8px 0;border-bottom:1px solid var(--line)}.glbtn{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.glrow .tag{margin:4px 6px 0 0;display:inline-block}.tag.warn{background:var(--warnl);color:var(--warnt)}
+.lnkb{background:none;border:0;padding:0;color:var(--acc,#1d4f7a);text-decoration:underline;cursor:pointer;font:inherit}
+#ovDefs h3{margin:16px 0 4px;font-size:15px}.wc li{display:grid;grid-template-columns:3em minmax(0,1fr);margin-bottom:12px}.wc .u{font-size:13px;color:#555}
 @media print{.mb button{display:none}}
 @media(max-width:600px){.page{padding:28px 18px}.page .cp{margin:-18px -8px 0 0}.pp{grid-template-columns:3.4em minmax(0,1fr)}.ph{margin-left:3.4em}}
 </style>
@@ -476,6 +489,7 @@ body.chgmode #outline .grip,body.chgmode [data-act=addsec]{display:none}
       <label id="lfWrap">Logo (PNG or JPG)<input type="file" accept="image/png,image/jpeg,image/webp" id="f_logo"></label>
       <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_appr" data-m="appr"> Show approval line</span></label>
       <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_toc" data-m="toc"> Include a table of contents</span></label>
+      <label>Definitions and acronyms list<select id="f_gl" data-m="glPlace"><option value="back">At the back, after works cited</option><option value="front">At the front, after the table of contents</option><option value="none">Don’t include one</option></select></label>
       <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="f_cover" data-m="cover"> Include a cover page</span></label>
       <label>Blank back page when printing<select id="f_back" data-m="back"><option value="auto">Automatic: when needed, so the last sheet’s back is blank</option><option value="always">Always</option><option value="never">Never</option></select></label>
       <label>Printed<select id="f_dup" data-m="duplex"><option value="double">Double-sided: each section starts on a right-hand page, so it can be reprinted on its own sheets</option><option value="single">One-sided</option></select></label>
@@ -546,6 +560,14 @@ body.chgmode #outline .grip,body.chgmode [data-act=addsec]{display:none}
 </div>
 <div class="ov" id="ovView" role="dialog" aria-modal="true" aria-labelledby="vTitle">
   <div class="dlg"><div id="viewBody"></div><div class="dfoot"><button id="vEdit">Manage memo</button><button class="pri" data-close>Close</button></div></div>
+</div>
+<div class="ov" id="ovDefs" role="dialog" aria-modal="true" aria-labelledby="dfTitle">
+  <div class="dlg">
+    <h2 id="dfTitle">Definitions and acronyms</h2>
+    <p class="sub2">Printed copies list only the terms the text uses. Readers can hover over or tap a defined term to see its meaning.</p>
+    <div id="defBody"></div>
+    <div class="dfoot"><button data-close>Close</button></div>
+  </div>
 </div>
 <div class="ov" id="ovRefs" role="dialog" aria-modal="true" aria-labelledby="rTitle">
   <div class="dlg">
@@ -753,7 +775,7 @@ function banner(id,word){return S.memos.filter(m=>live(m)&&m.targets.includes(id
   ?`<div class="mb lapsed" data-memo="${esc(m.id)}"><span><b>${esc(m.no)}</b> covered this ${word} until ${esc(fmtDate(m.expires))}. It has expired and is waiting for a supervisor's decision.</span><button data-act="viewmemo" data-id="${m.id}">Open memo</button></div>`
   :`<div class="mb" data-memo="${esc(m.id)}"><span><b>${esc(m.no)}</b>${m.title?' · '+esc(m.title):''} (issued ${esc(fmtDate(m.date))}${ONM()&&m.expires?`, until ${esc(fmtDate(m.expires))}`:''}) ${ONM()?`was in effect for this ${word} on ${esc(fmtDate(SRV.on.date))}: that day it overrode the text below`:`changes this ${word}. Follow the memo`}.</span><button data-act="viewmemo" data-id="${m.id}">Open memo</button></div>`).join('')}
 
-const save=()=>{if(typeof F!=='undefined'&&F.q)fAgain();if(SRV){srvSave();return}clearTimeout(saveT);$('#status').textContent='Saving…';saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S));$('#status').textContent='Saved in this browser'}catch(e){$('#status').textContent='Not saved: use Save / load'}},400)};
+const save=()=>{if(typeof F!=='undefined'&&F.q)fAgain();glSoon();if(SRV){srvSave();return}clearTimeout(saveT);$('#status').textContent='Saving…';saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S));$('#status').textContent='Saved in this browser'}catch(e){$('#status').textContent='Not saved: use Save / load'}},400)};
 // Undo covers the document text; memos are saved separately and are not undone.
 const body=()=>{const o={...S};delete o.memos;return JSON.stringify(o)};
 const snap=()=>{if(RO())return;hist.push(body());if(hist.length>100)hist.shift();fut=[]};
@@ -1038,9 +1060,9 @@ const backHTML=()=>backMode()==='always'?'<section class="page back" aria-hidden
 function tocHTML(){
   if(S.meta.toc===false||!S.secs.length)return'';
   return`<section class="page toc" id="r-toc"><h2>Table of Contents</h2>
-  ${S.secs.map((s,si)=>`<div class="tsec"><a href="#r-${s.id}" data-go="${s.subs[0]?.id||s.id}"><span class="tt">${s.pre?(s.placeholder?'Preamble':esc(s.title)||'Preamble'):`Section ${roman(secNum(si))} – ${s.placeholder?'Restricted':esc(s.title)}`}</span><span class="tld"></span><span class="tpg" data-pg="${s.subs[0]?.id||s.id}"></span></a>${s.restricted&&!s.placeholder?' <span class="tdep">Department only</span>':''}</div>
+  ${glOn()&&S.meta.glPlace==='front'&&glUsed().length?`<div class="tsec"><a href="#r-gl" data-go="gl"><span class="tt">Definitions and Acronyms</span><span class="tld"></span><span class="tpg" data-pg="gl"></span></a></div>`:''}${S.secs.map((s,si)=>`<div class="tsec"><a href="#r-${s.id}" data-go="${s.subs[0]?.id||s.id}"><span class="tt">${s.pre?(s.placeholder?'Preamble':esc(s.title)||'Preamble'):`Section ${roman(secNum(si))} – ${s.placeholder?'Restricted':esc(s.title)}`}</span><span class="tld"></span><span class="tpg" data-pg="${s.subs[0]?.id||s.id}"></span></a>${s.restricted&&!s.placeholder?' <span class="tdep">Department only</span>':''}</div>
     <ol class="tsub">${s.subs.map((u,ui)=>`<li><a href="#r-${u.id}" data-go="${u.id}"><span>${subNum(si,ui)}</span><span class="tt">${u.placeholder?'<i>Restricted</i>':esc(u.title)}</span><span class="tld"></span><span class="tpg" data-pg="${u.id}"></span></a></li>`).join('')}</ol>`).join('')}
-  ${S.refs.length?`<div class="tsec"><a href="#r-wc" data-go="wc"><span class="tt">Works Cited</span><span class="tld"></span><span class="tpg" data-pg="wc"></span></a></div>`:''}</section>`;
+  ${S.refs.length?`<div class="tsec"><a href="#r-wc" data-go="wc"><span class="tt">Works Cited</span><span class="tld"></span><span class="tpg" data-pg="wc"></span></a></div>`:''}${glOn()&&S.meta.glPlace!=='front'&&glUsed().length?`<div class="tsec"><a href="#r-gl" data-go="gl"><span class="tt">Definitions and Acronyms</span><span class="tld"></span><span class="tpg" data-pg="gl"></span></a></div>`:''}</section>`;
 }
 function signoff(r){if(!DV())return'';
   return`<div class="rvs${r.approved?' ok':''}">${r.approved?`Signed off by ${esc(r.approved_by)}`:'Needs sign-off before this version can be published'}${SRV.can.approve?(r.approved?`<button data-rv="${r.id}" data-on="0">Undo sign-off</button>`:`<button class="pri" data-rv="${r.id}" data-on="1">Sign off</button>`):''}</div>`}
@@ -1087,11 +1109,11 @@ async function buildPagedNow(){
   const kind={};S.secs.forEach((s,si)=>s.subs.forEach(u=>kind[u.id]=s.pre?{k:'pre',sid:s.id}:{k:'body',sec:roman(secNum(si)),sid:s.id}));
   const firsts=new Set(S.secs.map(s=>s.subs[0]&&s.subs[0].id).filter(Boolean)),single=($('#pvSel').value||'all')!=='all';
   const src=$('#pages').cloneNode(true);
-  src.querySelectorAll('.cp,.rvs,.rvn,.sgb,.rsg,button,.page.back').forEach(x=>x.remove());
+  src.querySelectorAll('.cp,.rvs,.rvn,.sgb,.rsg,button,.page.back').forEach(x=>x.remove());src.querySelectorAll('abbr.gl').forEach(a=>a.replaceWith(document.createTextNode(a.textContent)));
   src.querySelectorAll(':scope>section.page').forEach(p=>{const id=p.id.replace(/^r-/,'');
-    const k=p.id==='r-cover'?{k:'cover'}:p.id==='r-summary'?{k:'sum'}:p.id==='r-toc'?{k:'toc'}:p.id==='r-wc'?{k:'wc'}:kind[id]||{k:'body'};
+    const k=p.id==='r-cover'?{k:'cover'}:p.id==='r-summary'?{k:'sum'}:p.id==='r-toc'?{k:'toc'}:p.id==='r-wc'?{k:'wc'}:p.id==='r-gl'?{k:S.meta.glPlace==='front'?'toc':'gl'}:kind[id]||{k:'body'};
     p.dataset.k=k.k;if(k.sec){p.dataset.sec=k.sec}if(k.sid)p.dataset.sid=k.sid;
-    if(['toc','sum','wc'].includes(k.k)||firsts.has(id)||(S.meta.subRight&&(k.k==='body'||k.k==='pre')))p.dataset.start='1'});
+    if(['toc','sum','wc','gl'].includes(k.k)||firsts.has(id)||(S.meta.subRight&&(k.k==='body'||k.k==='pre')))p.dataset.start='1'});
   // Paged.js treats an element with an inline style and no display as hidden when it works out page
   // breaks, so the page after the cover lost its break and shared the cover's page. Say it's a block.
   src.querySelectorAll(':scope>section.page[style]').forEach(p=>{if(!p.style.display)p.style.display='block'});
@@ -1117,13 +1139,13 @@ async function buildPagedNow(){
   // RM-22.2: blank pages aren't numbered. With continuous numbering they still count, so the numbers
   // match the sheets; by section they don't change any section's numbers.
   let n=0,pn=0;const bySec={},lab=new Array(pages.length).fill('');
-  info.forEach((x,i)=>{if(x.k==='pre')lab[i]=lowRoman(++pn);else if(x.k==='body'||x.k==='wc'){n++;if(style==='sec'){const key=x.k==='wc'?'WC':x.sec;bySec[key]=(bySec[key]||0)+1;lab[i]=`${key}-${bySec[key]}`}else lab[i]=String(n)}
+  info.forEach((x,i)=>{if(x.k==='pre')lab[i]=lowRoman(++pn);else if(x.k==='body'||x.k==='wc'||x.k==='gl'){n++;if(style==='sec'){const key=x.k==='wc'?'WC':x.k==='gl'?'GL':x.sec;bySec[key]=(bySec[key]||0)+1;lab[i]=`${key}-${bySec[key]}`}else lab[i]=String(n)}
     else if(x.k==='blank'&&style!=='sec'){if(n)n++;else if(pn)pn++}});
   // Which pages belong to which section, blank pages going with the section before them (RM-22.5).
   const secPages={},front=[];let cur=null;
-  info.forEach((x,i)=>{if(x.sid)cur=x.sid;else if(['cover','sum','toc'].includes(x.k))cur='front';else if(x.k==='wc')cur='wc';
+  info.forEach((x,i)=>{if(x.sid)cur=x.sid;else if(['cover','sum','toc'].includes(x.k))cur='front';else if(x.k==='wc'||x.k==='gl')cur=x.k;
     if(cur==='front'||(!cur&&x.k!=='back'))front.push(i);else if(cur&&x.k!=='back')(secPages[cur]=secPages[cur]||[]).push(i)});
-  const totalOf=i=>{const x=info[i];if(x.k==='pre')return pn;if(style==='sec')return bySec[x.k==='wc'?'WC':x.sec];return n};
+  const totalOf=i=>{const x=info[i];if(x.k==='pre')return pn;if(style==='sec')return bySec[x.k==='wc'?'WC':x.k==='gl'?'GL':x.sec];return n};
   pages.forEach((el,i)=>{el.querySelectorAll('.pgnum').forEach(z=>z.remove());if(style==='none'||!lab[i])return;
     const d=document.createElement('div');d.className='pgnum';d.textContent=`Page ${lab[i]}${S.meta.pgOf?` of ${info[i].k==='pre'?lowRoman(totalOf(i)):totalOf(i)}`:''}`;el.appendChild(d)});
   // RM-30: a copy as it stood on a date says so on every page, with the print date and who printed it
@@ -1173,8 +1195,8 @@ function renderPreview(){refMap();setTimeout(toTopPaint,0);fAgain();
   const refLine=r=>[`<i>${esc(r.title)}</i>`,esc(r.by),esc(r.ver),r.url?(webURL(r.url)?`<a href="${esc(webURL(r.url))}" target="_blank" rel="noopener noreferrer">${esc(r.url)}</a>`:esc(r.url)):''].filter(Boolean).join('. ');
   const wc=S.refs.length?`<section class="page wc" id="r-wc"><h2>Works cited</h2><p>Numbers match the bracketed citations in the text.</p><ol>${cited.map(r=>`<li id="wc-${esc(r.key)}"><b>[${CI.order.indexOf(r.key)+1}]</b><div>${refLine(r)}<div class="u">Cited in ${CI.used[r.key].join(', ')}</div></div></li>`).join('')}</ol>${rest.length?`<p style="margin-top:16px">Also referenced</p><ol>${rest.map(r=>`<li><b>·</b><div>${refLine(r)}</div></li>`).join('')}</ol>`:''}</section>`:'';
   if(AGR()){$('#pvSel').innerHTML=`<option value="all">Whole agreement</option>`+S.secs.map(s=>`<option value="${s.id}">${agrLab(s)}</option>`).join('');$('#pvSel').value=f;$('#pages').innerHTML=agreementHTML(f);return}
-  $('#pages').innerHTML=(f==='all'?coverHTML()+summaryHTML()+tocHTML():'')+S.secs.map((s,si)=>f!=='all'&&f!==s.id?'':s.subs.map((u,ui)=>u.placeholder?`<section class="page phd" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<b>${subNum(si,ui)||'Preamble'}</b> Restricted to ${esc(SRV?SRV.doc.dept_code:'department')} staff.</section>`
-    :`<section class="page" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<button class="cp" data-act="copy" data-id="${u.id}">Copy text</button>${(r=>r?signoff(r):'')(DV()&&SRV.review&&SRV.review.find(x=>x.id===u.id))}${rvNotes(u.id)}${(c=>c?`<div class="rvn cov">${c}</div>`:'')(covLine(u.id))}${s.restricted||u.restricted?'<div class="deptonly">Department only</div>':''}${si===0&&ui===0?policyBlock():''}${header(si,s,ui,u)}${f==='all'&&S.meta.toc!==false?'<div class="tocl"><a href="#r-toc">Contents</a></div>':''}${(rw=>rw?`<div class="rwnote">${esc(rw)}</div><div class="rwbody">${(RWON=1,bodyHTML(si,ui,u))}</div>${(RWON=0,'')}`:bodyHTML(si,ui,u))(rwNote(u))}</section>`).join('')).join('')+(f==='all'?wc+backHTML():'');
+  $('#pages').innerHTML=(f==='all'?coverHTML()+summaryHTML()+tocHTML()+(S.meta.glPlace==='front'?glHTML():''):'')+S.secs.map((s,si)=>f!=='all'&&f!==s.id?'':s.subs.map((u,ui)=>u.placeholder?`<section class="page phd" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<b>${subNum(si,ui)||'Preamble'}</b> Restricted to ${esc(SRV?SRV.doc.dept_code:'department')} staff.</section>`
+    :`<section class="page" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<button class="cp" data-act="copy" data-id="${u.id}">Copy text</button>${(r=>r?signoff(r):'')(DV()&&SRV.review&&SRV.review.find(x=>x.id===u.id))}${rvNotes(u.id)}${(c=>c?`<div class="rvn cov">${c}</div>`:'')(covLine(u.id))}${s.restricted||u.restricted?'<div class="deptonly">Department only</div>':''}${si===0&&ui===0?policyBlock():''}${header(si,s,ui,u)}${f==='all'&&S.meta.toc!==false?'<div class="tocl"><a href="#r-toc">Contents</a></div>':''}${(rw=>rw?`<div class="rwnote">${esc(rw)}</div><div class="rwbody">${(RWON=1,bodyHTML(si,ui,u))}</div>${(RWON=0,'')}`:bodyHTML(si,ui,u))(rwNote(u))}</section>`).join('')).join('')+(f==='all'?wc+(S.meta.glPlace!=='front'?glHTML():'')+backHTML():'');glWrap();
 }
 function plain(id){
   const L=locate(id),s=L.owner,si=S.secs.indexOf(s),ui=L.i,u=L.n;let pn=0;
@@ -1188,7 +1210,7 @@ let snooze=false;
 function renderAll(){preFirst();if(SRV&&window.srvBar)srvBar();renderOutline();if(mode==='edit')renderMain();else renderPreview();
   const k=need().length;$('#mBadge').hidden=!k;$('#mBadge').textContent=k;
   $('#notice').classList.toggle('on',!!k&&!snooze&&CAND());$('#noticeTxt').textContent=k?`${k} memo${k>1?'s need':' needs'} a decision: adopt, extend or rescind.`:'';
-  if($('#ovMemos').classList.contains('open'))renderMemos()}
+  if($('#ovMemos').classList.contains('open'))renderMemos();glBadge()}
 function setMode(m){if(RO())m='prev';const was=mode;mode=m;
   if(DV()&&m==='prev'&&was!=='prev'&&window.srvBar)flushSave().then(refreshReview);$('#mEdit').setAttribute('aria-pressed',m==='edit');$('#mPrev').setAttribute('aria-pressed',m==='prev');$('#app').style.display=m==='edit'?'':'none';$('#pv').style.display=m==='prev'?'block':'none';renderAll()}
 
@@ -1306,7 +1328,7 @@ document.querySelectorAll('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.
 
 function drawHead(){
   const m=S.meta;$('#f_org').value=m.org||'';$('#f_doc').value=m.doc||'';$('#f_polno').value=m.polNo||'';$('#f_policy').checked=!!m.policy;$('#f_start').value=m.start||1;$('#f_accent').value=m.accent||'#1d4f7a';$('#f_font').value=m.font||'arial';document.documentElement.style.setProperty('--pf',FONTS[m.font]||FONTS.arial);
-  $('#swatches').innerHTML=BRAND.map(([n,c])=>`<button type="button" class="sw" data-sw="${c}" title="${n} ${c}" aria-label="${n}" style="background:${c}"${(m.accent||'').toLowerCase()===c?' aria-pressed="true"':''}></button>`).join('');$('#f_appr').checked=!!m.appr;$('#f_chg').value=m.chgAll??50;$('#f_rw').value=m.rwPct??60;$('#f_due').checked=m.coverDue===true;$('#f_toc').checked=m.toc!==false;$('#f_cover').checked=m.cover!==false;$('#f_back').value=backMode();$('#f_pgn').value=m.pgnum||'cont';$('#f_pgof').checked=!!m.pgOf;$('#f_dup').value=m.duplex==='single'?'single':'double';$('#f_bnote').checked=m.blankNote!==false;$('#f_subr').checked=!!m.subRight;$('#f_subr').disabled=m.duplex==='single';$('#f_ctitle').value=m.coverTitle||'';$('#f_csub').value=m.coverSub||'';
+  $('#swatches').innerHTML=BRAND.map(([n,c])=>`<button type="button" class="sw" data-sw="${c}" title="${n} ${c}" aria-label="${n}" style="background:${c}"${(m.accent||'').toLowerCase()===c?' aria-pressed="true"':''}></button>`).join('');$('#f_appr').checked=!!m.appr;$('#f_chg').value=m.chgAll??50;$('#f_rw').value=m.rwPct??60;$('#f_due').checked=m.coverDue===true;$('#f_toc').checked=m.toc!==false;$('#f_gl').value=m.glPlace||'back';$('#f_cover').checked=m.cover!==false;$('#f_back').value=backMode();$('#f_pgn').value=m.pgnum||'cont';$('#f_pgof').checked=!!m.pgOf;$('#f_dup').value=m.duplex==='single'?'single':'double';$('#f_bnote').checked=m.blankNote!==false;$('#f_subr').checked=!!m.subRight;$('#f_subr').disabled=m.duplex==='single';$('#f_ctitle').value=m.coverTitle||'';$('#f_csub').value=m.coverSub||'';
   document.querySelectorAll('#lays button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lay===(m.layout||'classic')));
   const lm=logoMode();$('#lmWrap').hidden=!SRV;$('#f_lmode').value=lm;$('#lfWrap').hidden=!!SRV&&lm!=='own';$('#logoRm').hidden=!!SRV;
   // Preview a numbered section's header (the selected one if it's numbered): preamble pages have
@@ -1470,11 +1492,13 @@ var F={q:'',re:null,words:false,hits:[],i:-1,part:null,t:null};
 const fEsc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const fBox=document.createElement('div');
 function fPlain(t){fBox.innerHTML=fmt(toLabel(String(t||'')));return fBox.textContent}
-function fUnits(){const U=[];refMap();
+function fUnits(noDefs){const U=[];refMap();
   for(const s of S.secs){if(s.placeholder)continue;U.push({id:s.id,sec:s,kind:'sect',t:s.title||''});
     for(const u of s.subs){if(u.placeholder)continue;U.push({id:u.id,sec:s,sub:u,kind:'subt',t:u.title||''});
       const w=(its,b)=>(its||[]).forEach(it=>{U.push({id:it.id,sec:s,sub:u,kind:'item',t:fPlain(it.text)});w(it.items)});
       for(const b of u.blocks){U.push({id:b.id,sec:s,sub:u,kind:'blk',t:fPlain(b.text)});w(b.items)}}}
+  // RM-35: the meanings in the definitions list, when the reading view shows it
+  if(!noDefs&&mode!=='edit'&&glOn()&&($('#pvSel').value||'all')==='all'&&S.secs.length)glUsed(U.map(u=>u.t).join('\n')).forEach((d,i)=>U.push({id:i,sec:S.secs[0],kind:'def',t:glRowText(d)}));
   return U}
 // Numbers people type: 5, 5.2, 5.2.1, 5.2.1 C (SOPs); 13, 13.1, 13.1.2, Article 13, Appendix G (agreements)
 const fKey=l=>{l=String(l).replace(/\s+/g,'').toLowerCase();const m=/^(\d[\d.]*?)\.?([a-z].*)?$/.exec(l);return m?m[1]+(m[2]||'').replace(/\./g,''):l};
@@ -1509,6 +1533,7 @@ function fJump(id){const s=secOf(id);if(!s)return;const u=s.subs.find(x=>x.id===
   if(el){el.scrollIntoView({block:mode==='edit'?'center':'start'});el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}}
 // the elements that show a part's own text in the current view
 function fEls(u){const q=(r,s)=>r?r.querySelector(s):null,one=e=>e?[e]:[];
+  if(u.kind==='def')return one(document.getElementById('gl-'+u.id));
   if(mode==='edit')return[...document.querySelectorAll(u.kind==='sect'||u.kind==='subt'?`#main input[data-f=title][data-id="${u.id}"]`:`#main .rt[data-f=text][data-id="${u.id}"]`)];
   if(AGR()){if(u.kind==='sect')return one(document.getElementById('n-'+u.id));if(u.kind==='subt')return one(document.querySelector(`h3.agrs[id="r-${u.id}"]`))}
   if(u.kind==='sect'){const f=u.sec.subs.find(x=>!x.placeholder);return one(q(f&&document.getElementById('r-'+f.id),'.hd .sec,.hd.minimal .k,.hd .l2'))}
@@ -1555,6 +1580,162 @@ $('#pages').addEventListener('click',e=>{const a=e.target.closest('[data-go]');i
   if(!el){$('#pvSel').value='all';renderPreview();el=document.getElementById('r-'+a.dataset.go)}
   if(el){el.scrollIntoView({block:'center'});el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}});
 function openRefs(){renderRefs();if(RO())document.querySelectorAll('#refBody input,#refBody button').forEach(x=>x.disabled=true);$('#ovRefs').classList.add('open')}
+/* ----- RM-35 definitions and acronyms -----
+   A document's own terms are part of its draft (S.defs), so adding or changing one goes through
+   sign-off and publishing like any other change. Words the editors told PACT not to suggest are in
+   S.defsIgnore, and entries an import found are waiting in S.defsSuggest. Shared terms come from the
+   department and county lists: live while drafting, and as they stood when published (S.defsShared,
+   copied by the server) for published versions, so a published version never changes. */
+let GLS=null,GLC={dept:false},GLP=null,GLT=null;
+const glKey=t=>String(t||'').trim().replace(/\s+/g,' ').toLowerCase();
+const glPat=t=>fEsc(String(t).trim()).replace(/\s+/g,'\\s+');
+const glRe=t=>new RegExp(`(?<![A-Za-z0-9])${glPat(t)}(?![A-Za-z0-9])`,/[a-z]/.test(t)?'i':'');
+const isAcr=t=>/^[A-Z][A-Z&\/]{1,5}$/.test(String(t).trim());
+const glEd=()=>!AGR()&&startEditable();
+async function loadGL(){GLS=null;GLC={dept:false};if(!SRV||AGR()||!DV())return;
+  try{const r=await api('GET',`/api/glossary?dept=${SRV.doc.dept_id}`);GLS=r.shared||[];GLC=r.can||{dept:false}}catch(e){GLS=[]}
+  glBadge();if(mode!=='edit')renderPreview();if($('#ovDefs').classList.contains('open'))glPanel()}
+const glShared=()=>DV()?(GLS||[]):(S.defsShared||[]);
+function glText(){return fUnits(true).map(u=>u.t).join('\n')}
+function glAll(){const sh=glShared(),own=(S.defs||[]).map(d=>{const s=sh.find(x=>glKey(x.term)===glKey(d.term));return{...d,from:'doc',over:s?s.from:null}}),k=new Set(own.map(d=>glKey(d.term)));
+  return own.concat(sh.filter(s=>!k.has(glKey(s.term))).map(s=>({...s,shared:1}))).sort((a,b)=>a.term.localeCompare(b.term,undefined,{sensitivity:'base'}))}
+function glUsed(text){text=text==null?glText():text;return glAll().filter(d=>glRe(d.term).test(text))}
+// an acronym the text never spells out (its meaning doesn't appear anywhere in it)
+const glUnspelled=(d,text)=>isAcr(d.term)&&!glRe(d.meaning).test(text);
+const glRowText=d=>`${d.term} ${d.meaning}${d.note?' '+d.note:''}`;
+const glOn=()=>!AGR()&&S.meta.glPlace!=='none';
+function glHTML(){if(!glOn())return'';const L=glUsed();if(!L.length)return'';
+  return`<section class="page gl" id="r-gl"><h2>Definitions and acronyms</h2><div class="gll">${L.map((d,i)=>`<div class="glr" id="gl-${i}"><b>${esc(d.term)}</b> <span>${esc(d.meaning)}${d.note?` <i class="gln">${esc(d.note)}</i>`:''}</span></div>`).join('')}</div></section>`}
+// readers: hovering or tapping a defined term shows its meaning
+function glWrap(){const root=$('#pages');if(!root||AGR())return;const L=glUsed();if(!L.length)return;
+  const M=new Map(L.map(d=>[glKey(d.term),d])),re=new RegExp(`(?<![A-Za-z0-9])(?:${L.map(d=>d.term.trim()).sort((a,b)=>b.length-a.length).map(glPat).join('|')})(?![A-Za-z0-9])`,'gi');
+  const W=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.parentElement.closest('#r-gl,#r-toc,#r-cover,a,button,abbr,input,textarea,.cp,.rvs,.rvn,.tocl,.sgb,.rsg')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT}),N=[];
+  let n;while((n=W.nextNode()))if(n.data.trim())N.push(n);
+  for(const t of N){re.lastIndex=0;let m,last=0;const f=document.createDocumentFragment();let any=false;
+    while((m=re.exec(t.data))){const d=M.get(glKey(m[0]));if(!d||(!/[a-z]/.test(d.term)&&m[0]!==d.term.trim()))continue;any=true;
+      f.appendChild(document.createTextNode(t.data.slice(last,m.index)));const a=document.createElement('abbr');a.className='gl';a.tabIndex=0;a.title=d.meaning;a.dataset.m=d.meaning;a.textContent=m[0];f.appendChild(a);last=m.index+m[0].length}
+    if(any){f.appendChild(document.createTextNode(t.data.slice(last)));t.replaceWith(f)}}}
+function glTip(a){let t=$('#glTip');if(!t){t=document.createElement('div');t.id='glTip';t.className='gltip';t.setAttribute('role','status');document.body.appendChild(t)}
+  t.innerHTML=`<b>${esc(a.textContent)}</b> ${esc(a.dataset.m)}`;t.hidden=false;const r=a.getBoundingClientRect();
+  t.style.left=Math.max(8,Math.min(innerWidth-t.offsetWidth-8,r.left))+scrollX+'px';t.style.top=(r.bottom+scrollY+6)+'px'}
+document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('abbr.gl'),t=$('#glTip');if(a){glTip(a);return}if(t)t.hidden=true});
+document.addEventListener('keydown',e=>{const t=$('#glTip');if(e.key==='Escape'&&t)t.hidden=true;if(e.key==='Enter'&&e.target.matches&&e.target.matches('abbr.gl'))glTip(e.target)});
+
+// 35.1 suggestions: pairs the text spells out, and acronyms it uses that aren't defined
+const GL_STOP=new Set(['of','and','for','the','to','in','on','a','an','or','by','at','with']);
+const glInit=ws=>ws.filter(w=>!GL_STOP.has(w.toLowerCase())).map(w=>w[0].toUpperCase()).join('');
+function glMatch(acr,phrase){const a=acr.replace(/[&\/]/g,''),T=[...phrase.matchAll(/[A-Za-z][A-Za-z']*/g)];
+  for(let n=1;n<=T.length;n++){const tail=T.slice(-n);if(GL_STOP.has(tail[0][0].toLowerCase()))continue;const i=glInit(tail.map(x=>x[0]));
+    if(i===a)return phrase.slice(tail[0].index).trim();if(i.length>a.length)break}
+  return null}
+function glPairsIn(t){const out=[];let m;
+  const A=/([A-Za-z][A-Za-z'\-]*(?:[ \t]+[A-Za-z&][A-Za-z'\-]*){0,9})[ \t]*\(([A-Z][A-Z&\/]{1,5})s?\)/g;
+  while((m=A.exec(t))){const l=glMatch(m[2],m[1]);if(l)out.push({term:m[2],meaning:l})}
+  const B=/(?<![A-Za-z0-9])([A-Z][A-Z&\/]{1,5})s?[ \t]*\(([A-Za-z][^()\n]{3,80})\)/g;
+  while((m=B.exec(t))){const l=m[2].trim();if(glInit([...l.matchAll(/[A-Za-z][A-Za-z']*/g)].map(x=>x[0]))===m[1].replace(/[&\/]/g,''))out.push({term:m[1],meaning:l})}
+  return out}
+function glSug(){const U=fUnits(true),text=U.map(u=>u.t).join('\n'),known=new Set(glAll().map(d=>glKey(d.term)).concat((S.defsIgnore||[]).map(glKey)));
+  const pairs=new Map(),und=new Map();
+  for(const u of U){for(const p of glPairsIn(u.t)){const k=glKey(p.term);if(known.has(k))continue;const x=pairs.get(k);if(x)x.n++;else pairs.set(k,{...p,u,n:1})}}
+  for(const u of U){const L=u.t.replace(/[^A-Za-z]/g,'');if(L.length>15&&L.replace(/[^A-Z]/g,'').length/L.length>.7)continue; // an all-caps heading
+    for(const m of u.t.matchAll(/(?<![A-Za-z0-9&\/])[A-Z][A-Z&\/]{1,5}(?![A-Za-z0-9&\/])/g)){const w=m[0];if(/[&\/]$/.test(w)||/^[IVXLCDM]+$/.test(w))continue;
+      const k=glKey(w);if(known.has(k)||pairs.has(k))continue;const x=und.get(k);if(x)x.n++;else und.set(k,{term:w,u,n:1})}}
+  const imp=(S.defsSuggest||[]).map((d,i)=>({...d,i})).filter(d=>!known.has(glKey(d.term)));
+  return{pairs:[...pairs.values()],und:[...und.values()].sort((a,b)=>b.n-a.n||a.term.localeCompare(b.term)),imp,text}}
+const glCount=g=>g.pairs.length+g.und.length+g.imp.length;
+function glLoc(u){refMap();const x=XL.find(x=>x.id===u.id)||(u.sub&&XL.find(x=>x.id===u.sub.id));return x?x.l:u.sub?u.sub.title:u.sec?u.sec.title:''}
+function glBadge(){const b=$('#glBadge');if(!b)return;if(!glEd()||mode!=='edit'&&!$('#ovDefs').classList.contains('open')){b.hidden=true;GLP=null;return}
+  const g=glSug(),k=glCount(g);b.hidden=!k;b.textContent=k;
+  // 35.2: a pair typed just now is offered on the spot
+  const now=new Set(g.pairs.map(p=>glKey(p.term)));if(GLP&&mode==='edit'){const p=g.pairs.find(p=>!GLP.has(glKey(p.term)));if(p)glOffer(p)}GLP=now;
+  if($('#ovDefs').classList.contains('open')&&!$('#ovDefs').contains(document.activeElement))glPanel()}
+function glSoon(){clearTimeout(GLT);GLT=setTimeout(glBadge,700)}
+function glOffer(p){let o=$('#glOffer');if(!o){o=document.createElement('div');o.id='glOffer';o.className='gloffer';o.setAttribute('role','status');document.body.appendChild(o)}
+  o.innerHTML=`<span>Add <b>${esc(p.term)}</b> – ${esc(p.meaning)} to this document’s definitions?</span><button class="pri" data-y>Add</button><button data-n>Not now</button>`;o.hidden=false;
+  clearTimeout(glOffer.t);glOffer.t=setTimeout(()=>o.hidden=true,12000);
+  o.querySelector('[data-y]').onclick=()=>{o.hidden=true;glPut({term:p.term,meaning:p.meaning})};o.querySelector('[data-n]').onclick=()=>o.hidden=true}
+// add or change one of the document's own terms
+function glPut(v,id){const term=String(v.term||'').trim().replace(/\s+/g,' '),meaning=String(v.meaning||'').trim(),note=String(v.note||'').trim();
+  if(!term)return'Give the term or acronym.';if(!meaning)return'Give its meaning.';if(term.length>120)return'Keep the term under 120 characters.';
+  const D=S.defs||[],dup=D.find(d=>glKey(d.term)===glKey(term)&&d.id!==id);if(dup)return`“${dup.term}” is already defined in this document. Change it there.`;
+  const o=$('#glOffer');if(o)o.hidden=true;
+  snap();S.defs=D.slice();if(id){const d=S.defs.find(d=>d.id===id);if(d)Object.assign(d,{term,meaning,note})}else S.defs.push({id:uid(),term,meaning,note});
+  if(S.defsSuggest)S.defsSuggest=S.defsSuggest.filter(d=>glKey(d.term)!==glKey(term));
+  save();renderAll();glBadge();if($('#ovDefs').classList.contains('open'))glPanel();return''}
+
+// the Definitions panel
+let GLF=null; // the form: {id, term, meaning, note}
+function openDefs(pre){GLF=pre||null;$('#ovDefs').classList.add('open');glPanel();if(pre)setTimeout(()=>{const f=$('#glF');if(f)(pre.term&&!pre.meaning?f.meaning:f.term).focus()},0)}
+function glPanel(){const ed=glEd(),g=glSug(),q=glKey($('#glQ')?$('#glQ').value:''),hit=d=>!q||glKey(glRowText(d)).includes(q),text=g.text,spell=!!S.glSpell;
+  const keepQ=$('#glQ')?$('#glQ').value:'';
+  const own=glAll().filter(d=>d.from==='doc'),sh=glAll().filter(d=>d.shared),usedSh=sh.filter(d=>glRe(d.term).test(text));
+  const tag=d=>[d.over?`<span class="tag" title="This document gives its own meaning, not the ${d.over==='dept'?'department':'county'} list’s">Overrides the ${d.over==='dept'?'department’s':'county’s'} meaning</span>`:'',
+    !glRe(d.term).test(text)?'<span class="tag">Not used in the text</span>':'',spell&&glUnspelled(d,text)?'<span class="tag warn">Not spelled out</span>':''].join('');
+  const row=(d,btns)=>`<div class="glrow"><b>${esc(d.term)}</b><div>${esc(d.meaning)}${d.note?`<div class="sub2">${esc(d.note)}</div>`:''}<div>${tag(d)}</div></div><div class="glbtn">${btns}</div></div>`;
+  const where=u=>u?` <button class="lnkb" data-gl="go" data-u="${esc(u.id)}">first in ${esc(glLoc(u))}</button>`:'';
+  const sug=!ed?'':`<h3>Suggestions${glCount(g)?` <span class="badge">${glCount(g)}</span>`:''}</h3>${glCount(g)?'':'<p class="sub2">Nothing to suggest right now. PACT looks for terms spelled out with an acronym, like “Computer Aided Dispatch (CAD)”, and for acronyms that aren’t defined.</p>'}
+    ${g.imp.length?`<p class="sub2">From the imported document’s definitions:</p>${g.imp.map(d=>row(d,`<button class="pri" data-gl="impadd" data-i="${d.i}">Add</button><button data-gl="impedit" data-i="${d.i}">Edit, then add</button><button data-gl="impdrop" data-i="${d.i}">Ignore</button>`)).join('')}`:''}
+    ${g.pairs.map(p=>row({term:p.term,meaning:p.meaning},`<button class="pri" data-gl="padd" data-t="${esc(p.term)}" data-m="${esc(p.meaning)}">Add</button><button data-gl="pedit" data-t="${esc(p.term)}" data-m="${esc(p.meaning)}">Edit, then add</button><button data-gl="ign" data-t="${esc(p.term)}">Ignore</button>`).replace('</div><div class="glbtn">',`<div class="sub2">Spelled out in the text${where(p.u)}</div></div><div class="glbtn">`)).join('')}
+    ${g.und.map(u=>`<div class="glrow"><b>${esc(u.term)}</b><div class="sub2">Not defined. Used ${u.n} time${u.n>1?'s':''},${where(u.u)}</div><div class="glbtn"><button class="pri" data-gl="def" data-t="${esc(u.term)}">Define</button><button data-gl="ign" data-t="${esc(u.term)}">Ignore</button></div></div>`).join('')}`;
+  const form=!ed?'':`<form id="glF" class="glf" autocomplete="off"><input name="term" maxlength="120" placeholder="Term or acronym" aria-label="Term or acronym" value="${esc(GLF&&GLF.term||'')}">
+    <input name="meaning" maxlength="2000" placeholder="Meaning" aria-label="Meaning" value="${esc(GLF&&GLF.meaning||'')}"><input name="note" maxlength="1000" placeholder="Note (optional)" aria-label="Note" value="${esc(GLF&&GLF.note||'')}">
+    <button class="pri">${GLF&&GLF.id?'Save':'Add'}</button>${GLF?'<button type="button" data-gl="cancel">Cancel</button>':''}<p class="err" id="glFe" role="alert"></p></form>`;
+  const ownRows=own.filter(hit).map(d=>row(d,ed?`<button data-gl="edit" data-id="${d.id}">Edit</button>${SRV&&GLC.dept?`<button data-gl="offer" data-id="${d.id}" title="Put it on the department’s list, so every document there uses it">Offer to department list</button>`:''}<button data-gl="del" data-id="${d.id}" aria-label="Delete ${esc(d.term)}">✕</button>`:'')).join('');
+  const shRows=usedSh.filter(hit).map(d=>row(d,`<span class="tag">${d.from==='dept'?'Department list':'County list'}</span>${ed?`<button data-gl="over" data-t="${esc(d.term)}">Use a different meaning here</button>`:''}`)).join('');
+  const ign=(S.defsIgnore||[]);
+  $('#defBody').innerHTML=`<div class="glbar"><input type="search" id="glQ" placeholder="Search definitions" aria-label="Search definitions" value="${esc(keepQ)}">
+      <label class="sub2"><input type="checkbox" id="glSpell"${spell?' checked':''}${ed?'':' disabled'}> Flag acronyms the text never spells out</label></div>
+    ${form}${sug}
+    <h3>This document’s definitions</h3>${ownRows||`<p class="sub2">${own.length?'None match.':'None yet.'+(ed?' Add one above, or select a word in the text and choose Add to definitions.':'')}</p>`}
+    ${SRV?`<h3>From the department and county lists</h3><p class="sub2">Used here automatically wherever the text uses them.${DV()?' A changed meaning reaches this document in its next published version.':' As they stood when this version was published.'}</p>${shRows||'<p class="sub2">None used in this document.</p>'}`:''}
+    ${ed&&ign.length?`<h3>Ignored</h3><p class="sub2">PACT won’t suggest these.</p><div class="glign">${ign.map(t=>`<span class="chip">${esc(t)} <button class="lnkb" data-gl="unign" data-t="${esc(t)}">Undo</button></span>`).join(' ')}</div>`:''}`;
+  const f=$('#glF');if(f)f.onsubmit=e=>{e.preventDefault();const err=glPut({term:f.term.value,meaning:f.meaning.value,note:f.note.value},GLF&&GLF.id);if(err){$('#glFe').textContent=err;return}GLF=null;glPanel();$('#glF').term.focus()};
+  $('#glQ').oninput=()=>{const p=$('#glQ').selectionStart;glPanel();const i=$('#glQ');i.focus();i.setSelectionRange(p,p)};
+  $('#glSpell').onchange=e=>{snap();S.glSpell=e.target.checked;save();glPanel()}}
+$('#defBody').addEventListener('click',async e=>{const b=e.target.closest('[data-gl]');if(!b)return;const a=b.dataset.gl,t=b.dataset.t,D=S.defs||[];
+  if(a==='go'){$('#ovDefs').classList.remove('open');fJump(b.dataset.u);return}
+  if(a==='cancel'){GLF=null;glPanel();return}
+  if(a==='padd'){const er=glPut({term:t,meaning:b.dataset.m});if(er)alertBar(er);return}
+  if(a==='pedit'){openDefs({term:t,meaning:b.dataset.m});return}
+  if(a==='def'){openDefs({term:t});return}
+  if(a==='ign'){snap();S.defsIgnore=(S.defsIgnore||[]).concat(t);save();glPanel();glBadge();return}
+  if(a==='unign'){snap();S.defsIgnore=(S.defsIgnore||[]).filter(x=>x!==t);save();glPanel();glBadge();return}
+  const imp=(S.defsSuggest||[])[+b.dataset.i];
+  if(a==='impadd'&&imp){const er=glPut(imp);if(er)alertBar(er);return}
+  if(a==='impedit'&&imp){openDefs({term:imp.term,meaning:imp.meaning,note:imp.note||''});return}
+  if(a==='impdrop'&&imp){snap();S.defsSuggest=S.defsSuggest.filter(x=>x!==imp);save();glPanel();glBadge();return}
+  if(a==='over'){const s=glShared().find(x=>glKey(x.term)===glKey(t));openDefs({term:t,meaning:s?s.meaning:'',note:''});return}
+  const d=D.find(x=>x.id===b.dataset.id);if(!d)return;
+  if(a==='edit'){openDefs({...d});return}
+  if(a==='del'){snap();S.defs=D.filter(x=>x!==d);save();renderAll();glPanel();glBadge();return}
+  if(a==='offer'){b.disabled=true;try{await api('POST','/api/glossary',{dept_id:SRV.doc.dept_id,term:d.term,meaning:d.meaning,note:d.note||''});
+      // the department list has it now, so this document uses it from there
+      snap();S.defs=D.filter(x=>x!==d);save();await loadGL();renderAll();alertBar(`“${d.term}” is on the department’s list now. Every document there that uses it shows this meaning.`)}
+    catch(x){b.disabled=false;alertBar(x.message)}}});
+// 35.2: select a word or phrase in the text, then Add to definitions
+function glSelBtn(){let b=$('#glSel');const s=getSelection(),t=s&&s.rangeCount?s.toString().trim():'',host=s&&s.anchorNode&&(s.anchorNode.nodeType===1?s.anchorNode:s.anchorNode.parentElement);
+  const ok=glEd()&&mode==='edit'&&t.length>=2&&t.length<=160&&!/\n/.test(t)&&host&&host.closest('#main .rt');
+  if(!ok){if(b)b.hidden=true;return}
+  if(!b){b=document.createElement('button');b.id='glSel';b.className='glsel';b.type='button';b.textContent='Add to definitions';document.body.appendChild(b);
+    b.onmousedown=e=>e.preventDefault();b.onclick=()=>{const v=b.dataset.t;b.hidden=true;const p=glPairsIn(v)[0];openDefs(p&&p.term.length+p.meaning.length+4>=v.length-2?p:{term:v})}}
+  b.dataset.t=t;const r=s.getRangeAt(0).getBoundingClientRect();b.hidden=false;b.style.left=Math.max(8,Math.min(innerWidth-b.offsetWidth-8,r.left))+scrollX+'px';b.style.top=(r.bottom+scrollY+6)+'px'}
+document.addEventListener('mouseup',()=>setTimeout(glSelBtn,0));document.addEventListener('keyup',e=>{if(e.shiftKey||e.key==='Shift')glSelBtn()});
+// 35.5: a Definitions, Acronyms or Glossary section in an imported document becomes suggestions
+const GL_HEAD=/^(?:[\d.\s]*)(?:definitions?|acronyms?|abbreviations?|glossary|terms)(?:\s*(?:,|and|&)\s*(?:definitions?|acronyms?|abbreviations?|terms))*(?:\s+used)?$/i;
+function glLine(t){t=String(t||'').replace(/\*\*|__/g,'').trim();if(!t)return null;
+  const g=/^([A-Z][A-Z&\/]{1,7})(\t|\s{2,}|\s)([A-Za-z(].{2,})$/.exec(t);
+  if(g&&(g[2]!==' '||glInit([...g[3].matchAll(/[A-Za-z][A-Za-z']*/g)].map(x=>x[0]))===g[1].replace(/[&\/]/g,'')))return{term:g[1],meaning:g[3].replace(/\s+/g,' ').trim()};
+  t=t.replace(/\s+/g,' ');
+  let m=/^(.{1,80}?)\s*(?:\t|:|–|—|\s-\s|\s=\s)\s*(.{2,})$/.exec(t);if(m&&!/[.;]$/.test(m[1]))return{term:m[1].trim().replace(/[:\-–—]$/,'').trim(),meaning:m[2].trim()};
+  const p=glPairsIn(t)[0];return p?{term:p.term,meaning:p.meaning}:null}
+function glFromSecs(c){const found=[];
+  const parse=subs=>{const texts=[];subs.forEach(u=>u.blocks.forEach(b=>{texts.push(b.text);const w=its=>(its||[]).forEach(it=>{texts.push(it.text);w(it.items)});w(b.items)}));
+    const L=[];texts.forEach(t=>String(t||'').split('\n').forEach(l=>{const d=glLine(l);if(d)L.push(d)}));return L};
+  // a part is taken only when entries come out of it; otherwise its text stays as it was
+  const grab=subs=>{const L=parse(subs);if(!L.length)return false;L.forEach(d=>{if(!found.some(x=>glKey(x.term)===glKey(d.term)))found.push(d)});return true};
+  c.secs=c.secs.filter(s=>{if(!s.pre&&GL_HEAD.test(String(s.title||'').trim())&&grab(s.subs))return false;
+    s.subs=s.subs.filter(u=>!(GL_HEAD.test(String(u.title||'').trim())&&grab([u])));return true});
+  if(found.length)c.defsSuggest=(c.defsSuggest||[]).concat(found);return found.length}
 function renderRefs(){citeInfo();$('#rAdd').hidden=RO();
   $('#refBody').innerHTML=(S.refs.length?'<div class="rrow rhead"><span>Key</span><span>Title</span><span>Author or publisher</span><span>Edition / date</span><span></span></div>':'<p class="sub2">No sources yet.</p>')+S.refs.map(r=>`<div class="rrow">
     <input data-r="key" data-id="${r.id}" value="${esc(r.key)}" aria-label="Key" placeholder="KEY"><input data-r="title" data-id="${r.id}" value="${esc(r.title)}" aria-label="Title" placeholder="Title">
@@ -1562,7 +1743,7 @@ function renderRefs(){citeInfo();$('#rAdd').hidden=RO();
     <button data-rdel="${r.id}" aria-label="Delete source">✕</button>
     <input class="wide" data-r="url" data-id="${r.id}" value="${esc(r.url)}" aria-label="Link" placeholder="Link or file location (optional)" style="grid-column:2/-1">
     <span class="used">${CI.used[r.key]?'Cited in '+CI.used[r.key].join(', '):'Not cited yet. Type ['+'@'+esc(r.key)+'] in a paragraph to cite it.'}</span></div>`).join('')}
-$('#bRefs').onclick=openRefs;
+$('#bRefs').onclick=openRefs;$('#bDefs').onclick=()=>openDefs();
 $('#rAdd').onclick=()=>{snap();S.refs.push({id:uid(),key:'NEW'+(S.refs.length+1),title:'',by:'',ver:'',url:''});renderRefs();save();$('#refBody .rrow:last-child input')?.select()};
 $('#refBody').addEventListener('input',e=>{const t=e.target,r=S.refs.find(x=>x.id===t.dataset.id);if(!r)return;if(armed){snap();armed=false}
   if(t.dataset.r==='key'){const nk=t.value.replace(/[^\w.\-]/g,'');if(nk!==t.value)t.value=nk;const ok=r.key;if(ok&&nk){const re=new RegExp('\\[@'+ok.replace(/[.\-]/g,'\\$&')+'\\]','g');const sw=x=>{x.text=x.text.replace(re,'[@'+nk+']');x.items&&x.items.forEach(sw)};allSubs().forEach(u=>u.blocks.forEach(sw))}r.key=nk}
@@ -2508,15 +2689,16 @@ async function importDocx(buf,fileName,opts={}){
     sub.blocks.push({id:uid(),type:'t',text:x.text,items:[]});stack=[]}
   // drop empty preamble, and sections with nothing in them stay (the person may fill them)
   const out=secs.filter(s=>s.subs.length||!s.pre);
+  const glc={secs:out};counts.defs=glFromSecs(glc);out.length=0;out.push(...glc.secs);
   out.forEach(s=>s.subs.forEach(u=>u.blocks.forEach(b=>{delete b._bul;delete b._ind})));
   const title=(items.find(x=>x.k==='p'&&x.head===0&&x.plain)||{}).plain||fileName.replace(/\.docx$/i,'');
   const used=JSON.stringify(out);const keep=pics.filter(p=>used.includes(`[img:${p.key}:`));skip.images+=pics.length-keep.length;
   for(const p of keep)p.bytes=await z.bytes(p.path);
-  return{content:{meta:{},secs:out,refs:[],memos:[]},title:unCaps(title),counts:{...counts,pics:keep.filter(p=>p.bytes).length},skip,start,pics:keep.filter(p=>p.bytes),
+  return{content:{meta:{},secs:out,refs:[],memos:[],...(glc.defsSuggest?{defsSuggest:glc.defsSuggest}:{})},title:unCaps(title),counts:{...counts,pics:keep.filter(p=>p.bytes).length},skip,start,pics:keep.filter(p=>p.bytes),
     choices:{oneLevel,hasTitle:!!titleItem,bullets:BUL,anyBullets:counts.bulParas+counts.bulItems>0}}}
 window.pactImportDocx=importDocx; // for the import test (tools/test_docx_import.py)
 function docxSummary(r){const c=r.counts,s=r.skip,n=(k,one,many)=>`${k} ${k===1?one:many}`;
-  const found=`${n(c.secs,'section','sections')}, ${n(c.subs,'subsection','subsections')}, ${n(c.paras,'numbered paragraph','numbered paragraphs')} and ${n(c.items,'list item','list items')}${c.heads?`, plus ${n(c.heads,'heading','headings')} inside subsections`:''}${c.pics?`, and ${n(c.pics,'picture','pictures')}`:''}.`;
+  const found=`${n(c.secs,'section','sections')}, ${n(c.subs,'subsection','subsections')}, ${n(c.paras,'numbered paragraph','numbered paragraphs')} and ${n(c.items,'list item','list items')}${c.heads?`, plus ${n(c.heads,'heading','headings')} inside subsections`:''}${c.pics?`, and ${n(c.pics,'picture','pictures')}`:''}.${c.defs?` Its definitions list became ${n(c.defs,'suggestion','suggestions')} in the Definitions panel, ready to add, instead of text.`:''}`;
   const left=[s.cover&&n(s.cover,'line of cover page or title text before the first section','lines of cover page or title text before the first section'),s.images&&n(s.images,'picture outside the sections or in a format PACT can’t show','pictures outside the sections or in formats PACT can’t show'),s.textboxes&&n(s.textboxes,'text box','text boxes'),
     s.headers&&'page headers and footers (PACT makes its own)',s.footnotes&&n(s.footnotes,'footnote','footnotes'),s.signatures&&n(s.signatures,'signature line','signature lines'),s.comments&&'Word comments'].filter(Boolean);
   const check=[c.typed&&`Typed numbers were removed from ${n(c.typed,'paragraph or list item','paragraphs and list items')}; PACT numbers them itself. Check the list levels.`,
@@ -2559,7 +2741,7 @@ function newDocDialog(deptId){
   $('#jsonFile').onchange=e=>{const x=e.target.files[0];if(x)x.text().then(t=>f.json.value=t)};
   f.onsubmit=async e=>{e.preventDefault();let content;
     if(f.from.value==='docx'&&!DX){$('#eNew').textContent='Choose a Word document first.';return}
-    try{if(f.from.value==='sample')content=sampleContent();else if(f.from.value==='docx'){content={...DX.content,meta:{...sampleContent().meta,org:ME.depts.find(d=>d.id===deptId).name}}}else if(f.from.value==='json'){content=JSON.parse(f.json.value);if(!Array.isArray(content.secs))throw 0}
+    try{if(f.from.value==='sample')content=sampleContent();else if(f.from.value==='docx'){content={...DX.content,meta:{...sampleContent().meta,org:ME.depts.find(d=>d.id===deptId).name}}}else if(f.from.value==='json'){content=JSON.parse(f.json.value);if(!Array.isArray(content.secs))throw 0;if(Array.isArray(content.definitions)){content.defsSuggest=content.definitions.filter(d=>d&&d.term&&d.meaning).map(d=>({term:String(d.term),meaning:String(d.meaning),note:d.note?String(d.note):''}));delete content.definitions}if(!content.defs)glFromSecs(content)}
       else{const T=TY().template;content={meta:{...sampleContent().meta,org:ME.depts.find(d=>d.id===deptId).name,policy:!!(T&&T.policy),...(T&&T.policy?{cover:false,toc:false}:{})},secs:tplSecs(T),refs:[],memos:[]}}
       if(f.from.value!=='json'){content.meta.logo='';content.meta.logoMode='dept'}
       if(f.from.value!=='json'){const t=TY();content.meta.doc=t.key==='other'?'':t.name||''}
@@ -2662,6 +2844,32 @@ async function siteSettings(el){const {defs}=await api('GET','/api/admin/setting
   $('#ssSave').onclick=go;$('#ssSave2').onclick=go;
   el.querySelectorAll('[data-sreset]').forEach(b=>b.onclick=()=>save({[b.dataset.sreset]:null}))}
 /* ----- RM-32 records retention: settings, and a document's records status ----- */
+// RM-35.3: the department and county lists of definitions
+async function glossaryAdmin(el,D){
+  const G=await api('GET',`/api/glossary${D?'?dept='+D:''}`),dc=D?(ME.depts.find(d=>d.id===D)||{}).code:'';
+  const list=(L,can,dept)=>L.length?`<table class="tbl"><thead><tr><th>Term</th><th>Meaning</th><th></th></tr></thead><tbody>${L.map(t=>`<tr><td><b>${esc(t.term)}</b></td><td>${esc(t.meaning)}${t.note?`<div class="mut13">${esc(t.note)}</div>`:''}</td>
+    <td style="white-space:nowrap"><button class="lnk" data-gu="${t.id}">Used in…</button>${can?` <button class="lnk" data-ge="${t.id}">Change</button> <button class="lnk" data-gd="${t.id}">Remove</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="mut13">None yet.</p>';
+  el.innerHTML=`<p class="lede">Terms and acronyms defined once and used in every document that mentions them. A document can give its own meaning instead, and editors can offer a document’s term to its department’s list. A changed meaning reaches documents in their next published version; published versions keep the meaning they were published with.</p>
+    <p><input type="search" id="gaQ" placeholder="Search terms" aria-label="Search terms" style="max-width:360px;width:100%"></p>
+    ${D?`<h3 class="h3s">${esc(dc)} list</h3><p class="mut13">Kept by people with Document settings in ${esc(dc)}. A term here takes the place of the county’s meaning in ${esc(dc)}’s documents.</p><div id="gaD">${list(G.dept,G.can.dept,D)}</div>${G.can.dept?'<p><button id="gaAddD">+ Term for this department</button></p>':''}`:'<p class="mut13">Pick a department above to see its own list.</p>'}
+    <h3 class="h3s">County list</h3><p class="mut13">Kept by site admins. Used in every department’s documents.</p><div id="gaC">${list(G.county,G.can.county,null)}</div>${G.can.county?'<p><button id="gaAddC">+ County-wide term</button></p>':''}`;
+  const all=G.dept.concat(G.county),find=id=>all.find(t=>t.id===+id),again=()=>viewAdmin();
+  $('#gaQ').oninput=e=>{const q=e.target.value.trim().toLowerCase();el.querySelectorAll('tbody tr').forEach(r=>r.hidden=!!q&&!r.textContent.toLowerCase().includes(q))};
+  const usesOf=async t=>api('GET',`/api/glossary/uses?term=${encodeURIComponent(t.term)}${t.dept_id?'&dept='+t.dept_id:''}`);
+  const usesHTML=U=>U.length?`<ul>${U.map(d=>`<li><a href="#doc-${d.id}">${esc(d.title)}</a> <span class="tag">${esc(d.dept)}</span></li>`).join('')}</ul>`:'<p class="mut13">No draft uses it right now.</p>';
+  const dlg=async(t,dept)=>{const U=t?await usesOf(t):[];
+    gen(`<h2>${t?'Change':'Add'} a term</h2><p class="sub2">${dept?`For ${esc(dc)}’s documents.`:'For every department’s documents.'}</p><form id="gaF" class="stack"><label>Term or acronym<input name="term" maxlength="120" value="${esc(t?t.term:'')}" required></label>
+      <label>Meaning<textarea name="meaning" rows="3" maxlength="2000" required>${esc(t?t.meaning:'')}</textarea></label><label>Note (optional)<input name="note" maxlength="1000" value="${esc(t&&t.note||'')}"></label>
+      ${t?`<div><b>Documents that use it (${U.length})</b><p class="mut13">Each picks up the change in its next published version. Documents with their own meaning aren’t listed.</p>${usesHTML(U)}</div>`:''}
+      <p class="err" id="gaE" role="alert"></p><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">${t?'Save':'Add'}</button></div></form>`);
+    $('#gaF').onsubmit=async e=>{e.preventDefault();const f=e.target,v={term:f.term.value,meaning:f.meaning.value,note:f.note.value};
+      try{if(t)await api('PUT',`/api/glossary/${t.id}`,v);else await api('POST','/api/glossary',{...v,dept_id:dept||null});closeGen();again()}catch(x){$('#gaE').textContent=x.message}}};
+  el.querySelectorAll('[data-gu]').forEach(b=>b.onclick=async()=>{const t=find(b.dataset.gu);gen(`<h2>Where “${esc(t.term)}” is used</h2>${usesHTML(await usesOf(t))}<div class="dfoot"><button class="pri" data-close>Close</button></div>`)});
+  el.querySelectorAll('[data-ge]').forEach(b=>b.onclick=()=>{const t=find(b.dataset.ge);dlg(t,t.dept_id)});
+  el.querySelectorAll('[data-gd]').forEach(b=>b.onclick=async()=>{const t=find(b.dataset.gd),U=await usesOf(t);
+    gen(`<h2>Remove “${esc(t.term)}”?</h2><p>${U.length?`${U.length} document${U.length>1?'s use':' uses'} it. Their published versions keep the meaning; their next versions won’t list it unless they define it themselves.`:'No draft uses it right now.'}</p>${usesHTML(U)}<div class="dfoot"><button data-close>Cancel</button><button class="pri" id="gaRm">Remove</button></div>`);
+    $('#gaRm').onclick=async()=>{try{await api('DELETE',`/api/glossary/${t.id}`);closeGen();again()}catch(x){alertBar(x.message)}}});
+  if($('#gaAddD'))$('#gaAddD').onclick=()=>dlg(null,D);if($('#gaAddC'))$('#gaAddC').onclick=()=>dlg(null,null)}
 async function recordsAdmin(el){
   if(!ME.records.records){el.innerHTML=`<p class="lede">You can place and lift legal holds from a document’s Settings (Records). The list of holds in place is kept by the people with Records settings.</p>`;return}
   const R=await api('GET','/api/records/settings'),S=R.settings,un=id=>(R.users.find(u=>u.id===id)||{}).name||'',rOpt=(sel,none)=>`${none?`<option value="">${none}</option>`:''}${R.rules.filter(r=>!r.retired||r.id===sel).map(r=>`<option value="${r.id}"${r.id===sel?' selected':''}>${esc(r.name)}</option>`).join('')}`;
@@ -2741,7 +2949,7 @@ const ADMIN_GROUPS=[['attention','Needs attention'],['people','People'],['docume
 function adminSections(){if(!ME)return[];const site=ME.user.is_admin,adm=isAdminAny(),grant=canGrantAny(),hdr=canLogoAny(),any=adm||grant||hdr;
   return[['attention','attention','Needs attention',any,false],
     ['people','people','People and roles',adm,true],['people','roles','Roles',adm,true],['people','groups','Groups',adm,true],['people','requests',`Access requests${ME.requests_waiting?` (${ME.requests_waiting})`:''}`,adm||grant,true],['people','grants','Read access',adm||grant,true],['people','delegations','Delegations',adm,false],['people','access','Who has access',adm,true],
-    ['documents','experts','Subject-matter experts',any&&ME.depts.some(d=>['edit','approve','reviews','people'].some(p=>hasP(d,p))),true],['documents','bin','Recycle bin',anyP('delete'),true],['documents','union','Union shop',adm,true],['documents','types','Document types',adm||site,true],
+    ['documents','experts','Subject-matter experts',any&&ME.depts.some(d=>['edit','approve','reviews','people'].some(p=>hasP(d,p))),true],['documents','bin','Recycle bin',anyP('delete'),true],['documents','union','Union shop',adm,true],['documents','types','Document types',adm||site,true],['documents','glossary','Definitions and acronyms',site||anyP('settings'),true],
     ['branding','headers','Default header',hdr,true],['branding','logos','Logos',hdr,true],
     ['records','retention','Retention and holds',!!(ME.records&&(ME.records.records||ME.records.holds)),false],['records','log','Activity log',adm,true],['records','csv','Access list (CSV)',adm,true],
     ['site','depts','Departments',site,false],['site','county','County header and logo',site,false],['site','mail','Email',site,false],['site','backups','Backups',site,false],['site','theme','Color theme',site,false],['site','unions','Unions',site,false],['site','settings','Settings',site,false]].filter(x=>x[3])}
@@ -2782,6 +2990,7 @@ async function viewAdmin(section){
     el.querySelectorAll('[data-ty]').forEach(b=>b.onclick=()=>typeDialog(L.find(t=>t.id===+b.dataset.ty),did,again));
     if($('#tyNewC'))$('#tyNewC').onclick=()=>typeDialog(null,null,again);if($('#tyNewD'))$('#tyNewD').onclick=()=>typeDialog(null,did,again)}
   // RM-32.8: records settings (Admin → Records → Retention and holds)
+  if(adminTab==='glossary'){await glossaryAdmin(el,D)}
   if(adminTab==='retention'){await recordsAdmin(el)}
   if(adminTab==='settings'){await siteSettings(el)}
   if(adminTab==='unions'){const [L,DU]=await Promise.all([api('GET','/api/unions'),api('GET','/api/admin/dept-unions')]);const dOf=u=>DU.filter(d=>d.union_ids.includes(u.id));
@@ -3041,7 +3250,7 @@ async function openDoc(id,opt={}){if(!SRV||SRV.doc.id!==id){FLASH=null;fClear()}
   if(SRV&&SRV.doc.id!==id)await flushSave();
   const q=opt.on?`?on=${encodeURIComponent(opt.on)}`:opt.version?`?version=${opt.version}`:opt.view==='published'?'?view=published':opt.change?`?change=${opt.change}`:'';
   let d;try{d=await api('GET',`/api/docs/${id}${q}`)}catch(x){if(opt.on&&SRV&&SRV.doc.id===id){alertBar(x.message);return}showShell(`${topBar()}<div class="sh-main"><h2>Can’t open that document</h2><p class="lede">${esc(x.message)}</p><button data-go="home">Back to documents</button></div>`);return}
-  setTimeout(()=>loadXD(),0);
+  setTimeout(()=>{loadXD();loadGL()},0);GLP=null;
   SRV={on:d.on||null,records:d.records||null,doc:d.doc,view:d.view,version:d.version,versionInfo:d.versionInfo,rev:d.rev,can:d.can,filtered:d.filtered,base:d.base,review:d.review||[],assignment:d.assignment||null,asg:[],following:!!d.following,
     change:d.change||null,conflicts:d.conflicts||[],can_header:!!d.can_header,suggestions:d.suggestions||[],can_suggest:!!d.can_suggest,dates:d.dates||null,changes:d.changes||[],review_months:d.review_months,adopted_on:d.adopted_on,chain:d.chain||null,shared:d.shared||null,coverage:d.coverage||null,pinned:!!d.pinned,union:d.union||null,agreement:d.agreement||null};
   document.body.classList.toggle('chgmode',d.view==='change');
@@ -3328,7 +3537,7 @@ function srvBar(){
   on('#dbPin',async()=>{try{const r=await api('PUT',`/api/docs/${d.id}/pin`,{pin:!SRV.pinned});SRV.pinned=r.pinned;srvBar()}catch(x){alertBar(x.message)}});
   on('#dbFollow',async()=>{try{const r=await api('PUT',`/api/docs/${d.id}/follow`,{follow:!SRV.following});SRV.following=r.following;srvBar()}catch(x){alertBar(x.message)}});
   on('#dbHist',historyDialog);on('#dbOn',onDateDialog);on('#dbOnPick',onDateDialog);on('#dbOnNow',()=>openDoc(d.id,{view:'published'}));
-  el.querySelectorAll('[data-onmemo]').forEach(b=>b.onclick=()=>viewMemo(b.dataset.onmemo));on('#dbAck',acksDialog);on('#dbLab',laborDialog);on('#dbAgr',()=>agrDialog());$('#bMemos').hidden=$('#bRefs').hidden=!!AGR();ackBar();on('#dbSet',settingsDialog);on('#dbUnarch',()=>{settingsDialog();setTimeout(()=>{const b=$('#rUnarch');if(b)b.click()},0)});on('#dbPeople',()=>peopleDialog());on('#dbRev',reviewsDialog);on('#dbMyRev',reportDialog);
+  el.querySelectorAll('[data-onmemo]').forEach(b=>b.onclick=()=>viewMemo(b.dataset.onmemo));on('#dbAck',acksDialog);on('#dbLab',laborDialog);on('#dbAgr',()=>agrDialog());$('#bMemos').hidden=$('#bRefs').hidden=$('#bDefs').hidden=!!AGR();ackBar();on('#dbSet',settingsDialog);on('#dbUnarch',()=>{settingsDialog();setTimeout(()=>{const b=$('#rUnarch');if(b)b.click()},0)});on('#dbPeople',()=>peopleDialog());on('#dbRev',reviewsDialog);on('#dbMyRev',reportDialog);
 }
 async function stateDialog(kind){
   await flushSave();

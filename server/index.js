@@ -106,7 +106,7 @@ async function defaultHeader(deptId, type, q = db) {
   const pick = o => Object.fromEntries(Object.entries(o || {}).filter(([k]) => DEFAULT_KEYS.includes(k)));
   return { ...BUILTIN_HEADER, ...pick(county), ...pick(dept), org: d ? d.name : '', doc: TYPE_NAME[type] ?? '' };
 }
-const HEAD_LABEL = { policy: 'policy header block', polNo: 'policy number', layout: 'layout', org: 'organization', doc: 'document name', accent: 'accent color', font: 'page font', logo: 'logo', logoMode: 'logo', appr: 'approval line', toc: 'table of contents',
+const HEAD_LABEL = { glPlace: 'definitions and acronyms list', policy: 'policy header block', polNo: 'policy number', layout: 'layout', org: 'organization', doc: 'document name', accent: 'accent color', font: 'page font', logo: 'logo', logoMode: 'logo', appr: 'approval line', toc: 'table of contents',
   cover: 'cover page', coverTitle: 'cover title', coverSub: 'cover subtitle', back: 'blank back page', pgnum: 'page numbers', pgOf: '“of N”', coverDue: 'next review due on the cover', duplex: 'printed one- or double-sided', blankNote: '“intentionally left blank” on blank pages', subRight: 'each subsection on a right-hand page', chgAll: 'whole-paragraph shading cut-off', rwPct: '“rewritten” cut-off' };
 function headerDiff(a, b) {
   const out = {};
@@ -1077,8 +1077,9 @@ app.post('/api/docs/:id/publish', wrap(async (req, res) => {
     const { filled, fillBy, fillOn } = fillBlanks(draft, req.body);
     const next = JSON.parse(JSON.stringify(draft));
     next.secs.forEach(s => s.subs.forEach(u => { delete u.note; delete u.rw; }));
-    await db.transaction(async trx => {
-      await trx('doc_versions').insert({ doc_id: doc.id, version, content: JSON.stringify(draft), note, submitted_by: doc.submitted_by, published_by: req.user.id, published_at: now(), effective_on: baselineDate(draft),
+    const pubContent = JSON.stringify(await H.withGlossary(doc, draft));
+  await db.transaction(async trx => {
+      await trx('doc_versions').insert({ doc_id: doc.id, version, content: pubContent, note, submitted_by: doc.submitted_by, published_by: req.user.id, published_at: now(), effective_on: baselineDate(draft),
         edition: 1, change_no: 0, changed: list.length, title: 'Brought into PACT' });
       await trx('docs').where({ id: doc.id }).update({ draft: JSON.stringify(next), draft_rev: doc.draft_rev + 1, draft_state: 'editing', state_note: null, published_version: version, submitted_by: null, submitted_at: null, reviews: null });
     });
@@ -1115,8 +1116,9 @@ app.post('/api/docs/:id/publish', wrap(async (req, res) => {
   const prior = doc.latest_version ? await versionContent(doc.id, doc.latest_version) : null;
   const next = JSON.parse(JSON.stringify(draft));
   next.secs.forEach(s => s.subs.forEach(u => { delete u.note; delete u.rw; })); // reasons belong to the version just issued
+  const pubContent = JSON.stringify(await H.withGlossary(doc, draft));
   await db.transaction(async trx => {
-    await trx('doc_versions').insert({ doc_id: doc.id, version, content: JSON.stringify(draft), note: note || null, submitted_by: doc.submitted_by, published_by: req.user.id, published_at: now(), effective_on: eff,
+    await trx('doc_versions').insert({ doc_id: doc.id, version, content: pubContent, note: note || null, submitted_by: doc.submitted_by, published_by: req.user.id, published_at: now(), effective_on: eff,
       ...num, full_review: fullReview, changed: list.length, title: vtitle || null, approvals: approvals ? JSON.stringify(approvals) : null, published_for: forId(req) });
     await trx('docs').where({ id: doc.id }).update({ draft: JSON.stringify(next), draft_rev: doc.draft_rev + 1, draft_state: 'editing', state_note: null, published_version: version, submitted_by: null, submitted_at: null, reviews: null, approvals: null });
   });
@@ -1194,8 +1196,9 @@ async function publishChange(req, res, doc, cid) {
   // The memo this change makes permanent (RM-10.5) is rescinded, once the approver confirms.
   let memo = null;
   if (t.cd.memo_id && req.body.rescind_memo) memo = await db('memos').where({ id: t.cd.memo_id, doc_id: doc.id }).first();
+  const pubContent = JSON.stringify(await H.withGlossary(doc, content));
   await db.transaction(async trx => {
-    await trx('doc_versions').insert({ doc_id: doc.id, version, content: JSON.stringify(content), note: note || null, submitted_by: t.submitted_by, published_by: req.user.id, published_at: now(), effective_on: eff,
+    await trx('doc_versions').insert({ doc_id: doc.id, version, content: pubContent, note: note || null, submitted_by: t.submitted_by, published_by: req.user.id, published_at: now(), effective_on: eff,
       ...num, full_review: false, changed: list.length, title: t.title, change_id: t.id, approvals: approvals ? JSON.stringify(approvals) : null, published_for: forId(req) });
     await trx('docs').where({ id: doc.id }).update({ draft: JSON.stringify(draft), draft_rev: doc.draft_rev + 1, conflicts: conflicts.length ? JSON.stringify(conflicts) : null, published_version: version });
     await trx('change_drafts').where({ id: t.id }).update({ state: 'published', published_version: version, closed_at: now(), overlay: JSON.stringify({ subs: Object.fromEntries(t.cd.subs.map(id => [id, (D.findSub(content, id) || {}).u]).filter(x => x[1])), refs: t.cd.overlay.refs || [] }) });
@@ -2162,6 +2165,7 @@ require('./agreements').mount(app, H);
 require('./records').mount(app, H);
 require('./depts').mount(app, H);
 require('./xrefs').mount(app, H);
+require('./glossary').mount(app, H);
 
 /* ---------------- errors, static files ---------------- */
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
