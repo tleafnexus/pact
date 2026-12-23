@@ -668,6 +668,10 @@ const migrations = [
   async function sectionSend(k) {
     await k.schema.alterTable('change_drafts', t => { t.boolean('from_full').notNullable().defaultTo(false); t.string('sec_id', 40).nullable(); });
   },
+  // ...or from a change draft (parent_id): the Section's subsections move out of it while they wait
+  async function sectionParent(k) {
+    await k.schema.alterTable('change_drafts', t => { t.integer('parent_id').nullable(); });
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.

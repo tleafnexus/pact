@@ -214,7 +214,7 @@ async function openChanges(doc) {
   const rows = await db('change_drafts').where({ doc_id: doc.id }).whereIn('state', ['editing', 'submitted']).orderBy('id');
   const nm = await names(rows.flatMap(r => [r.created_by, r.submitted_by]));
   return rows.map(r => ({ id: r.id, title: r.title, subs: JSON.parse(r.subs), state: r.state, created_by: nm[r.created_by] || '', created_at: r.created_at, submitted_by: nm[r.submitted_by] || null,
-    conflicts: D.J(r.conflicts, []).length, memo_id: r.memo_id, from_full: !!r.from_full, sec_id: r.sec_id || null, new_subs: Object.entries(D.J(r.base_sigs, {})).filter(([, v]) => v === 'new').map(([k]) => k) }));
+    conflicts: D.J(r.conflicts, []).length, memo_id: r.memo_id, from_full: !!r.from_full, sec_id: r.sec_id || null, parent_id: r.parent_id || null, new_subs: Object.entries(D.J(r.base_sigs, {})).filter(([, v]) => v === 'new').map(([k]) => k) }));
 }
 
 /* ----- editions and dates (RM-11) ----- */
@@ -496,7 +496,7 @@ app.get('/api/docs/:id', wrap(async (req, res) => {
       const cd = t.cd, nm = await names([cd.created_by, cd.submitted_by]);
       let memo = null;
       if (cd.memo_id) { const m = await db('memos').where({ id: cd.memo_id, doc_id: doc.id }).first(); if (m) memo = { ...JSON.parse(m.data), id: m.id }; }
-      change = { id: cd.id, title: cd.title, subs: cd.subs, state: cd.state, rev: cd.rev, from_full: !!cd.from_full, created_by: nm[cd.created_by] || '', created_at: cd.created_at,
+      change = { id: cd.id, title: cd.title, subs: cd.subs, state: cd.state, rev: cd.rev, from_full: !!cd.from_full, parent_id: cd.parent_id || null, created_by: nm[cd.created_by] || '', created_at: cd.created_at,
         submitted_by: nm[cd.submitted_by] || null, submitted_at: cd.submitted_at, state_note: cd.state_note, memo, published_version: cd.published_version,
         new_subs: cd.subs.filter(id => cd.base_sigs[id] === 'new') };
     }
@@ -898,7 +898,7 @@ app.post('/api/docs/:id/submit', wrap(async (req, res) => {
   if (!acc.edit) fail(403, 'You need editor access.');
   const t = await target(doc, cid);
   if (t.state !== 'editing') fail(409, 'This draft is already waiting for approval.');
-  if (t.kind === 'full') await sentBlock(doc, 'Send the full draft');
+  await sentBlock(doc, t.kind === 'full' ? 'Send the full draft' : 'Send this change draft', t.kind === 'full' ? null : t.id);
   const note = str(req.body.note, 2000);
   await t.set({ state: 'submitted', submitted_by: req.user.id, submitted_at: now(), state_note: note || null, approvals: [] });
   await audit(req, doc.dept_id, 'doc.submit', `doc:${doc.id}`, { note, change: t.id || undefined });
@@ -1174,6 +1174,7 @@ async function stepChangeDrafts(doc, prior, next, version) {
 // Publishing a change draft (RM-10.2): a new version of the document that changes only its subsections.
 async function publishChange(req, res, doc, cid) {
   const t = await target(doc, cid);
+  await sentBlock(doc, 'Publish this change draft', t.id);
   if (t.conflicts.length) fail(409, 'Some subsections in this change draft were also changed in a newer version. Choose which text to keep in each before publishing.');
   const waiting = await db('assignments').where({ doc_id: doc.id, status: 'open', change_id: t.id }).select('reviewer_id', 'due_on');
   if (waiting.length && !req.body.ignore_open_reviews) {
@@ -1448,19 +1449,21 @@ app.delete('/api/docs/:id/change-drafts/:cid', wrap(async (req, res) => {
   const { doc, acc } = await ctxDoc(req, req.params.id);
   const t = await target(doc, req.params.cid);
   if (t.cd.from_full && (acc.edit || acc.approve)) return sectionBack(req, res, doc, t, 'takeback');
+  await sentBlock(doc, 'Cancel this change draft', t.id);
   if (!acc.approve && !(acc.edit && t.cd.created_by === req.user.id)) fail(403, 'Only the person who started it, or an approver, can cancel a change draft.');
   await t.set({ state: 'cancelled', closed_at: now() });
   await db('assignments').where({ doc_id: doc.id, change_id: t.id }).whereIn('status', ['open', 'submitted']).update({ status: 'withdrawn', closed_at: now() });
   await audit(req, doc.dept_id, 'change.cancel', `doc:${doc.id}`, { change: t.id, title: t.title });
   res.json({ ok: true });
 }));
-/* ----- sending one Section of the full draft for approval -----
-   While the full draft is being edited, an editor can mark one Section (I, II, ...) complete and send
-   it for approval on its own. Its changed subsections become a change draft that is already waiting
-   for approval, and they're locked in the full draft until an approver decides. The approver can
-   publish it on its own now (like any change draft), merge it into the full draft (signed off there,
-   to be published with the rest), or send it back. Sending back, or the editor taking it back, puts it
-   back into the full draft for more edits. */
+/* ----- sending one Section for approval on its own -----
+   While a draft is being edited (the full draft, or a change draft that covers several Sections), an
+   editor can mark one Section (I, II, ...) complete and send it for approval on its own. Its changed
+   subsections become a change draft that's already waiting for approval (from_full, with parent_id
+   when it came from a change draft). From the full draft they stay there, locked; from a change draft
+   they move out of it while they wait. The approver can publish it on its own now (like any change
+   draft), approve it back into the draft it came from (signed off there, to go out with the rest), or
+   send it back. Sending back, or an editor taking it back, returns it to that draft for more edits. */
 const ROMAN = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
 const roman = n => ROMAN.reduce((r, [v, s]) => { while (n >= v) { r += s; n -= v; } return r; }, '');
 function secName(doc, content, secId) {
@@ -1468,108 +1471,157 @@ function secName(doc, content, secId) {
   for (const s of content.secs) { if (!s.pre) n++; if (s.id === secId) return s.pre ? `Preamble${s.title ? ': ' + s.title : ''}` : `Section ${roman(n)}${s.title ? ': ' + s.title : ''}`; }
   return 'Section';
 }
-// Sections of the full draft waiting for a decision: subsection id -> the change draft holding it.
-async function sentSubs(doc) {
+// Sections waiting for a decision that came from this draft (cid null = the full draft): subsection id -> holder.
+async function sentSubs(doc, cid = null) {
   const out = {};
-  (await db('change_drafts').where({ doc_id: doc.id, from_full: true }).whereIn('state', ['editing', 'submitted'])).forEach(r => JSON.parse(r.subs).forEach(id => { out[id] = { id: r.id, title: r.title }; }));
+  (await db('change_drafts').where({ doc_id: doc.id, from_full: true }).whereIn('state', ['editing', 'submitted']).where(w => (cid ? w.where({ parent_id: cid }) : w.whereNull('parent_id'))))
+    .forEach(r => JSON.parse(r.subs).forEach(id => { out[id] = { id: r.id, title: r.title }; }));
   return out;
 }
-const sentBlock = async (doc, what) => {
-  const S = await sentSubs(doc), t = Object.values(S)[0];
-  if (t) fail(409, `“${t.title}” is waiting for approval on its own. ${what} once an approver has decided on it, or take it back into the draft first.`);
+const sentBlock = async (doc, what, cid = null) => {
+  const S = await sentSubs(doc, cid), t = Object.values(S)[0];
+  if (t) fail(409, `“${t.title}” is waiting for approval on its own. ${what} once an approver has decided on it, or take it back first.`);
 };
 app.post('/api/docs/:id/sections/:sec/send', wrap(async (req, res) => {
+  const cid = cidOf(req);
   const { doc, acc } = await ctxDoc(req, req.params.id);
   if (!acc.edit) fail(403, 'You need editor access to send a section for approval.');
   if (!doc.latest_version) fail(409, 'The first version goes out whole. Send the full draft for approval; sections can go on their own after that.');
-  if (doc.draft_state !== 'editing') fail(409, 'The full draft is already waiting for approval.');
-  const draft = JSON.parse(doc.draft), latest = await versionContent(doc.id, doc.latest_version);
+  const t = await target(doc, cid);
+  if (t.state !== 'editing') fail(409, `${t.kind === 'change' ? 'This change draft' : 'The full draft'} is already waiting for approval.`);
+  if (t.conflicts.length) fail(409, 'Some subsections were also changed in a newer version. Choose which text to keep in each first.');
+  const draft = t.content, latest = t.kind === 'change' ? t.base : await versionContent(doc.id, doc.latest_version);
   const sec = draft.secs.find(s => s.id === str(req.params.sec, 40));
   if (!sec) fail(404, 'That section isn’t in the draft.');
-  if (D.J(doc.conflicts, []).length) fail(409, 'Some subsections were also changed by a change draft that was published. Choose which text to keep in each first.');
-  const ids = new Set(sec.subs.map(u => u.id));
-  const changed = changes.changedSubs(latest, draft).filter(c => ids.has(c.id) && c.kind !== 'removed');
-  const removed = changes.changedSubs(latest, draft).filter(c => c.kind === 'removed' && (latest.secs.find(s => s.id === sec.id) || { subs: [] }).subs.some(u => u.id === c.id));
+  const mine = id => t.kind === 'full' || t.covered.has(id);
+  const ids = new Set(sec.subs.map(u => u.id).filter(mine));
+  const all = changes.changedSubs(latest, draft);
+  const changed = all.filter(c => ids.has(c.id) && c.kind !== 'removed');
+  const removed = t.kind === 'full' ? all.filter(c => c.kind === 'removed' && (latest.secs.find(s => s.id === sec.id) || { subs: [] }).subs.some(u => u.id === c.id)) : [];
   if (!changed.length) fail(400, `Nothing in ${secName(doc, draft, sec.id)} differs from the current version${removed.length ? ' except subsections removed from it, which go out with the full draft' : ''}.`);
-  const busy = {};
-  (await db('change_drafts').where({ doc_id: doc.id }).whereIn('state', ['editing', 'submitted'])).forEach(r => JSON.parse(r.subs).forEach(id => { busy[id] = r.title; }));
-  const taken = changed.filter(c => busy[c.id]);
-  if (taken.length) fail(409, `${taken.map(c => `“${c.title}”`).join(', ')} ${taken.length > 1 ? 'are' : 'is'} already in the change draft “${busy[taken[0].id]}”.`);
+  if (t.kind === 'full') {
+    const busy = {};
+    (await db('change_drafts').where({ doc_id: doc.id }).whereIn('state', ['editing', 'submitted'])).forEach(r => JSON.parse(r.subs).forEach(id => { busy[id] = r.title; }));
+    const taken = changed.filter(c => busy[c.id]);
+    if (taken.length) fail(409, `${taken.map(c => `“${c.title}”`).join(', ')} ${taken.length > 1 ? 'are' : 'is'} already in the change draft “${busy[taken[0].id]}”.`);
+  }
   const subs = [], places = {}, overlay = { subs: {}, refs: [] }, baseSigs = {};
   // in the draft's order, so new subsections land where the editor put them
   sec.subs.filter(u => changed.some(c => c.id === u.id)).forEach(u => {
     const old = D.findSub(latest, u.id);
-    subs.push(u.id); places[u.id] = D.placeOf(old ? latest : draft, u.id); overlay.subs[u.id] = D.clone(u); baseSigs[u.id] = old ? changes.sig(old.u) : 'new';
+    subs.push(u.id); overlay.subs[u.id] = D.clone(u);
+    if (t.kind === 'change') { places[u.id] = t.cd.places[u.id] || D.placeOf(old ? latest : draft, u.id); baseSigs[u.id] = t.cd.base_sigs[u.id] || (old ? changes.sig(old.u) : 'new'); }
+    else { places[u.id] = D.placeOf(old ? latest : draft, u.id); baseSigs[u.id] = old ? changes.sig(old.u) : 'new'; }
   });
   const have = new Set((latest.refs || []).map(r => r.key));
   overlay.refs = (draft.refs || []).filter(r => r && r.key && !have.has(r.key)).map(D.clone);
-  const note = str(req.body.note, 2000), title = secName(doc, draft, sec.id), at = now();
-  const [id] = (await db('change_drafts').insert({ doc_id: doc.id, title, subs: JSON.stringify(subs), places: JSON.stringify(places), overlay: JSON.stringify(overlay), base_sigs: JSON.stringify(baseSigs),
-    base_version: doc.latest_version, created_by: req.user.id, created_at: at, updated_by: req.user.id, updated_at: at, from_full: true, sec_id: sec.id,
-    state: 'submitted', submitted_by: req.user.id, submitted_at: at, state_note: note || null })).map(r => r.id ?? r);
-  await audit(req, doc.dept_id, 'section.send', `doc:${doc.id}`, { change: id, title, subs: subs.length, note: note || undefined, removed_stay: removed.length || undefined });
-  const t = { kind: 'change', id, title, approvals: [] }, chain = chainOf(doc);
-  if (chain) await chainTurn(req, doc, t, chainState(chain, [], null), note);
+  const note = str(req.body.note, 2000), at = now();
+  const title = secName(doc, draft, sec.id) + (t.kind === 'change' ? ` (from “${t.title}”)` : '');
+  let id;
+  await db.transaction(async trx => {
+    [id] = (await trx('change_drafts').insert({ doc_id: doc.id, title, subs: JSON.stringify(subs), places: JSON.stringify(places), overlay: JSON.stringify(overlay), base_sigs: JSON.stringify(baseSigs),
+      base_version: doc.latest_version, memo_id: t.kind === 'change' ? t.cd.memo_id : null, created_by: req.user.id, created_at: at, updated_by: req.user.id, updated_at: at, from_full: true, sec_id: sec.id,
+      parent_id: t.kind === 'change' ? t.id : null, state: 'submitted', submitted_by: req.user.id, submitted_at: at, state_note: note || null })).map(r => r.id ?? r);
+    if (t.kind === 'change') { // the subsections move out of the change draft while they wait
+      const cd = t.cd, rv = { ...cd.reviews };
+      subs.forEach(x => { delete cd.overlay.subs[x]; delete cd.places[x]; delete cd.base_sigs[x]; delete rv[x]; });
+      await trx('change_drafts').where({ id: t.id }).update({ subs: JSON.stringify(cd.subs.filter(x => !subs.includes(x))), overlay: JSON.stringify(cd.overlay), places: JSON.stringify(cd.places),
+        base_sigs: JSON.stringify(cd.base_sigs), reviews: JSON.stringify(rv), rev: cd.rev + 1, updated_by: req.user.id, updated_at: at });
+    }
+  });
+  await audit(req, doc.dept_id, 'section.send', `doc:${doc.id}`, { change: id, title, subs: subs.length, from: t.kind === 'change' ? t.id : 'full', note: note || undefined, removed_stay: removed.length || undefined });
+  const tt = { kind: 'change', id, title, approvals: [] }, chain = chainOf(doc);
+  if (chain) await chainTurn(req, doc, tt, chainState(chain, [], null), note);
   else await N.notify(await N.docMembers(doc, 'approve'), { cat: 'drafts', kind: 'draft.submitted', actor: req.user.id, doc_id: doc.id, link: docLinkC(doc.id, id),
-    title: `${req.user.name} sent ${title} of “${doc.title}” for approval: publish it on its own, or merge it into the full draft`, body: note || null });
+    title: `${req.user.name} sent ${title} of “${doc.title}” for approval: publish it on its own, or approve it into ${t.kind === 'change' ? 'its change draft' : 'the full draft'}`, body: note || null });
   res.json({ id, title, subs: subs.length, removed: removed.length });
 }));
-// Back into the full draft for more edits: sent back by an approver, or taken back by an editor.
-// Whatever the change draft holds goes back in, so nothing done to it is lost.
-async function intoFull(doc, t) {
-  const fresh = await getDoc(doc.id), draft = JSON.parse(fresh.draft);
-  for (const id of t.cd.subs) {
-    const u = D.findSub(t.content, id), mine = D.findSub(draft, id);
-    if (!u) continue;
-    if (mine) mine.sec.subs[mine.idx] = D.clone(u.u); else D.place(draft, D.clone(u.u), t.cd.places[id]);
-  }
-  const keys = new Set((draft.refs || []).map(r => r.key));
-  (t.content.refs || []).forEach(r => { if (!keys.has(r.key)) { (draft.refs = draft.refs || []).push(r); keys.add(r.key); } });
-  return { draft, rev: fresh.draft_rev + 1 };
+// The draft a Section came from: the full draft, or its change draft (which must still be open).
+async function parentOf(doc, t) {
+  if (!t.cd.parent_id) { const fresh = await getDoc(doc.id); return { kind: 'full', fresh, draft: JSON.parse(fresh.draft) }; }
+  const row = await db('change_drafts').where({ id: t.cd.parent_id, doc_id: doc.id }).first();
+  if (!row || !SUB_STATE[row.state]) fail(409, `The change draft it came from was ${row ? row.state : 'removed'}. Publish it on its own instead, or cancel it.`);
+  return { kind: 'change', cd: D.parse(row) };
 }
+// Put the Section's subsections back into the draft it came from; with sign-offs when approved into it.
+async function backInto(req, doc, t, p, sign) {
+  const rows = [];
+  if (p.kind === 'full') {
+    const draft = p.draft;
+    for (const id of t.cd.subs) {
+      const u = D.findSub(t.content, id), m = D.findSub(draft, id);
+      if (!u) continue;
+      if (m) m.sec.subs[m.idx] = D.clone(u.u); else D.place(draft, D.clone(u.u), t.cd.places[id]);
+    }
+    const keys = new Set((draft.refs || []).map(r => r.key));
+    (t.content.refs || []).forEach(r => { if (!keys.has(r.key)) { (draft.refs = draft.refs || []).push(r); keys.add(r.key); } });
+    const up = { draft: JSON.stringify(draft), draft_rev: p.fresh.draft_rev + 1, updated_by: req.user.id, updated_at: now() };
+    let signed = 0;
+    if (sign) {
+      const rv = reviewsOf(p.fresh), { list } = await reviewState(p.fresh, draft, rv);
+      list.filter(c => t.cd.subs.includes(c.id)).forEach(c => { rv[c.id] = sign(c.sig); signed++; });
+      up.reviews = JSON.stringify(rv);
+    }
+    rows.push(['docs', { id: doc.id }, up]);
+    return { rows, signed, rev: up.draft_rev };
+  }
+  const cd = p.cd, rv = { ...cd.reviews };
+  let signed = 0;
+  for (const id of t.cd.subs) {
+    const u = D.findSub(t.content, id);
+    if (!u) continue;
+    if (!cd.subs.includes(id)) cd.subs.push(id);
+    cd.overlay.subs[id] = D.clone(u.u); cd.places[id] = t.cd.places[id]; cd.base_sigs[id] = t.cd.base_sigs[id];
+    if (sign) { rv[id] = sign(changes.sig(u.u)); signed++; }
+  }
+  const keys = new Set((cd.overlay.refs || []).map(r => r.key));
+  (t.cd.overlay.refs || []).forEach(r => { if (!keys.has(r.key)) { (cd.overlay.refs = cd.overlay.refs || []).push(r); keys.add(r.key); } });
+  rows.push(['change_drafts', { id: cd.id }, { subs: JSON.stringify(cd.subs), overlay: JSON.stringify(cd.overlay), places: JSON.stringify(cd.places), base_sigs: JSON.stringify(cd.base_sigs),
+    reviews: JSON.stringify(rv), rev: cd.rev + 1, updated_by: req.user.id, updated_at: now() }]);
+  return { rows, signed, rev: cd.rev + 1, parent: cd };
+}
+const whereFrom = p => (p.kind === 'full' ? 'the full draft' : `the change draft “${p.cd.title}”`);
 async function sectionBack(req, res, doc, t, how) {
-  const note = str(req.body.note, 2000);
-  const { draft, rev } = await intoFull(doc, t);
+  const note = str(req.body.note, 2000), p = await parentOf(doc, t);
+  const b = await backInto(req, doc, t, p, null);
   await db.transaction(async trx => {
-    await trx('docs').where({ id: doc.id }).update({ draft: JSON.stringify(draft), draft_rev: rev, updated_by: req.user.id, updated_at: now() });
+    for (const [tb, w, up] of b.rows) await trx(tb).where(w).update(up);
     await trx('change_drafts').where({ id: t.id }).update({ state: how === 'return' ? 'returned' : 'taken back', closed_at: now(), state_note: note || null });
     await trx('assignments').where({ doc_id: doc.id, change_id: t.id }).whereIn('status', ['open', 'submitted']).update({ status: 'withdrawn', closed_at: now() });
   });
-  await audit(req, doc.dept_id, how === 'return' ? 'section.return' : 'section.takeback', `doc:${doc.id}`, { change: t.id, title: t.title, note: note || undefined });
+  await audit(req, doc.dept_id, how === 'return' ? 'section.return' : 'section.takeback', `doc:${doc.id}`, { change: t.id, title: t.title, into: p.kind === 'full' ? 'full' : p.cd.id, note: note || undefined });
   const who = how === 'return' ? [t.submitted_by, ...(await N.docMembers(doc, 'edit'))] : await N.docMembers(doc, 'approve');
-  await N.notify(who, { cat: 'drafts', kind: how === 'return' ? 'draft.returned' : 'section.takeback', actor: req.user.id, doc_id: doc.id, link: docLinkC(doc.id),
-    title: how === 'return' ? `${req.user.name} sent ${t.title} of “${doc.title}” back for more edits. It’s in the full draft again` : `${req.user.name} took ${t.title} of “${doc.title}” back into the full draft. Nothing more is needed from you on it for now`, body: note || null });
-  res.json({ ok: true, rev });
+  await N.notify(who, { cat: 'drafts', kind: how === 'return' ? 'draft.returned' : 'section.takeback', actor: req.user.id, doc_id: doc.id, link: docLinkC(doc.id, p.kind === 'full' ? null : p.cd.id),
+    title: how === 'return' ? `${req.user.name} sent ${t.title} of “${doc.title}” back for more edits. It’s in ${whereFrom(p)} again` : `${req.user.name} took ${t.title} of “${doc.title}” back into ${whereFrom(p)}. Nothing more is needed from you on it for now`, body: note || null });
+  res.json({ ok: true, rev: b.rev, into: p.kind === 'full' ? null : p.cd.id });
 }
 app.post('/api/docs/:id/change-drafts/:cid/take-back', wrap(async (req, res) => {
   const { doc, acc } = await ctxDoc(req, req.params.id);
   if (!acc.edit && !acc.approve) fail(403, 'You need editor access.');
   const t = await target(doc, req.params.cid);
-  if (!t.cd.from_full) fail(409, 'Only a section sent from the full draft can be taken back into it.');
+  if (!t.cd.from_full) fail(409, 'Only a section sent on its own can be taken back.');
   return sectionBack(req, res, doc, t, 'takeback');
 }));
-// Approve it into the full draft: its subsections are signed off there and publish with the rest.
+// Approve it into the draft it came from: its subsections are signed off there and go out with the rest.
 app.post('/api/docs/:id/change-drafts/:cid/merge', wrap(async (req, res) => {
   const { doc, acc } = await ctxDoc(req, req.params.id);
-  if (!acc.approve) fail(403, 'Only approvers can approve a section into the full draft.');
+  if (!acc.approve) fail(403, 'Only approvers can approve a section into its draft.');
   const act = actingFor(acc, req.body.for);
   if (act.error) fail(403, act.error);
   const t = await target(doc, req.params.cid);
-  if (!t.cd.from_full) fail(409, 'Only a section sent from the full draft can be merged into it. Publish this change draft instead.');
+  if (!t.cd.from_full) fail(409, 'Only a section sent on its own can be approved into its draft. Publish this change draft instead.');
   if (t.state !== 'submitted') fail(409, 'It has to be waiting for approval to be approved.');
-  const { draft, rev } = await intoFull(doc, t), fresh = await getDoc(doc.id), rv = reviewsOf(fresh);
-  const { list } = await reviewState(fresh, draft, rv), note = str(req.body.note, 2000);
-  let signed = 0;
-  list.filter(c => t.cd.subs.includes(c.id)).forEach(c => { rv[c.id] = { sig: c.sig, by: req.user.id, name: actName(req, act), for_id: act.for ? act.for.id : null, at: now() }; signed++; });
+  const note = str(req.body.note, 2000), p = await parentOf(doc, t);
+  const b = await backInto(req, doc, t, p, sig => ({ sig, by: req.user.id, name: actName(req, act), for_id: act.for ? act.for.id : null, at: now() }));
   await db.transaction(async trx => {
-    await trx('docs').where({ id: doc.id }).update({ draft: JSON.stringify(draft), draft_rev: rev, reviews: JSON.stringify(rv), updated_by: req.user.id, updated_at: now() });
+    for (const [tb, w, up] of b.rows) await trx(tb).where(w).update(up);
     await trx('change_drafts').where({ id: t.id }).update({ state: 'merged', closed_at: now(), state_note: note || null });
     await trx('assignments').where({ doc_id: doc.id, change_id: t.id }).whereIn('status', ['open', 'submitted']).update({ status: 'withdrawn', closed_at: now() });
   });
-  await audit(req, doc.dept_id, 'section.merge', `doc:${doc.id}`, { change: t.id, title: t.title, signed, note: note || undefined, ...forOf(act) });
-  await N.notify([t.submitted_by, ...(await N.docMembers(doc, 'edit'))], { cat: 'drafts', kind: 'section.merged', actor: req.user.id, doc_id: doc.id, link: docLinkC(doc.id),
-    title: `${actName(req, act)} approved ${t.title} of “${doc.title}” into the full draft. It’s signed off there and will be published with the rest`, body: note || null });
-  res.json({ ok: true, signed, rev });
+  await audit(req, doc.dept_id, 'section.merge', `doc:${doc.id}`, { change: t.id, title: t.title, into: p.kind === 'full' ? 'full' : p.cd.id, signed: b.signed, note: note || undefined, ...forOf(act) });
+  await N.notify([t.submitted_by, ...(await N.docMembers(doc, 'edit'))], { cat: 'drafts', kind: 'section.merged', actor: req.user.id, doc_id: doc.id, link: docLinkC(doc.id, p.kind === 'full' ? null : p.cd.id),
+    title: `${actName(req, act)} approved ${t.title} of “${doc.title}” into ${whereFrom(p)}. It’s signed off there and will be published with the rest`, body: note || null });
+  res.json({ ok: true, signed: b.signed, rev: b.rev, into: p.kind === 'full' ? null : p.cd.id });
 }));
 
 // Pick which text to keep where a published change and a draft changed the same subsection.

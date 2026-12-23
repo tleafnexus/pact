@@ -93,3 +93,42 @@ test('sent back by an approver, or taken back by an editor: into the full draft,
   const acts = (await db('audit').where('action', 'like', 'section.%').orderBy('id').select('action')).map(r => r.action);
   assert.deepEqual(acts, ['section.send', 'section.merge', 'section.send', 'section.send', 'section.return', 'section.send', 'section.takeback']);
 });
+
+test('from a change draft: the Section moves out while it waits, and comes back signed off, published, or as it was', async () => {
+  // the full draft is waiting for approval from the last test; change drafts carry on regardless
+  const cid = (await E('POST', `/api/docs/${doc}/change-drafts`, { title: 'Spring cleanup', subs: ['u2', 'u4'] })).body.id;
+  const editC = async fn => { const d = (await E('GET', `/api/docs/${doc}?change=${cid}`)).body; fn(d.content); return E('PUT', `/api/docs/${doc}/draft?change=${cid}`, { content: d.content, rev: d.rev }); };
+  assert.equal((await editC(c => { c.secs[0].subs[1].blocks[0].text = 'Scope, spring.'; c.secs[1].subs[1].blocks[0].text = 'Use TAC 4.'; })).status, 200);
+  const s = await E('POST', `/api/docs/${doc}/sections/s2/send?change=${cid}`, { note: 'Radio is done.' });
+  assert.equal(s.status, 200); assert.equal(s.body.title, 'Section II: Procedures (from “Spring cleanup”)'); assert.equal(s.body.subs, 1);
+  let p = (await E('GET', `/api/docs/${doc}?change=${cid}`)).body;
+  assert.deepEqual(p.change.subs, ['u2'], 'Radio moved out while it waits');
+  assert.equal(p.changes.find(x => x.id === s.body.id).parent_id, cid);
+  assert.equal((await E('POST', `/api/docs/${doc}/submit?change=${cid}`, {})).status, 409);
+  assert.equal((await A('POST', `/api/docs/${doc}/publish?change=${cid}`, { approve_rest: true })).status, 409);
+  assert.equal((await E('POST', `/api/docs/${doc}/change-drafts`, { title: 'Grab', subs: ['u4'] })).status, 409, 'still taken');
+
+  // approved back into the change draft: signed off there
+  const m = await A('POST', `/api/docs/${doc}/change-drafts/${s.body.id}/merge`, {});
+  assert.equal(m.status, 200); assert.equal(m.body.into, cid); assert.equal(m.body.signed, 1);
+  p = (await A('GET', `/api/docs/${doc}?change=${cid}`)).body;
+  assert.deepEqual(p.change.subs.sort(), ['u2', 'u4']);
+  assert.equal(text(p.content, 'u4'), 'Use TAC 4.');
+  assert.deepEqual(p.review.map(r => [r.id, r.approved]).sort(), [['u2', false], ['u4', true]]);
+
+  // published on its own: it leaves the change draft for good
+  const s2 = (await E('POST', `/api/docs/${doc}/sections/s2/send?change=${cid}`, {})).body.id;
+  assert.equal((await A('POST', `/api/docs/${doc}/publish?change=${s2}`, { approve_rest: true })).status, 200);
+  assert.equal(text((await A('GET', `/api/docs/${doc}?view=published`)).body.content, 'u4'), 'Use TAC 4.');
+  p = (await A('GET', `/api/docs/${doc}?change=${cid}`)).body;
+  assert.deepEqual(p.change.subs, ['u2']);
+
+  // taken back: as it was, not signed off
+  const s3 = (await E('POST', `/api/docs/${doc}/sections/s1/send?change=${cid}`, {})).body.id;
+  const tb = await E('POST', `/api/docs/${doc}/change-drafts/${s3}/take-back`, {});
+  assert.equal(tb.status, 200); assert.equal(tb.body.into, cid);
+  p = (await A('GET', `/api/docs/${doc}?change=${cid}`)).body;
+  assert.deepEqual(p.change.subs, ['u2']); assert.equal(text(p.content, 'u2'), 'Scope, spring.');
+  assert.deepEqual(p.review.map(r => [r.id, r.approved]), [['u2', false]]);
+  assert.equal((await E('POST', `/api/docs/${doc}/submit?change=${cid}`, {})).status, 200, 'nothing waiting, so it can go');
+});
