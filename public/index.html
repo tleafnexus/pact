@@ -1420,7 +1420,13 @@ $('#fmtbar').addEventListener('click',e=>{const b=e.target.closest('[data-cmd]')
 // Pasting keeps bold, italic, underline and line breaks; fonts, colors, sizes, highlighting and
 // strikethrough are dropped, so the manual stays consistent.
 function cleanPaste(dt){const h=dt.getData('text/html'),p=dt.getData('text/plain');
-  if(h){const d=new DOMParser().parseFromString(h,'text/html');d.querySelectorAll('[style*="mso-list:Ignore"],[style*="mso-list: Ignore"],style,script,meta,title,o\\:p').forEach(x=>x.remove());return rtText(d.body)}
+  if(h){const d=new DOMParser().parseFromString(h,'text/html');d.querySelectorAll('[style*="mso-list:Ignore"],[style*="mso-list: Ignore"],style,script,meta,title,o\\:p').forEach(x=>x.remove());
+    // Word (and most web pages) wrap their HTML source with line breaks that a browser shows as plain
+    // spaces; only <br> and paragraph ends are real breaks. Without this, "**Life\nand Safety**" kept
+    // the break, split the bold, and left line breaks in odd places.
+    const W=d.createTreeWalker(d.body,NodeFilter.SHOW_TEXT),T=[];let n;while((n=W.nextNode()))T.push(n);
+    T.forEach(t=>{if(t.parentElement&&t.parentElement.closest('pre'))return;t.nodeValue=t.nodeValue.replace(/[ \t\r\n]+/g,' ')});
+    return rtText(d.body).replace(/ *\n */g,'\n').replace(/^[ \n]+|[ \n]+$/g,'')}
   return toStore((p||'').replace(/\r\n?/g,'\n'))}
 document.addEventListener('paste',e=>{const t=rtOf(e.target);if(!t)return;if([...(e.clipboardData.files||[])].length&&window.pastePicture&&pastePicture(e,t))return;
   e.preventDefault();const txt=cleanPaste(e.clipboardData);if(txt)document.execCommand('insertHTML',false,rtHTML(txt).replace(/<br><br>$/,'<br>'))});
