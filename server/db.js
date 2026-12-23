@@ -664,6 +664,10 @@ const migrations = [
       t.integer('created_by').nullable(); t.integer('updated_by').nullable(); t.string('updated_at', 30);
     });
   },
+  // A Section sent for approval from the full draft becomes a change draft marked from_full
+  async function sectionSend(k) {
+    await k.schema.alterTable('change_drafts', t => { t.boolean('from_full').notNullable().defaultTo(false); t.string('sec_id', 40).nullable(); });
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.

@@ -367,7 +367,8 @@ mark.chw .pic img{outline:4px solid #d9d9d9}
 .sechead.locked input,.sechead.locked .tools,.sechead.locked .dep{opacity:.6}.osub.locked{opacity:.55}.lchip{font-size:11px;padding:1px 6px;border-radius:8px;background:var(--conc);color:var(--mut);margin-left:auto}
 body.chgmode #outline .grip,body.chgmode [data-act=addsec]{display:none}
 .cfl{display:grid;grid-template-columns:1fr 1fr;gap:12px}.cfl>div{border:1px solid var(--line);border-radius:8px;padding:10px;max-height:46vh;overflow:auto;font-size:14px}.cfl h4{margin:0 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)}
-.cdl li{margin:0 0 10px}.cdl .m{font-size:13px;color:var(--mut)}.subpick{max-height:40vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px}.subpick .ps{font-weight:650;margin:8px 0 2px}.subpick label{display:flex;gap:8px;align-items:baseline;padding:2px 0;font-size:14px}.subpick .busy{color:var(--mut)}
+.cdl li{margin:0 0 10px}.cdl .m{font-size:13px;color:var(--mut)}.subpick{max-height:40vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px}.subpick .ps{font-weight:650;margin:8px 0 2px}
+.secsend{margin:-4px 0 14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sentn{display:block}.sentn button{margin-left:6px}.subpick label{display:flex;gap:8px;align-items:baseline;padding:2px 0;font-size:14px}.subpick .busy{color:var(--mut)}
 .hx{cursor:pointer}.hx:hover{text-decoration:underline dotted}
 .page.cover{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;min-height:900px;gap:18px}
 .cover img{max-width:240px;max-height:280px;margin-bottom:24px}.cover .c-org{font-size:28px;font-weight:700;text-transform:uppercase;letter-spacing:.02em;max-width:560px;line-height:1.2}
@@ -895,7 +896,7 @@ function renderMain(){refMap();fAgain();
       </div></article>`}`}).join('')}
     <button class="addsub" data-act="addsub" data-id="${s.id}">+ Subsection in ${secLab(si)}</button>`;
   document.querySelectorAll('#main textarea').forEach(grow);
-  if(CV())lockMain();
+  if(CV())lockMain();else sentMain(si);
   if(pendingFocus){const el=document.querySelector(`#main [data-f][data-id="${pendingFocus}"]`);if(el){el.focus();if(el.classList.contains('rt'))caretEnd(el);else{const l=el.value.length;try{el.setSelectionRange(l,l)}catch(e){}}}pendingFocus=null}
 }
 const grow=t=>{t.style.height='auto';t.style.height=t.scrollHeight+2+'px'};
@@ -1679,7 +1680,7 @@ function glLoc(u){refMap();const x=XL.find(x=>x.id===u.id)||(u.sub&&XL.find(x=>x
 function glBadge(){const b=$('#glBadge');if(!b)return;if(!glEd()||mode!=='edit'&&!$('#ovDefs').classList.contains('open')){b.hidden=true;GLP=null;return}
   const g=glSug(),k=glCount(g);b.hidden=!k;b.textContent=k;
   // 35.2: a pair typed just now is offered on the spot
-  const now=new Set(g.pairs.map(glMK));if(GLP&&mode==='edit'){const p=g.pairs.find(p=>!GLP.has(glMK(p)));if(p)glOffer(p)}GLP=now;
+  const now=new Set(g.pairs.map(glMK)),gk=SRV?`${SRV.doc.id}|${SRV.view}|${CV()?SRV.change.id:''}`:'local';if(GLP&&GLP.k!==gk)GLP=null;now.k=gk;if(GLP&&mode==='edit'&&document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#main .rt')){const p=g.pairs.find(p=>!GLP.has(glMK(p)));if(p)glOffer(p)}GLP=now;
   if($('#ovDefs').classList.contains('open')&&!$('#ovDefs').contains(document.activeElement))glPanel()}
 function glSoon(){clearTimeout(GLT);GLT=setTimeout(glBadge,700)}
 function glOffer(p){let o=$('#glOffer');if(!o){o=document.createElement('div');o.id='glOffer';o.className='gloffer';o.setAttribute('role','status');document.body.appendChild(o)}
@@ -3293,7 +3294,7 @@ async function openDoc(id,opt={}){if(!SRV||SRV.doc.id!==id){FLASH=null;fClear()}
   if(SRV&&SRV.doc.id!==id)await flushSave();
   const q=opt.on?`?on=${encodeURIComponent(opt.on)}`:opt.version?`?version=${opt.version}`:opt.view==='published'?'?view=published':opt.change?`?change=${opt.change}`:'';
   let d;try{d=await api('GET',`/api/docs/${id}${q}`)}catch(x){if(opt.on&&SRV&&SRV.doc.id===id){alertBar(x.message);return}showShell(`${topBar()}<div class="sh-main"><h2>Can’t open that document</h2><p class="lede">${esc(x.message)}</p><button data-go="home">Back to documents</button></div>`);return}
-  setTimeout(()=>{loadXD();loadGL()},0);GLP=null;
+  setTimeout(()=>{loadXD();loadGL()},0);GLP=null;{const o=$('#glOffer');if(o)o.hidden=true}
   SRV={on:d.on||null,records:d.records||null,doc:d.doc,view:d.view,version:d.version,versionInfo:d.versionInfo,rev:d.rev,can:d.can,filtered:d.filtered,base:d.base,review:d.review||[],assignment:d.assignment||null,asg:[],following:!!d.following,
     change:d.change||null,conflicts:d.conflicts||[],can_header:!!d.can_header,suggestions:d.suggestions||[],can_suggest:!!d.can_suggest,dates:d.dates||null,changes:d.changes||[],review_months:d.review_months,adopted_on:d.adopted_on,chain:d.chain||null,shared:d.shared||null,coverage:d.coverage||null,pinned:!!d.pinned,union:d.union||null,agreement:d.agreement||null};
   document.body.classList.toggle('chgmode',d.view==='change');
@@ -3406,13 +3407,55 @@ function mySuggestionsDialog(){const L=SRV.suggestions;
   $('#genBody').querySelectorAll('[data-sgwd]').forEach(b=>b.onclick=async()=>{try{await api('DELETE',`/api/suggestions/${b.dataset.sgwd}`);await reopen();mySuggestionsDialog()}catch(x){alert2(x)}});
 }
 
+/* ----- a Section sent for approval from the full draft -----
+   It becomes a change draft that's already waiting for approval, and its changed subsections are
+   locked here until an approver publishes it on its own, approves it into this draft, or sends it
+   back (or an editor takes it back). */
+const SENT=()=>SRV&&!CV()?(SRV.changes||[]).filter(x=>x.from_full):[];
+const sentOf=id=>SENT().find(x=>x.subs.includes(id));
+function sentMain(si){
+  if(!SRV||CV()||SRV.view!=='draft')return;const s=S.secs[si];if(!s)return;
+  document.querySelectorAll('#main article.sub').forEach(a=>{const x=sentOf(a.dataset.id);if(!x)return;a.classList.add('locked');a.inert=true;
+    a.insertAdjacentHTML('beforebegin',`<div class="lockn sentn">Waiting for approval in <b>${esc(x.title)}</b>${x.submitted_by?`, sent by ${esc(x.submitted_by)}`:''}. Locked here until an approver publishes it on its own, approves it into this draft, or sends it back. <button data-sent="open" data-cd="${x.id}">Open it</button>${SRV.can.changes?` <button data-sent="back" data-cd="${x.id}">Take it back to edit</button>`:''}</div>`)});
+  const h=$('#main .sechead');if(!h||s.pre&&!s.subs.length||!SRV.can.changes||!SRV.doc.latest_version||SRV.doc.draft_state!=='editing')return;
+  const x=SENT().find(x=>x.sec_id===s.id);
+  h.insertAdjacentHTML('afterend',`<div class="secsend">${x?`<span class="tag warn">Sent for approval</span> <span class="sub2">This section is waiting for an approver.</span>`
+    :`<button data-sent="send" data-sec="${s.id}" title="Mark this section complete and send its changes for approval on their own">Section complete: send for approval…</button>`}</div>`)}
+async function sentAct(b){const k=b.dataset.sent;
+  if(k==='open'){await flushSave();FLASH=null;openDoc(SRV.doc.id,{change:+b.dataset.cd});return}
+  if(k==='back'){const x=SENT().find(x=>x.id===+b.dataset.cd);
+    gen(`<h2>Take ${esc(x.title)} back to edit?</h2><p>It stops waiting for approval and comes back into this draft, unlocked. Send it again when it’s ready. The approvers are told.</p><div class="err" id="eTb"></div><div class="dfoot"><button data-close>Cancel</button><button class="pri" id="tbGo">Take it back</button></div>`);
+    $('#tbGo').onclick=async()=>{try{await api('POST',`/api/docs/${SRV.doc.id}/change-drafts/${x.id}/take-back`,{});closeGen();await reopen();barNote(`${x.title} is back in the draft for editing.`)}catch(e){$('#eTb').textContent=e.message}};return}
+  if(k==='send'){await flushSave();await refreshReview();const si=S.secs.findIndex(s=>s.id===b.dataset.sec),s=S.secs[si],ids=new Set(s.subs.map(u=>u.id));
+    const ch=(SRV.review||[]).filter(r=>ids.has(r.id)&&r.kind!=='removed'),gone=(SRV.review||[]).filter(r=>r.kind==='removed'&&r.sec===s.id);
+    const lab=id=>{const ui=s.subs.findIndex(u=>u.id===id);return s.pre?'':`${secNum(si)}.${ui+1} `};
+    gen(`<h2>Send ${s.pre?'the preamble':`Section ${roman(secNum(si))}`} for approval?</h2>
+      ${ch.length?`<p>Its changes go to the approvers on their own. They can publish them right away as the next change, or approve them into this draft to publish with the rest.</p>
+      <ul>${ch.map(r=>`<li>${esc(lab(r.id))}${esc(r.title)}${r.kind==='added'?' <span class="tag">new</span>':''}</li>`).join('')}</ul>
+      <p class="sub2">These stay locked in this draft until an approver decides. You can take them back to edit before then.${gone.length?' Subsections deleted from this section go out with the full draft, not with this.':''}</p>
+      <form class="form" id="fSs"><label>Note for the approver (optional)<textarea name="note" rows="2" maxlength="2000"></textarea></label><div class="err" id="eSs"></div>
+      <div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Send for approval</button></div></form>`
+      :`<p>Nothing in this section differs from the published version yet, so there’s nothing to send.</p><div class="dfoot"><button class="pri" data-close>Close</button></div>`}`);
+    if(!ch.length)return;
+    $('#fSs').onsubmit=async e=>{e.preventDefault();try{const r=await api('POST',`/api/docs/${SRV.doc.id}/sections/${s.id}/send`,{note:e.target.note.value});closeGen();await reopen();
+      barNote(`${r.title} was sent for approval: ${r.subs} subsection${r.subs===1?'':'s'}. ${r.subs===1?'It’s':'They’re'} locked here until an approver decides.`)}catch(x){$('#eSs').textContent=x.message}}}}
+$('#main').addEventListener('click',e=>{const b=e.target.closest('[data-sent]');if(b){e.preventDefault();e.stopPropagation();sentAct(b)}},true);
+// the approver's choice on a section from the full draft: approve it into the full draft
+function mergeDialog(){const C=SRV.change,rv=SRV.review||[];
+  gen(`<h2>Approve ${esc(C.title)} into the full draft?</h2><p>Its ${rv.length} changed subsection${rv.length===1?' is':'s are'} signed off in your name in the full draft and published with the rest of it. Nothing is published now. If anyone edits ${rv.length===1?'it':'them'} again, the sign-off is cleared, as usual.</p>
+    <p class="sub2">To make ${rv.length===1?'it':'them'} public now instead, close this and choose Publish.</p>
+    <form class="form" id="fMg"><label>Note (optional)<textarea name="note" rows="2" maxlength="2000"></textarea></label><div class="err" id="eMg"></div>
+    <div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Approve into the full draft</button></div></form>`);
+  $('#fMg').onsubmit=async e=>{e.preventDefault();try{const r=await api('POST',`/api/docs/${SRV.doc.id}/change-drafts/${C.id}/merge`,{note:e.target.note.value});closeGen();await openDoc(SRV.doc.id,{});
+    barNote(`${C.title} is approved into the full draft: ${r.signed} subsection${r.signed===1?'':'s'} signed off, to be published with the rest.`)}catch(x){$('#eMg').textContent=x.message}}}
+
 /* ----- change drafts (RM-10) ----- */
 const subLabelIn=(c,id)=>{let out=null;(c.secs||[]).forEach((s,si)=>(s.subs||[]).forEach((u,ui)=>{if(u.id===id)out={n:s.pre?'':`${secNo(c,si)}.${ui+1}`,t:u.title}}));return out};
 async function changesDialog(){
   let d;try{d=await api('GET',`/api/docs/${SRV.doc.id}`)}catch(x){alert2(x);return}
   SRV.changes=d.changes||[];const L=SRV.changes,c=d.content;
   gen(`<h2>Change drafts</h2><p class="sub2">A change draft updates a few subsections on their own (a new Dress Code, a new Civility policy) with its own reviews, sign-offs and effective date, while a larger revision carries on in the full draft. When it’s published, its changes are copied into the full draft too.</p>
-    ${L.length?`<ul class="cdl">${L.map(x=>`<li><b>${esc(x.title)}</b> ${x.state==='submitted'?'<span class="tag warn">Waiting for approval</span>':''}${x.conflicts?' <span class="tag warn">Needs a choice</span>':''}
+    ${L.length?`<ul class="cdl">${L.map(x=>`<li><b>${esc(x.title)}</b> ${x.from_full?'<span class="tag">Sent from the full draft</span> ':''}${x.state==='submitted'?'<span class="tag warn">Waiting for approval</span>':''}${x.conflicts?' <span class="tag warn">Needs a choice</span>':''}
       <div class="m">${x.subs.map(id=>{const l=subLabelIn(c,id);return l?esc((l.n?l.n+' ':'')+l.t)+(x.new_subs.includes(id)?' (new)':''):''}).filter(Boolean).join(' · ')}</div>
       <div class="m">Started by ${esc(x.created_by)}, ${esc(fmtDate(day(x.created_at)))}</div><button data-cd="${x.id}">Open</button></li>`).join('')}</ul>`:'<p>No change drafts are open.</p>'}
     <div class="dfoot"><button type="button" data-close>Close</button>${SRV.can.changes?'<button class="pri" id="cdNew">Start a change draft…</button>':''}</div>`);
@@ -3431,11 +3474,15 @@ async function startChangeDialog(c,L,memo){
   gen(`<h2>Start a change draft</h2>${unionNote()}<form class="form" id="fCd">
     <label>Name<input name="title" required maxlength="200" value="${memo?esc(`Make ${memo.no} permanent`):''}" placeholder="For example: 3.16 Dress Code update, June 2026"></label>
     <div><b>Subsections it changes</b><p class="sub2" style="margin:2px 0 6px">Only these can be edited in it. Moving, renumbering or deleting subsections stays in the full draft.</p>
-    <div class="subpick">${c.secs.map((s,si)=>`<div class="ps">${s.pre?'Preamble':`Section ${roman(secNo(c,si))}`}: ${esc(s.title)}</div>${s.subs.map((u,ui)=>`<label class="${busy[u.id]?'busy':''}"><input type="checkbox" name="sub" value="${u.id}"${busy[u.id]?' disabled':''}${pre.has(u.id)?' checked':''}> <span>${s.pre?'':`${secNo(c,si)}.${ui+1} `}${esc(u.title)}${busy[u.id]?` <i>(in “${esc(busy[u.id])}”)</i>`:''}</span></label>`).join('')}`).join('')}</div></div>
+    <div class="subpick">${c.secs.map((s,si)=>`<label class="ps"><input type="checkbox" class="psall" data-sec="${s.id}"${s.subs.every(u=>busy[u.id])?' disabled':''} aria-label="Every subsection in ${s.pre?'the preamble':`Section ${roman(secNo(c,si))}`}"> <span>${s.pre?'Preamble':`Section ${roman(secNo(c,si))}`}: ${esc(s.title)}</span></label>${s.subs.map((u,ui)=>`<label class="${busy[u.id]?'busy':''}"><input type="checkbox" name="sub" data-sec="${s.id}" value="${u.id}"${busy[u.id]?' disabled':''}${pre.has(u.id)?' checked':''}> <span>${s.pre?'':`${secNo(c,si)}.${ui+1} `}${esc(u.title)}${busy[u.id]?` <i>(in “${esc(busy[u.id])}”)</i>`:''}</span></label>`).join('')}`).join('')}</div></div>
     <div><b>New subsections</b> <button type="button" id="cdAdd">+ Add a new subsection</button><div id="cdNews"></div></div>
     <label>Fill it from a file (optional)<input type="file" id="cdFile" accept=".docx,.json"></label><p class="sub2" style="margin-top:-6px">For one standalone policy: pick exactly one subsection (or add one new one), and its text is replaced with the Word file’s text. Its works cited are added to the document’s.</p>
     <div class="err" id="eCd"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Start</button></div></form>`);
   const box=$('#cdNews');
+  // tick a Section to tick all its subsections (any already in another change draft are skipped)
+  const fC=$('#fCd'),psSync=()=>fC.querySelectorAll('.psall').forEach(p=>{const B=[...fC.querySelectorAll(`[name=sub][data-sec="${p.dataset.sec}"]:not(:disabled)`)],n=B.filter(b=>b.checked).length;p.checked=!!B.length&&n===B.length;p.indeterminate=n>0&&n<B.length});
+  fC.querySelectorAll('.psall').forEach(p=>p.onchange=()=>{fC.querySelectorAll(`[name=sub][data-sec="${p.dataset.sec}"]:not(:disabled)`).forEach(b=>b.checked=p.checked);psSync()});
+  fC.querySelectorAll('[name=sub]').forEach(b=>b.addEventListener('change',psSync));psSync();
   $('#cdAdd').onclick=()=>{const r=document.createElement('div');r.className='row2 cdnew';r.style.margin='6px 0';
     r.innerHTML=`<input name="ntitle" placeholder="Title, such as Civility" aria-label="New subsection title" style="flex:1 1 180px"><select name="nsec" aria-label="Section">${secOpts}</select><select name="nafter" aria-label="Where"></select><button type="button" aria-label="Remove">✕</button>`;
     const sec=r.querySelector('[name=nsec]'),af=r.querySelector('[name=nafter]');
@@ -3528,6 +3575,7 @@ function srvBar(){
   const cur=(x=>x?edS(x.edition,x.change_no):Dt&&v!=='version'?edS(Dt.edition,Dt.change_no):'')(VLIST.find(x=>x.version===d.published_version));
   if(v==='change'){st=`Change draft: ${esc(C.title)} · ${ds==='submitted'?`waiting for approval${C.submitted_by?' (sent by '+esc(C.submitted_by)+')':''}`:ds==='editing'?`${C.subs.length} subsection${C.subs.length>1?'s':''}`:esc(ds)}`;
     if(C.state_note)note=esc(C.state_note);if(ds==='submitted'&&!c.approve)note='This change draft is locked while it waits for an approver.';
+    if(C.from_full&&ds==='submitted')note=(note?note+' ':'')+(c.approve?'Sent from the full draft. Publish it now as the next change, approve it into the full draft to publish with the rest, or send it back to the full draft for more edits.':'Sent from the full draft. Locked there until an approver decides.');
     if(C.memo)note=(note?note+' ':'')+`Started from <b>${esc(C.memo.no)}</b>${C.memo.title?' ('+esc(C.memo.title)+')':''} to make it permanent. <button class="linkbtn" id="dbMemo">Read the memo</button>`;
     if(SRV.conflicts.length)note=(note?note+' ':'')+`<b>${SRV.conflicts.length} subsection${SRV.conflicts.length>1?'s were':' was'} also changed in a newer version.</b> Choose which text to keep before this can be published. <button id="dbConf">Choose…</button>`}
   else if(v==='draft'){st=d.draft_state==='submitted'?`Draft waiting for approval${d.submitted_by?' (sent by '+esc(d.submitted_by)+')':''}`:`Draft${d.published_version?` · ${cur||'version '+d.published_version} is published`:' · not published yet'}`;
@@ -3555,7 +3603,7 @@ function srvBar(){
     ${v==='change'&&c.member?'<button id="dbFull" title="Back to the full draft">← Full draft</button>':''}
     ${c.readDraft&&(c.member||v!=='change')?`<div class="seg" role="group" aria-label="Version"><button data-v="draft" aria-pressed="${v==='draft'}">Draft</button><button data-v="published" aria-pressed="${v==='published'||(v==='version'&&!(d.upcoming&&SRV.version===d.upcoming.version))}"${d.published_version?'':' disabled'}>Published</button>${d.upcoming?`<button data-ver="${d.upcoming.version}" aria-pressed="${v==='version'&&SRV.version===d.upcoming.version}">Upcoming</button>`:''}</div>`:''}
     ${dv&&ds==='editing'&&c.edit?'<button id="dbSubmit">Send for approval</button>':''}
-    ${dv&&c.approve&&(v==='draft'||['editing','submitted'].includes(ds))?`${ds==='submitted'?'<button id="dbReturn">Send back</button>':''}${CH&&ds==='submitted'&&CH.can_approve?`<button class="pri" id="dbApprove">${CH.acting_for?'Approve for '+esc(CH.acting_for):'Approve'}</button>`:''}${!CH||CH.done?`<button class="pri" id="dbPublish">${ds==='submitted'&&!CH?'Approve and publish':'Publish'}</button>`:''}`:''}
+    ${dv&&c.approve&&(v==='draft'||['editing','submitted'].includes(ds))?`${ds==='submitted'?'<button id="dbReturn">Send back</button>':''}${CH&&ds==='submitted'&&CH.can_approve?`<button class="pri" id="dbApprove">${CH.acting_for?'Approve for '+esc(CH.acting_for):'Approve'}</button>`:''}${v==='change'&&C.from_full&&ds==='submitted'?'<button id="dbMerge" title="Sign it off in the full draft, to be published with the rest">Approve into full draft</button>':''}${!CH||CH.done?`<button class="pri" id="dbPublish">${ds==='submitted'&&!CH?(v==='change'&&C.from_full?'Publish now':'Approve and publish'):'Publish'}</button>`:''}`:''}
     ${dv&&c.assign?`<button id="dbRev" title="Ask someone to review parts of this draft, and read their reports">Reviews${SRV.asg.length?` (${sentAsg} of ${SRV.asg.length} in)`:''}</button>`:''}
     ${v==='draft'&&openSG().length?`<button id="dbSg" title="Changes suggested by readers">Suggestions (${openSG().length})</button>`:''}
     ${v!=='draft'&&v!=='change'&&SRV.suggestions.length?`<button id="dbMySg">Your suggestions (${SRV.suggestions.length})</button>`:''}
@@ -3576,7 +3624,7 @@ function srvBar(){
   on('#dbFull',()=>openDoc(d.id));on('#dbSg',suggestionsDialog);on('#dbMySg',mySuggestionsDialog);on('#dbChg',changesDialog);on('#dbConf',conflictsDialog);on('#dbChgMore',changeMoreDialog);
   on('#dbMemo',()=>{const m=SRV.change.memo;gen(`<h2>${esc(m.no)}${m.title?': '+esc(m.title):''}</h2><div class="memobody">${fmt(m.body||'')}</div>${m.file?`<p><a href="/api/files/${esc(m.file.id)}" target="_blank" rel="noopener">Open the memo’s PDF</a></p>`:''}<div class="dfoot"><button class="pri" data-close>Close</button></div>`)});
   el.querySelectorAll('[data-ver]').forEach(b=>b.onclick=()=>openDoc(d.id,{version:+b.dataset.ver}));
-  on('#dbSubmit',()=>stateDialog('submit'));on('#dbApprove',approveDialog);on('#dbReturn',()=>stateDialog('return'));on('#dbPublish',publishDialog);
+  on('#dbSubmit',()=>stateDialog('submit'));on('#dbMerge',mergeDialog);on('#dbApprove',approveDialog);on('#dbReturn',()=>stateDialog('return'));on('#dbPublish',publishDialog);
   on('#dbPin',async()=>{try{const r=await api('PUT',`/api/docs/${d.id}/pin`,{pin:!SRV.pinned});SRV.pinned=r.pinned;srvBar()}catch(x){alertBar(x.message)}});
   on('#dbFollow',async()=>{try{const r=await api('PUT',`/api/docs/${d.id}/follow`,{follow:!SRV.following});SRV.following=r.following;srvBar()}catch(x){alertBar(x.message)}});
   on('#dbHist',historyDialog);on('#dbOn',onDateDialog);on('#dbOnPick',onDateDialog);on('#dbOnNow',()=>openDoc(d.id,{view:'published'}));
@@ -3589,7 +3637,8 @@ async function stateDialog(kind){
     publish:['Publish this draft','Everyone who can read this document will see the new version right away. Every subsection that changed gets your name and today’s date as its approval.','Note for the version history (optional)','Publish']}[kind];
   gen(`<h2>${t[0]}</h2><p class="sub2">${t[1]}</p>${kind==='submit'?unionNote():''}<form class="form" id="fSt"><label>${t[2]}<textarea name="note" rows="3"></textarea></label><div class="err" id="eSt"></div>
     <div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">${t[3]}</button></div></form>`);
-  $('#fSt').onsubmit=async e=>{e.preventDefault();try{const r=await api('POST',`/api/docs/${SRV.doc.id}/${kind}${CQ()}`,{note:e.target.note.value});closeGen();await reopen();
+  const toFull=kind==='return'&&CV()&&SRV.change.from_full;
+  $('#fSt').onsubmit=async e=>{e.preventDefault();try{const r=await api('POST',`/api/docs/${SRV.doc.id}/${kind}${CQ()}`,{note:e.target.note.value});closeGen();if(toFull){await openDoc(SRV.doc.id,{});barNote('Sent back. It’s in the full draft again, unlocked for the editors.');return}await reopen();
     if(kind==='publish'){barNote(`Published version ${r.version}. ${r.changed} subsection${r.changed===1?'':'s'} got your approval stamp.`)}}catch(x){$('#eSt').textContent=x.message}};
 }
 async function publishDialog(){if(SRV.can.assign){await loadAsg();if(!await openReviewsOK())return}
