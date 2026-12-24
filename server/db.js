@@ -687,6 +687,17 @@ const migrations = [
       t.integer('confirmed_by').nullable(); t.string('done_at', 30).nullable(); t.integer('version').nullable();
     });
   },
+  // RM-39.6 amendments to agreements (MOUs, side letters), and agreements replacing older ones
+  async function agrAmendments(k) {
+    await k.schema.createTable('agr_amendments', t => {
+      t.increments('id'); t.integer('doc_id').notNullable().index(); t.string('title', 120).notNullable(); t.string('kind', 30);
+      t.string('signed_on', 10).nullable(); t.string('effective_on', 10).nullable(); t.string('ends_on', 10).nullable();
+      t.text('articles'); t.text('paras'); t.string('signed_file', 64).nullable();
+      t.integer('created_by'); t.string('created_name', 200); t.string('created_at', 30);
+      t.string('removed_at', 30).nullable(); t.string('removed_by', 200).nullable(); t.text('removed_reason').nullable();
+    });
+    await k.schema.alterTable('docs', t => { t.integer('agr_replaces').nullable(); t.integer('agr_replaced_by').nullable(); });
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.

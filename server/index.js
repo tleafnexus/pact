@@ -2353,6 +2353,7 @@ require('./glossary').mount(app, H);
 require('./practice').mount(app, H);
 require('./help').mount(app, H);
 require('./agrversions').mount(app, H);
+require('./agramend').mount(app, H);
 
 /* ---------------- errors, static files ---------------- */
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));

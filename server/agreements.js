@@ -147,6 +147,8 @@ function mount(app, H) {
     if (!b.content || !Array.isArray(b.content.secs) || !b.content.secs.length) fail(400, 'Nothing came through from the file: an agreement needs at least one article.');
     const content = numbered({ meta: {}, refs: [], secs: b.content.secs });
     const source = ['electronic', 'scan', 'json'].includes(b.source) ? b.source : 'electronic';
+    // RM-39.6: replacing an older agreement (checked before anything is made)
+    if (b.replaces) { const o = await db('docs').where({ id: Number(b.replaces), type: 'agreement' }).whereNull('deleted_at').first(); if (!o) fail(400, 'Choose the agreement this one replaces.'); }
     let id;
     await db.transaction(async trx => {
       id = await H.createDoc(trx, { userId: u.id, deptId, title, type: 'agreement', visibility: 'all', content });
@@ -157,6 +159,7 @@ function mount(app, H) {
       await trx('docs').where({ id }).update({ published_version: 1, draft_state: 'editing' });
     });
     await audit(req, deptId, 'agreement.add', `doc:${id}`, { title, source, articles: content.secs.length });
+    if (b.replaces) await H.agreementReplaces(req, id, b.replaces);
     res.json({ ok: true, id });
   }));
 
@@ -235,7 +238,8 @@ function mount(app, H) {
     const { doc } = await agreementDoc(req, req.params.id);
     const c = await current(doc);
     const rows = await db('agr_corrections').where({ doc_id: doc.id }).orderBy('id', 'desc').limit(500);
-    res.json(rows.map(r => ({ article: partName(c.secs.find(s => s.id === r.sec_id)), page: r.page, old: r.old_text, text: r.new_text, by: r.by_name, at: r.at })));
+    const am = new Map((await db('agr_amendments').where({ doc_id: doc.id })).map(a => [`amendment:${a.id}`, a.title]));
+    res.json(rows.map(r => ({ article: am.get(r.sec_id) || partName(c.secs.find(s => s.id === r.sec_id)) || 'An earlier version', page: r.page, old: r.old_text, text: r.new_text, by: r.by_name, at: r.at })));
   }));
 
   // RM-39.5: readers report transcription errors; correctors fix them or say why not.

@@ -110,3 +110,28 @@ test('a reopener: only the reopened parts count; other differences are listed an
   const log = JSON.parse((await db('agr_loads').where({ id: L.body.id }).first()).log).map(x => x.what);
   assert.ok(log.some(w => w.startsWith('Accepted all in Article 2')) && log.includes('Confirmed the decisions'));
 });
+
+test('amendments: tagged to articles, permanent, corrected like articles; a new agreement replaces an old one', async () => {
+  const d = (await A('GET', `/api/docs/${id}`)).body;
+  const a2 = d.content.secs.find(s => s.num === '2').id;
+  assert.equal((await A('POST', `/api/agreements/${id}/amendments`, { title: 'MOU 2026-01', text: 'x', articles: [] })).status, 400, 'needs articles');
+  const m = await A('POST', `/api/agreements/${id}/amendments`, { title: 'MOU 2026-01', kind: 'MOU', signed_on: '2026-03-01', articles: [a2], text: 'Article 2.1 is amended to read: the workweek is 36 hours.\n\nThis MOU expires with the agreement.' });
+  assert.equal(m.status, 200);
+  let info = (await A('GET', `/api/docs/${id}`)).body.agreement;
+  assert.equal(info.amendments.length, 1); assert.deepEqual(info.amendments[0].articles, [a2]); assert.equal(info.amendments[0].paras.length, 2);
+  const P = info.amendments[0].paras;
+  const c = await A('PUT', `/api/agreements/${id}/amendments/${m.body.id}`, { paras: [{ id: P[0].id, text: 'Article 2.1 is amended to read: the workweek is 36.5 hours.' }], page: 2 });
+  assert.equal(c.body.corrected, 1);
+  const cor = (await A('GET', `/api/agreements/${id}/corrections`)).body;
+  assert.equal(cor[0].article, 'MOU 2026-01'); assert.equal(cor[0].page, 2);
+  assert.equal((await A('DELETE', `/api/agreements/${id}/amendments/${m.body.id}`, {})).status, 400, 'a reason');
+  // a successor agreement replaces this one: the old one is archived and each points to the other
+  const mdc = (await A('GET', '/api/unions')).body[0].id;
+  const nu = await A('POST', '/api/agreements', { dept_id: hr, title: 'MDC CBA 2029', union_id: mdc, replaces: id, content: V1() });
+  assert.equal(nu.status, 200);
+  const old = (await A('GET', `/api/docs/${id}`)).body;
+  assert.ok(old.doc.archived_at || old.records && old.records.archived_at || (await db('docs').where({ id }).first()).archived_at, 'archived');
+  assert.equal(old.agreement.replaced_by.id, nu.body.id);
+  assert.equal((await A('GET', `/api/docs/${nu.body.id}`)).body.agreement.replaces.id, id);
+  assert.ok(!(await A('GET', '/api/agreements')).body.agreements.some(a => a.id === id), 'off the Agreements page, still reachable');
+});
