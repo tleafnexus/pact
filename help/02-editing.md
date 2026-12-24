@@ -6,7 +6,7 @@ who: edit
 ---
 ## The draft
 
-Every document has one **draft**: the next version, being worked on. Open a document and click **Draft** (top of the document bar), then **Edit**. Everything saves as you type; **Undo** and **Redo** are in the top bar. Nothing you change reaches readers until it's approved and published.
+Every document has one **draft**: the next version, being worked on. Open a document and click **Draft** (top of the document bar), then **Edit**. Everything saves as you type; **Undo** (↶) and **Redo** (↷) are in the top bar. Nothing you change reaches readers until it's approved and published.
 
 ## Writing
 
@@ -21,7 +21,7 @@ Every document has one **draft**: the next version, being worked on. Open a docu
 
 ## Definitions and acronyms
 
-**Definitions** in the top bar keeps the document's terms. PACT suggests ones it finds, like "Computer Aided Dispatch (CAD)", and acronyms nobody has defined yet: **Add**, **Edit, then add**, or **Ignore**. You can also select a word in the text and choose **Add to definitions**. A term can have more than one meaning (TAC: the NCIC Terminal Agency Coordinator, or a radio tactical channel); add each one. Department and county lists are used automatically wherever the text uses their terms. Definitions are part of the draft: readers see them once it's published.
+**Document → Definitions** on the document bar keeps the document's terms. PACT suggests ones it finds, like "Computer Aided Dispatch (CAD)", and acronyms nobody has defined yet: **Add**, **Edit, then add**, or **Ignore**. You can also select a word in the text and choose **Add to definitions**. A term can have more than one meaning (TAC: the NCIC Terminal Agency Coordinator, or a radio tactical channel); add each one. Department and county lists are used automatically wherever the text uses their terms. Definitions are part of the draft: readers see them once it's published.
 
 ## Sending it for approval
 
@@ -30,11 +30,11 @@ Every document has one **draft**: the next version, being worked on. Open a docu
 
 ## Change drafts
 
-A **change draft** fixes one subsection (or a few) and publishes on its own while a bigger revision carries on in the draft. **Change drafts** on the document bar → **Start a change draft…**, name it, tick what it changes (tick a Section to take all of its subsections), and add any new ones. Only those subsections can be edited in it. It goes through approval like the full draft, and when it's published its changes are copied into the full draft too.
+A **change draft** fixes one subsection (or a few) and publishes on its own while a bigger revision carries on in the draft. **Review → Change drafts** on the document bar → **Start a change draft…**, name it, tick what it changes (tick a Section to take all of its subsections), and add any new ones. Only those subsections can be edited in it. It goes through approval like the full draft, and when it's published its changes are copied into the full draft too.
 
 ## Readers' suggestions
 
-**Suggestions** on the document bar lists what readers suggested. **Accept** (it goes into the draft and needs sign-off like any change), change it first, mark it done, or decline with a reason. The reader is told.
+**Review → Suggestions** on the document bar lists what readers suggested. **Accept** (it goes into the draft and needs sign-off like any change), change it first, mark it done, or decline with a reason. The reader is told.
 
 ::: who=memo_write
 ## Memos

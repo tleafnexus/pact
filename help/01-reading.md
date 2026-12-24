@@ -17,8 +17,8 @@ who: everyone
 - **Search this document** is in the top bar (Ctrl+F). Press Enter, or the arrows, to move between matches. Type a number, like `6.3.1`, to jump to it.
 - Words with a dotted underline are defined terms. Hover over one, or tap it, to see its meaning. The full list is in **Definitions and acronyms** at the back (or after the contents).
 - A yellow notice on a part means a **memo** changes it for now. Open the notice to read the memo.
-- **On a date…** shows the document exactly as it stood on any day, with the memos in effect then. Useful for "what did the SOP say when this call happened?"
-- **History** lists every version, what changed in each and who approved it.
+- **History → On a date…** shows the document exactly as it stood on any day, with the memos in effect then. Useful for "what did the SOP say when this call happened?"
+- **History → Version history** lists every version, what changed in each and who approved it.
 - **Print / PDF** prints the document as real pages, with the cover, contents and page numbers.
 
 ## Department-only parts

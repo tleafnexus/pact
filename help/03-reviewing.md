@@ -15,7 +15,7 @@ You get a notice and a card on the home page, with a due date. Open the document
 ::: who=reviews
 ## Asking for a review
 
-**Reviews** on the document bar → ask someone to review the whole document or chosen parts, with a due date. They're reminded before it's due. The Reviews dashboard shows who has finished, their reports, and what's overdue; **Print…** prints the reports for a meeting or the binder.
+**Review → Reviews** on the document bar → ask someone to review the whole document or chosen parts, with a due date. They're reminded before it's due. The Reviews dashboard shows who has finished, their reports, and what's overdue; **Print…** prints the reports for a meeting or the binder.
 
 You can also ask a reviewer to sort the readers' suggestions on their parts: they recommend, and an editor or approver still decides.
 :::

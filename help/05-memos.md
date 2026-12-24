@@ -9,7 +9,7 @@ A **memo** changes part of a document for now: a temporary procedure, or a chang
 ::: who=memo_write
 ## Writing a memo
 
-**Memos** in the top bar → **New memo**. Give it a title, tick the sections or paragraphs it overrides, set how long it lasts, and attach the signed PDF. It takes effect once it's adopted.
+**Document → Memos** on the document bar → **New memo**. Give it a title, tick the sections or paragraphs it overrides, set how long it lasts, and attach the signed PDF. It takes effect once it's adopted.
 :::
 
 ::: who=memo_decide

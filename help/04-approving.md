@@ -14,7 +14,7 @@ When a draft is sent for approval, each changed subsection waits for a **sign-of
 
 - **Takes effect on:** today or a later date. Until then, readers keep the current version.
 - **This was a full review:** the whole document was reviewed and is current. This starts a new edition and resets the review date.
-- **Require acknowledgment:** people must confirm they've read the change, by a due date. You can see who has and remind those who haven't (**Acknowledgments** on the document).
+- **Require acknowledgment:** people must confirm they've read the change, by a due date. You can see who has and remind those who haven't (**History → Acknowledgments** on the document bar).
 - In a union shop department, PACT asks whether the change needed meet and confer, and keeps the answer.
 
 The first version of a document asks one more thing: is it a **new** document (approved now, in your name), or an **existing approved** document brought into PACT (it keeps the names and dates it already had)?
@@ -29,7 +29,7 @@ When an editor sends one Section for approval, it arrives as its own item. Open 
 
 ## Approval chains
 
-A document can need more than one approver, in order or in any order (**People** → Approval chain). Each approver is told when it's their turn and approves with an optional note. Publishing waits until everyone in the chain has approved. Sending back, or any change to the text, clears the approvals.
+A document can need more than one approver, in order or in any order (**··· → People** → Approval chain). Each approver is told when it's their turn and approves with an optional note. Publishing waits until everyone in the chain has approved. Sending back, or any change to the text, clears the approvals.
 
 ## When you're away
 
