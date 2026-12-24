@@ -146,7 +146,7 @@ function mount(app, H) {
     const fields = await checkFields(b);
     if (!b.content || !Array.isArray(b.content.secs) || !b.content.secs.length) fail(400, 'Nothing came through from the file: an agreement needs at least one article.');
     const content = numbered({ meta: {}, refs: [], secs: b.content.secs });
-    const source = ['electronic', 'scan', 'json'].includes(b.source) ? b.source : 'electronic';
+    const source = ['electronic', 'scan', 'json', 'pdf'].includes(b.source) ? b.source : 'electronic';
     // RM-39.6: replacing an older agreement (checked before anything is made)
     if (b.replaces) { const o = await db('docs').where({ id: Number(b.replaces), type: 'agreement' }).whereNull('deleted_at').first(); if (!o) fail(400, 'Choose the agreement this one replaces.'); }
     let id;
@@ -154,7 +154,7 @@ function mount(app, H) {
       id = await H.createDoc(trx, { userId: u.id, deptId, title, type: 'agreement', visibility: 'all', content });
       const row = await trx('docs').where({ id }).first();
       await trx('docs').where({ id }).update({ ...fields, agr_source: source, header: JSON.stringify({ ...J(row.header, {}), appr: false, toc: true, cover: true, doc: 'Agreement' }) });
-      await trx('doc_versions').insert({ doc_id: id, version: 1, content: JSON.stringify(content), note: `Brought into PACT ${source === 'electronic' ? 'from the electronic original' : source === 'json' ? 'from an agreement exchange file' : 'from a scan'}.`,
+      await trx('doc_versions').insert({ doc_id: id, version: 1, content: JSON.stringify(content), note: `Brought into PACT ${source === 'electronic' ? 'from the electronic original' : source === 'json' ? 'from an agreement exchange file' : source === 'pdf' ? 'from a PDF' : 'from a scan, read with OCR'}.`,
         published_by: u.id, published_at: now(), effective_on: fields.agr_term_start || null, edition: 1, change_no: 0, changed: 0, title: str(b.version_name, 120) || 'Signed agreement' });
       await trx('docs').where({ id }).update({ published_version: 1, draft_state: 'editing' });
     });
@@ -220,6 +220,7 @@ function mount(app, H) {
       const old = n.obj[n.field] || '';
       if (old === text) continue;
       n.obj[n.field] = text;
+      delete n.obj.ocr_low; // checked by a person now
       done.push({ sec: n.sec, id: ch.id, old, text });
     }
     if (!done.length) return res.json({ ok: true, corrected: 0 });

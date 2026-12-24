@@ -46,6 +46,7 @@ test('a full agreement: every article compared; decisions build the new version'
     art('x1', '1', 'Recognition', [p('y11', '1.1', 'The County  recognizes the Union.'), p('y12', '1.2', 'This covers dispatchers.')]),
     art('x2', '2', 'Hours of Work', [p('y21', '2.1', 'The workweek is 40 hours.'), p('y22', '2.2', 'Overtime is paid at double time.', [{ id: 'j1', text: 'Callback is paid for two hours.', items: [] }]), p('y23', '2.3', 'Shift trades need approval.')]),
     art('x4', '4', 'Wellness', [p('y41', '4.1', 'Peer support is available.')]) ] };
+  file.secs[1].subs[0].blocks[1].ocr_low = ['double', 'nowhere']; // OCR wasn't sure of a word in 2.2 (39.11)
   assert.equal((await A('POST', `/api/agreements/${id}/loads`, { kind: 'full', content: file })).status, 400, 'needs a name');
   const L = await A('POST', `/api/agreements/${id}/loads`, { kind: 'full', name: '2026 agreement', signed_on: '2026-06-01', term_start: '2026-07-01', term_end: '2029-06-30', content: file });
   assert.equal(L.status, 200);
@@ -53,6 +54,8 @@ test('a full agreement: every article compared; decisions build the new version'
   const cur = (await A('GET', `/api/agreements/${id}/loads/current`)).body;
   assert.deepEqual(cur.articles.map(a => [a.name, a.status, a.diffs.map(d => d.op).join(',')]), [['Article 2', 'changed', 'changed,added'], ['Article 4', 'new', 'newart'], ['Article 3', 'removed', 'delart']]);
   assert.equal(cur.same, 1);
+  assert.deepEqual(cur.articles[0].diffs[0].low, ['double'], 'unsure OCR words in the new text are flagged, first');
+  assert.equal(cur.articles[0].low, true);
   const k = cur.articles.flatMap(a => a.diffs).map(d => d.key);
   assert.equal((await A('POST', `/api/agreements/${id}/loads/${L.body.id}/finish`, {})).status, 409, 'not until everything is decided');
   await A('POST', `/api/agreements/${id}/loads/${L.body.id}/decide`, { key: k[0], d: 'accept' });

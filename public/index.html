@@ -381,6 +381,7 @@ body.practice #pages .page{position:relative}
 .tag.ok{background:color-mix(in srgb,var(--ok,#2a7) 18%,transparent)}
 .amtags{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px}.amtag{font-size:13px;padding:2px 10px;min-height:0;border-radius:999px;background:var(--warnl);color:var(--warnt);border:1px solid color-mix(in srgb,var(--warnt) 35%,transparent)}
 .ambox{border-left:4px solid var(--warnt);background:color-mix(in srgb,var(--warnl) 60%,transparent);padding:8px 12px;margin:0 0 12px;border-radius:0 6px 6px 0}.ambox p{margin:6px 0}.amlist{margin:10px 0}.amlist ul{margin:4px 0;padding-left:1.2em}
+.ocrlow{text-decoration:underline wavy #c0392b;text-underline-offset:3px}
 .secsend{margin:-4px 0 14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sentn{display:block}.sentn button{margin-left:6px}.subpick label{display:flex;gap:8px;align-items:baseline;padding:2px 0;font-size:14px}.subpick .busy{color:var(--mut)}
 .hx{cursor:pointer}.hx:hover{text-decoration:underline dotted}
 .page.cover{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;min-height:900px;gap:18px}
@@ -2061,11 +2062,16 @@ function agrItems(items,d){return items&&items.length?`<ol class="lst${items.som
 const agrRep=id=>`<button class="sgb" data-agrrep="${id}" title="Report a transcription error: the text here doesn’t match the signed agreement" aria-label="Report a transcription error"><span aria-hidden="true">⚑</span>Report</button>`;
 // RM-39.9: marking what changed since an earlier version, as on SOPs
 function agrIdx(c){const m=new Map();(c.secs||[]).forEach(s=>{m.set(s.id,s.title||'');(s.subs||[]).forEach(u=>{m.set(u.id,u.title||'');const w=its=>(its||[]).forEach(it=>{m.set(it.id,it.text||'');w(it.items)});(u.blocks||[]).forEach(b=>{m.set(b.id,b.text||'');w(b.items)})})});return m}
-const agrT=(id,t)=>{if(!CMP||!CMP.base)return fmt(t);const I=CMP.agr||(CMP.agr=agrIdx(CMP.base));if(!I.has(id))return t?`<mark class="chw">${fmt(t)}</mark>`:'';const o=I.get(id);return o===t?fmt(t):marked(wdiff(o,t).raw)};
+let OCRL=null; // node id -> words OCR wasn't sure of, while its article isn't proofread
+function ocrMarks(t,id){const w=OCRL&&OCRL.get(id);if(!w||!w.length)return fmt(t);let x=t;
+  w.forEach(v=>{x=x.replace(new RegExp(`(^|[^\\w\u0003])(${v.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')})(?![\\w\u0004])`),'$1\u0003$2\u0004')});
+  return fmt(x).replace(/\u0003/g,'<u class="ocrlow" title="OCR wasn’t sure of this word: check it against the signed copy">').replace(/\u0004/g,'</u>')}
+const agrT=(id,t)=>{if(!CMP||!CMP.base)return ocrMarks(t,id);const I=CMP.agr||(CMP.agr=agrIdx(CMP.base));if(!I.has(id))return t?`<mark class="chw">${fmt(t)}</mark>`:'';const o=I.get(id);return o===t?fmt(t):marked(wdiff(o,t).raw)};
 const agrChg=s=>{if(!CMP||!CMP.base)return'';const I=CMP.agr||(CMP.agr=agrIdx(CMP.base));if(!I.has(s.id))return' <span class="tag warn">New</span>';
   const ids=[];(s.subs||[]).forEach(u=>{ids.push([u.id,u.title||'']);const w=its=>(its||[]).forEach(it=>{ids.push([it.id,it.text||'']);w(it.items)});(u.blocks||[]).forEach(b=>{ids.push([b.id,b.text||'']);w(b.items)})});
   return I.get(s.id)!==(s.title||'')||ids.some(([i,t])=>!I.has(i)||I.get(i)!==t)?' <span class="tag warn">Changed</span>':''};
 function agreementHTML(f){const A=AGR();
+  OCRL=null;if(SRV.can.correct){OCRL=new Map();S.secs.forEach(s=>{if((A.articles[s.id]||{}).proofread_at)return;const w=n=>{if(n.ocr_low)OCRL.set(n.id,n.ocr_low);(n.items||[]).forEach(w)};s.subs.forEach(u=>u.blocks.forEach(w))})}
   const proof=s=>{const a=A.articles[s.id]||{};return`<div class="agrproof">${a.proofread_at?`Proofread by ${esc(a.proofread_by)}, ${esc(fmtDate(day(a.proofread_at)))}`:'<span class="np">Not proofread</span>'}${a.confirms&&a.confirms.length?`, confirmed by ${a.confirms.map(c=>`${esc(c.name)} (${esc(c.union)})`).join(', ')}`:''}${a.corrected_at&&(!a.proofread_at||a.corrected_at>a.proofread_at)?` · corrected by ${esc(a.corrected_by)}, ${esc(fmtDate(day(a.corrected_at)))}`:''}
     ${SRV.can.correct?`<button class="lnk" data-agrfix="${s.id}">Proofread or correct</button>`:''}${A.rep&&!(a.confirms||[]).some(c=>c.name===ME.user.name)?`<button class="lnk" data-agrok="${s.id}">Looks right to me</button>`:''}</div>`};
   const ban=s=>`<div class="agrban">${esc(CF('agreement_banner'))} ${signedLink((A.articles[s.id]||{}).page)}${A.official_url?` · <a href="${esc(A.official_url)}" target="_blank" rel="noopener noreferrer">the county’s official copy</a>`:''}</div>`;
@@ -2105,7 +2111,7 @@ document.addEventListener('click',async e=>{const r=e.target.closest('[data-agrr
 let LOADING=null;
 async function agrDialog(tab){const A=AGR(),id=SRV.doc.id;let C=[],R=[];LOADING=SRV.can.correct?await api('GET',`/api/agreements/${id}/loads/current`).catch(()=>null):null;try{[C,R]=await Promise.all([api('GET',`/api/agreements/${id}/corrections`),api('GET',`/api/agreements/${id}/reports`)])}catch(x){}
   const U=SRV.can.correct?await api('GET','/api/unions'):[];const open=R.filter(r=>r.status==='open');
-  gen(`<h2>Agreement</h2><p class="sub2">${esc(SRV.doc.title)} · ${A.union?esc(A.union.label):'no union set'} · ${A.term_start?`${esc(fmtDate(A.term_start))} to ${esc(fmtDate(A.term_end||''))}`:'no term set'} · ${A.proofread.done} of ${A.proofread.total} articles proofread · brought in ${A.source==='scan'?'from a scan':A.source==='json'?'from an agreement exchange file':'from the electronic original'}</p>
+  gen(`<h2>Agreement</h2><p class="sub2">${esc(SRV.doc.title)} · ${A.union?esc(A.union.label):'no union set'} · ${A.term_start?`${esc(fmtDate(A.term_start))} to ${esc(fmtDate(A.term_end||''))}`:'no term set'} · ${A.proofread.done} of ${A.proofread.total} articles proofread · brought in ${A.source==='scan'?'from a scan, read with OCR':A.source==='pdf'?'from a PDF':A.source==='json'?'from an agreement exchange file':'from the electronic original'}</p>
     ${SRV.can.correct?`<p>${LOADING?`<button class="pri" id="agLoadGo">Continue reviewing “${esc(LOADING.name)}”${LOADING.state==='confirming'?' (waiting for confirmation)':''}</button>`:'<button id="agLoadNew">New signed version…</button>'} <span class="sub2">A reopener or a newly signed agreement of the same contract.</span></p>`:''}
     <p>The signed agreement governs; this is a searchable copy. ${A.signed_file?signedLink():'<b>No signed PDF attached yet.</b>'}${A.official_url?` · <a href="${esc(A.official_url)}" target="_blank" rel="noopener noreferrer">The county’s official copy</a>`:''}</p>
     ${SRV.can.correct?`<details class="box"${tab==='edit'||!A.signed_file?' open':''}><summary><b>Details</b></summary><form class="form" id="fAg"><label>Title<input name="title" value="${esc(SRV.doc.title)}" required maxlength="200"></label>
@@ -2165,8 +2171,8 @@ async function viewAgreements(){const [X,U]=await Promise.all([api('GET','/api/a
   if($('#agNew'))$('#agNew').onclick=()=>agrNewDialog(U)}
 function agrNewDialog(U){const ds=ME.depts.filter(d=>ME.user.is_admin||hasP(d,'correct'));let IN=null,PDF=null;
   gen(`<h2>Bring in an agreement</h2><p class="sub2">From the electronic original whenever there is one (the Word file from HR or labor relations), or from an agreement exchange file. It comes in read-only, as a searchable copy; then each article is proofread against the signed PDF.</p>
-    <form class="form" id="fAgN"><label>From<select name="from"><option value="docx">The Word file (.docx)</option><option value="json">An agreement exchange file (.json)</option><option value="bf">From BargainFlow (.json)</option></select></label><p class="sub2" id="agBfHint" hidden>On BargainFlow’s Contract page, use <b>Download for PACT</b>, then choose that file here.</p>
-    <label>File<input type="file" name="file" accept=".docx,.json,application/json,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required></label><div id="agOut"></div>
+    <form class="form" id="fAgN"><label>From<select name="from"><option value="docx">The Word file (.docx)</option><option value="pdf">A PDF or a scan (.pdf)</option><option value="json">An agreement exchange file (.json)</option><option value="bf">From BargainFlow (.json)</option></select></label><p class="sub2" id="agBfHint" hidden>On BargainFlow’s Contract page, use <b>Download for PACT</b>, then choose that file here.</p>
+    <label>File<input type="file" name="file" accept=".docx,.pdf,.json,application/pdf,application/json,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required></label><div id="agOut"></div>
     <label>Title<input name="title" required maxlength="200" placeholder="For example: MDC Collective Bargaining Agreement 2025–2028"></label>
     <label>Kept by<select name="dept">${ds.map(d=>`<option value="${d.id}">${esc(d.code)} · ${esc(d.name)}</option>`).join('')}</select></label>
     <label>Union<select name="union" required><option value="">Choose…</option>${U.filter(u=>!u.retired).map(u=>`<option value="${u.id}">${esc(u.name)}${u.code?` (${esc(u.code)})`:''}</option>`).join('')}</select></label>
@@ -2178,17 +2184,94 @@ function agrNewDialog(U){const ds=ME.depts.filter(d=>ME.user.is_admin||hasP(d,'c
   const f=$('#fAgN');
   f.from.onchange=()=>{$('#agBfHint').hidden=f.from.value!=='bf';f.file.value='';IN=null;$('#agOut').innerHTML=''};
   f.file.onchange=async()=>{const x=f.file.files[0];IN=null;PDF=null;$('#eAgN').textContent='';$('#agOut').innerHTML='';if(!x)return;
-    try{({IN,PDF}=await agrReadFile(f.from.value,x,U));
+    try{({IN,PDF}=await agrReadFile(f.from.value,x,U,t=>{$('#agOut').innerHTML=`<p class="sub2">${esc(t)}</p>`}));
         // a file from BargainFlow carries the electronic original's text
         if(IN.title)f.title.value=IN.title;if(IN.union_id)f.union.value=IN.union_id;if(IN.term_start)f.ts.value=IN.term_start;if(IN.term_end)f.te.value=IN.term_end;
       const arts=IN.secs.filter(s=>s.kind!=='appendix'),apx=IN.secs.filter(s=>s.kind==='appendix');
-      $('#agOut').innerHTML=`<p class="ok">${arts.length} part${arts.length===1?'':'s'} found (${arts.slice(0,5).map(s=>esc(agrName(s))).join(', ')}${arts.length>5?', …':''})${apx.length?` and ${apx.length} appendix${apx.length===1?'':'es'}`:''}${IN.numbered?`, with ${IN.numbered} numbered paragraphs keeping the agreement’s own numbers`:''}.${IN.skipped&&(IN.skipped.front||IN.skipped.toc)?' The title page and table of contents were left out.':''}${IN.joined?` ${IN.joined} sentence${IN.joined===1?' that was':'s that were'} split across two lines (as happens when a PDF is converted to Word) ${IN.joined===1?'was':'were'} joined back together; check them when proofreading.`:''}${PDF?' The signed PDF is in the file.':''}${IN.version_name?` Version: ${esc(IN.version_name)}.`:''}</p>${IN.fp&&(IN.fp.checked||IN.fp.skipped)?(IN.fp.bad.length?`<p class="warnt">The text of ${IN.fp.bad.map(esc).join(', ')} doesn’t match what ${esc(IN.produced_by||'the sender')} sent (its fingerprint differs), so it changed after it left. It can still come in; proofread ${IN.fp.bad.length===1?'it':'them'} against the signed PDF first.${IN.fp.match?` The other ${IN.fp.match} part${IN.fp.match===1?'':'s'} match.`:''}</p>`:IN.fp.checked?`<p class="ok">Text matches ${esc(IN.produced_by||'the sender')}: all ${IN.fp.checked} part${IN.fp.checked===1?'':'s'} checked by fingerprint${IN.fp.skipped?` (${IN.fp.skipped} with sections not checked)`:''}. This shows nothing changed on the way; each article is still proofread against the signed PDF.</p>`:`<p class="sub2">The file’s fingerprints couldn’t be checked here${IN.fp.skipped&&!(window.crypto&&crypto.subtle)?' (this browser page isn’t on a secure connection)':''}.</p>`):''}`}
+      $('#agOut').innerHTML=`<p class="ok">${arts.length} part${arts.length===1?'':'s'} found (${arts.slice(0,5).map(s=>esc(agrName(s))).join(', ')}${arts.length>5?', …':''})${apx.length?` and ${apx.length} appendix${apx.length===1?'':'es'}`:''}${IN.numbered?`, with ${IN.numbered} numbered paragraphs keeping the agreement’s own numbers`:''}.${IN.skipped&&(IN.skipped.front||IN.skipped.toc)?' The title page and table of contents were left out.':''}${IN.joined?` ${IN.joined} sentence${IN.joined===1?' that was':'s that were'} split across two lines (as happens when a PDF is converted to Word) ${IN.joined===1?'was':'were'} joined back together; check them when proofreading.`:''}${PDF&&PDF.data_base64?' The signed PDF is in the file.':''}${IN.version_name?` Version: ${esc(IN.version_name)}.`:''}${IN.ocr?ocrNote(IN.ocr):''}</p>${IN.fp&&(IN.fp.checked||IN.fp.skipped)?(IN.fp.bad.length?`<p class="warnt">The text of ${IN.fp.bad.map(esc).join(', ')} doesn’t match what ${esc(IN.produced_by||'the sender')} sent (its fingerprint differs), so it changed after it left. It can still come in; proofread ${IN.fp.bad.length===1?'it':'them'} against the signed PDF first.${IN.fp.match?` The other ${IN.fp.match} part${IN.fp.match===1?'':'s'} match.`:''}</p>`:IN.fp.checked?`<p class="ok">Text matches ${esc(IN.produced_by||'the sender')}: all ${IN.fp.checked} part${IN.fp.checked===1?'':'s'} checked by fingerprint${IN.fp.skipped?` (${IN.fp.skipped} with sections not checked)`:''}. This shows nothing changed on the way; each article is still proofread against the signed PDF.</p>`:`<p class="sub2">The file’s fingerprints couldn’t be checked here${IN.fp.skipped&&!(window.crypto&&crypto.subtle)?' (this browser page isn’t on a secure connection)':''}.</p>`):''}`}
     catch(er){$('#eAgN').textContent=er.message||'PACT couldn’t read that file.'}};
   f.onsubmit=async e=>{e.preventDefault();if(!IN){$('#eAgN').textContent='Choose the file first.';return}
     try{const r=await api('POST','/api/agreements',{dept_id:+f.dept.value,title:f.title.value,union_id:+f.union.value||null,term_start:f.ts.value,term_end:f.te.value,official_url:f.url.value,source:IN.source,version_name:IN.version_name,signed_on:IN.signed_on,content:{secs:IN.secs},replaces:f.replaces&&+f.replaces.value||undefined});
-      let fd=null;if(f.pdf.files[0]){fd=new FormData();fd.append('file',f.pdf.files[0])}else if(PDF&&PDF.data_base64){const b=Uint8Array.from(atob(PDF.data_base64),c=>c.charCodeAt(0));fd=new FormData();fd.append('file',new Blob([b],{type:'application/pdf'}),PDF.name||'signed.pdf')}
-      if(fd){const up=await fetch(`/api/docs/${r.id}/files`,{method:'POST',headers:{'X-PACT':'1'},body:fd,credentials:'same-origin'}).then(x=>x.json());if(up.id)await api('PUT',`/api/agreements/${r.id}`,{signed_file:up.id})}
+      try{const sf=await agrUpPDF(r.id,f.pdf.files[0],PDF);if(sf)await api('PUT',`/api/agreements/${r.id}`,{signed_file:sf})}catch(x){alert('The agreement came in, but the signed PDF couldn’t be attached: '+x.message+' Attach it under Agreement → Details.')}
       closeGen();location.hash='doc-'+r.id}catch(x){$('#eAgN').textContent=x.message}}}
+/* ----- RM-39.2 / 39.4: bringing in an agreement from a PDF or a scan -----
+   Pages with real text are read as they are; scanned pages go through OCR (Tesseract, served by PACT
+   itself, so nothing leaves the county). Words OCR wasn't sure of are kept on each paragraph
+   (ocr_low) and underlined for the proofreader until the article is proofread. */
+let PDFJS=null;
+async function pdfjsLib(){if(!PDFJS){PDFJS=await import('/vendor/pdfjs/pdf.min.mjs');PDFJS.GlobalWorkerOptions.workerSrc='/vendor/pdfjs/pdf.worker.min.mjs'}return PDFJS}
+const loadScript=src=>new Promise((ok,no)=>{if(document.querySelector(`script[src="${src}"]`))return ok();const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('PACT couldn’t load its text reader. Reload and try again.'));document.head.appendChild(s)});
+async function ocrWorker(){await loadScript('/vendor/tesseract/tesseract.min.js');
+  return Tesseract.createWorker('eng',1,{workerPath:'/vendor/tesseract/worker.min.js',corePath:'/vendor/tesseract-core',langPath:'/vendor/tessdata',gzip:true})}
+const OCR_SURE=75;
+const ocrNote=R=>` Read from ${R.pages} PDF page${R.pages===1?'':'s'}${R.ocrPages?`, ${R.ocrPages} of them scanned and read with OCR. ${R.low?`${R.low} word${R.low===1?'':'s'} OCR wasn’t sure of ${R.low===1?'is':'are'} underlined for the proofreader. `:''}Proofread every article against the signed copy; a second check is suggested`:'. The PDF becomes the signed copy unless you choose another'}.`; // below this confidence (0-100) a word is underlined for the proofreader
+// pdf.js text items into lines, top to bottom
+function pdfLines(items,ph){const L=[];
+  for(const it of items){if(!it.str||!it.str.trim())continue;const x=it.transform[4],y=it.transform[5],h=Math.abs(it.transform[3])||it.height||10;
+    const l=L.find(z=>Math.abs(z.y-y)<Math.max(2,h*0.4));if(l){l.parts.push({x,s:it.str});l.h=Math.max(l.h,h)}else L.push({y,h,parts:[{x,s:it.str}]})}
+  return L.sort((a,b)=>b.y-a.y).map(l=>{l.parts.sort((a,b)=>a.x-b.x);let t='';l.parts.forEach((p,i)=>{t+=(i&&!/\s$/.test(t)&&!/^\s/.test(p.s)?' ':'')+p.s});
+    return{text:t.replace(/\s+/g,' ').trim(),top:ph-l.y,h:l.h,x:l.parts[0].x,low:[]}})}
+async function agrReadPDF(buf,say){
+  const P=await pdfjsLib(),pdf=await P.getDocument({data:new Uint8Array(buf)}).promise,pages=[];let W=null,ocr=0;
+  try{for(let n=1;n<=pdf.numPages;n++){const pg=await pdf.getPage(n),vp1=pg.getViewport({scale:1});
+    let lines=pdfLines((await pg.getTextContent()).items,vp1.height);
+    if(lines.map(l=>l.text).join('').replace(/\s/g,'').length<40){// a scanned page
+      say(`Reading page ${n} of ${pdf.numPages} with OCR…`);if(!W)W=await ocrWorker();
+      const sc=2.2,vp=pg.getViewport({scale:sc}),cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;
+      await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
+      const {data}=await W.recognize(cv,{},{blocks:true});lines=[];
+      (data.blocks||[]).forEach(b=>(b.paragraphs||[]).forEach(p=>(p.lines||[]).forEach(l=>{const t=(l.text||'').replace(/\s+/g,' ').trim();if(!t)return;
+        lines.push({text:t,top:l.bbox.y0/sc,h:(l.bbox.y1-l.bbox.y0)/sc,x:l.bbox.x0/sc,low:(l.words||[]).filter(w=>w.confidence<OCR_SURE&&/\w/.test(w.text)).map(w=>w.text.replace(/^[^\w]+|[^\w]+$/g,''))})})));
+      ocr++}else say(`Reading page ${n} of ${pdf.numPages}…`);
+    pages.push({n,lines,height:vp1.height})}}
+  finally{if(W)await W.terminate()}
+  return{...agrFromLines(pages),ocrPages:ocr,pages:pdf.numPages}}
+// Lines into articles: running headers, footers and page numbers dropped; lines joined into paragraphs.
+function agrFromLines(pages){
+  const key=t=>t.toLowerCase().replace(/\d+/g,'#').replace(/\s+/g,' ').trim(),edge=[],cnt=new Map();
+  pages.forEach(p=>{const L=p.lines;[...L.slice(0,2),...L.slice(-2)].forEach(l=>{const k=key(l.text);cnt.set(k,(cnt.get(k)||0)+1)})});
+  const rep=new Set([...cnt].filter(([k,n])=>n>=Math.max(2,pages.length*0.4)).map(([k])=>k));
+  const ART=/^\s*article\s+([0-9]+[A-Za-z]?|[IVXLC]+)\b[\s.:\-–—]*(.*)$/i,APX=/^\s*appendix\s+([A-Z0-9]+)\b[\s.:\-–—]*(.*)$/i,SEC=/^\s*(?:section|sec\.)\s+([0-9]+(?:\.[0-9]+)*[A-Za-z]?)\b[\s.:\-–—]*(.*)$/i;
+  const NUM=/^(\d+(?:\.\d+)+)\.?\s+(.*)$/,LET=/^(\(?[A-Za-z]\)|[A-Za-z]\.|\(?(?:i{1,3}|iv|vi{0,3}|ix|x)\)|\(\d+\))\s+(.*)$/;
+  const isHead=t=>t.length<120&&t===t.toUpperCase()&&/[A-Z]/.test(t)&&(ART.test(t)||APX.test(t));
+  // paragraphs
+  const paras=[];let cur=null,gaps=[];
+  pages.forEach(p=>p.lines.forEach((l,i)=>{if(i)gaps.push(l.top-p.lines[i-1].top)}));
+  const step=gaps.length?gaps.sort((a,b)=>a-b)[Math.floor(gaps.length/2)]:14;
+  pages.forEach(p=>{let prev=null;const maxX=Math.max(...p.lines.map(l=>l.x+l.text.length*5.2),400);
+    p.lines.forEach(l=>{const t=l.text;
+      if(rep.has(key(t))||/^(page\s*)?\d+(\s*of\s*\d+)?$/i.test(t)){return}
+      const head=isHead(t),num=!head&&(NUM.test(t)||LET.test(t)||SEC.test(t)),gap=prev?l.top-prev.top>step*1.35:true;
+      const ended=cur&&/[.:;]\s*$/.test(cur.text)&&prev&&(prev.x+prev.text.length*5.2)<maxX*0.8;
+      // a line that moves back left of the line before starts a paragraph (hanging indents); a sentence
+      // that ended there, followed by a gap, does too
+      const left=prev&&l.x<prev.x-8&&/[.:;]\s*$/.test(cur?cur.text:'');
+      if(!cur||head||num||cur.head||left||(gap&&ended)||(gap&&!cur.text)){cur={text:t,head,low:[...l.low],page:p.n};paras.push(cur)}
+      else{cur.text=/[a-z]-$/.test(cur.text)&&/^[a-z]/.test(t)?cur.text.slice(0,-1)+t:cur.text+' '+t;cur.low.push(...l.low)}
+      prev=l})});
+  // articles
+  const secs=[],skipped={front:0,toc:0,empty:0};let sec=null,sub=null,last=null,stack=[];
+  const newSub=(title,num)=>{sub={id:uid(),num:num||'',title:title||'',by:'',date:'',restricted:false,blocks:[]};sec.subs.push(sub);last=null;stack=[]};
+  const lowOf=p=>{const u=[...new Set(p.low.filter(w=>w&&w.length>1))].slice(0,60);return u.length?{ocr_low:u}:{}};
+  let prevNum='';
+  const nmNext=n=>{const x=n.split('.').map(Number),o=[[...x,1].join('.')];for(let i=x.length-1;i>=1;i--)o.push([...x.slice(0,i),x[i]+1].join('.'));return o};
+  const nmOk=n=>nmNext(prevNum).includes(n)||n.split('.')[0]!==prevNum.split('.')[0];
+  for(const p of paras){const t=p.text.trim();
+    if(p.head){prevNum='';const m=ART.exec(t),a=!m&&APX.exec(t);sec={id:uid(),num:m?m[1]:a[1],kind:a?'appendix':'article',title:(m?m[2]:a[2]).trim(),restricted:false,subs:[]};secs.push(sec);sub=null;continue}
+    if(!sec){skipped.front++;continue}
+    const sm=SEC.exec(t);if(sm&&sm[2].length<100&&!/[.;]$/.test(sm[2])){newSub(sm[2],sm[1]);continue}
+    if(!sub)newSub('','');
+    const nm=NUM.exec(t),lm=!nm&&LET.exec(t);
+    // OCR sometimes drops a dot (4.4.2.2 read as 4.42.2): if the digits match the number that
+    // should come next, use that number
+    if(nm&&prevNum&&!nmOk(nm[1])){const want=nmNext(prevNum).find(c=>c.replace(/\./g,'')===nm[1].replace(/\./g,''));if(want)nm[1]=want}
+    if(nm)prevNum=nm[1];
+    if(nm){const depth=nm[1].split('.').length-2;
+      if(depth<=0||!last){last={id:uid(),type:'p',text:nm[2],num:nm[1],items:[],...lowOf(p)};sub.blocks.push(last);stack=[last];continue}
+      const it={id:uid(),text:nm[2],num:nm[1],items:[],...lowOf(p)},par=stack[Math.min(depth,stack.length)-1]||last;par.items.push(it);stack=stack.slice(0,depth);stack[depth]=it;continue}
+    if(lm&&last){const it={id:uid(),text:lm[2],num:lm[1],items:[],...lowOf(p)},par=stack[stack.length-1]||last;(par.items=par.items||[]).push(it);continue}
+    last={id:uid(),type:'p',text:t,items:[],...lowOf(p)};sub.blocks.push(last);stack=[last]}
+  return{secs,skipped,low:paras.reduce((n,p)=>n+p.low.length,0)}}
 /* ----- RM-39.6 amendments to agreements (MOUs, side letters) ----- */
 // In effect on the day being read (today, or the date chosen with On a date…)
 const amDay=()=>SRV&&SRV.on&&SRV.on.date||todayISO();
@@ -2222,11 +2305,14 @@ function amDialog(a){const id=SRV.doc.id,A=AGR(),ed=!!a;
     try{await api('DELETE',`/api/agreements/${id}/amendments/${a.id}`,{reason:why});closeGen();await openDoc(id,{view:'published'});agrDialog()}catch(x){$('#eAm').textContent=x.message}}}
 /* ----- RM-39.9 to 39.11: new signed versions of an agreement ----- */
 // Read a Word, exchange or BargainFlow file into articles (shared by bringing one in and new versions).
-async function agrReadFile(from,x,U){
+async function agrReadFile(from,x,U,say){
+  if(from==='pdf'){const R=await agrReadPDF(await x.arrayBuffer(),say||(()=>{}));if(!R.secs.length)throw new Error('No articles were found in that PDF. Each article should start with a heading like “ARTICLE 12 BULLETIN BOARDS”.');
+    return{IN:{source:R.ocrPages?'scan':'pdf',secs:R.secs,skipped:R.skipped,ocr:R},PDF:{file:x}}}
   if(from==='json'||from==='bf'){const raw=JSON.parse(await x.text()),j=agrFromJSON(raw,U);
     return{IN:{...j,source:from==='bf'||/bargainflow/i.test(j.produced_by)?'electronic':'json',fp:await agrFingerprints(raw)},PDF:j.pdf||null}}
   const D=await importAgreementDocx(await x.arrayBuffer());return{IN:{source:'electronic',secs:D.secs,skipped:D.skipped,numbered:D.numbered,joined:D.joined},PDF:null}}
 async function agrUpPDF(docId,file,PDF){let fd=null;
+  if(!file&&PDF&&PDF.file)file=PDF.file; // the PDF it was read from is the signed copy unless another is chosen
   if(file){fd=new FormData();fd.append('file',file)}else if(PDF&&PDF.data_base64){const b=Uint8Array.from(atob(PDF.data_base64),c=>c.charCodeAt(0));fd=new FormData();fd.append('file',new Blob([b],{type:'application/pdf'}),PDF.name||'signed.pdf')}
   if(!fd)return null;const up=await fetch(`/api/docs/${docId}/files`,{method:'POST',headers:{'X-PACT':'1'},body:fd,credentials:'same-origin'}).then(x=>x.json());if(!up.id)throw new Error(up.error||'The signed PDF couldn’t be uploaded.');return up.id}
 // 39.9 / 39.10: load a new signed version, as a full agreement or a reopener
@@ -2237,8 +2323,8 @@ async function agrLoadDialog(){const U=await api('GET','/api/unions'),id=SRV.doc
         <label class="chk"><input type="radio" name="kind" value="reopener" checked> <span><b>A reopener.</b> Only some articles or numbered parts were reopened. PACT compares only those, and keeps every other article exactly as proofread, whatever the file shows there.</span></label>
         <label id="agReo">Reopened articles or parts<input name="reo" placeholder="For example: 19, 21.3, Appendix B"></label>
         <label class="chk"><input type="radio" name="kind" value="full"> <span><b>The full agreement.</b> Every article is compared. An article missing from the file is shown, so you can say whether it was really removed or just didn’t come through.</span></label></fieldset>
-      <label>From<select name="from"><option value="docx">The Word file (.docx)</option><option value="json">An agreement exchange file (.json)</option><option value="bf">From BargainFlow (.json)</option></select></label>
-      <label>File<input type="file" name="file" accept=".docx,.json,application/json,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required></label><div id="agLOut"></div>
+      <label>From<select name="from"><option value="docx">The Word file (.docx)</option><option value="pdf">A PDF or a scan (.pdf)</option><option value="json">An agreement exchange file (.json)</option><option value="bf">From BargainFlow (.json)</option></select></label>
+      <label>File<input type="file" name="file" accept=".docx,.pdf,.json,application/pdf,application/json,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required></label><div id="agLOut"></div>
       <div class="row2"><label>Name of this version<input name="name" required maxlength="120" placeholder="2026 reopener"></label><label>Signed on<input type="date" name="signed"></label></div>
       <div class="row2"><label>Takes effect on<input type="date" name="eff"></label><span class="sub2" style="align-self:end">Leave empty to use the signing date. Until then, readers see the current version.</span></div>
       <details><summary>The term changes too</summary><div class="row2"><label>Term starts<input type="date" name="ts" value="${esc(A.term_start||'')}"></label><label>Term ends<input type="date" name="te" value="${esc(A.term_end||'')}"></label></div></details>
@@ -2249,8 +2335,8 @@ async function agrLoadDialog(){const U=await api('GET','/api/unions'),id=SRV.doc
   f.querySelectorAll('[name=kind]').forEach(r=>r.onchange=()=>{$('#agReo').hidden=f.kind.value!=='reopener'});
   f.from.onchange=()=>{f.file.value='';IN=null;$('#agLOut').innerHTML=''};
   f.file.onchange=async()=>{const x=f.file.files[0];IN=null;PDF=null;$('#eAgL').textContent='';$('#agLOut').innerHTML='';if(!x)return;
-    try{({IN,PDF}=await agrReadFile(f.from.value,x,U));if(IN.version_name&&!f.name.value)f.name.value=IN.version_name;if(IN.signed_on&&!f.signed.value)f.signed.value=IN.signed_on;
-      $('#agLOut').innerHTML=`<p class="ok">${IN.secs.length} part${IN.secs.length===1?'':'s'} found in the file.${IN.fp&&IN.fp.checked?` Fingerprints match for ${IN.fp.match} of ${IN.fp.checked}.`:''}</p>`}catch(er){$('#eAgL').textContent=er.message||'PACT couldn’t read that file.'}};
+    try{({IN,PDF}=await agrReadFile(f.from.value,x,U,t=>{$('#agLOut').innerHTML=`<p class="sub2">${esc(t)}</p>`}));if(IN.source==='scan')f.second.checked=true;if(IN.version_name&&!f.name.value)f.name.value=IN.version_name;if(IN.signed_on&&!f.signed.value)f.signed.value=IN.signed_on;
+      $('#agLOut').innerHTML=`<p class="ok">${IN.secs.length} part${IN.secs.length===1?'':'s'} found in the file.${IN.ocr?ocrNote(IN.ocr):''}${IN.fp&&IN.fp.checked?` Fingerprints match for ${IN.fp.match} of ${IN.fp.checked}.`:''}</p>`}catch(er){$('#eAgL').textContent=er.message||'PACT couldn’t read that file.'}};
   f.onsubmit=async e=>{e.preventDefault();if(!IN){$('#eAgL').textContent='Choose the file first.';return}
     try{const sf=await agrUpPDF(id,f.pdf.files[0],PDF);
       await api('POST',`/api/agreements/${id}/loads`,{kind:f.kind.value,reopened:f.reo.value,name:f.name.value,signed_on:f.signed.value,effective_on:f.eff.value,term_start:f.ts.value,term_end:f.te.value,source:IN.source,second_check:f.second.checked,signed_file:sf,content:{secs:IN.secs}});
@@ -2259,8 +2345,9 @@ async function agrLoadDialog(){const U=await api('GET','/api/unions'),id=SRV.doc
 async function agrLoadView(){const id=SRV.doc.id;let L;try{L=await api('GET',`/api/agreements/${id}/loads/current`)}catch(x){alertBar(x.message);return}
   if(!L){barNote('Nothing is being reviewed.');return}
   const all=L.articles.flatMap(a=>a.diffs),done=all.filter(d=>L.decisions[d.key]).length,rev=L.state==='reviewing';
+  const lw=(d,txt)=>{if(!d.low||!d.low.length)return null;OCRL=new Map([['x',d.low]]);const h=ocrMarks(txt||'','x');OCRL=null;return h};
   const dl=d=>{const x=L.decisions[d.key];return x?`<span class="tag ${x.d==='reject'?'':'ok'}">${x.d==='accept'?'Accepted':x.d==='edit'?'Changed, then accepted':'Rejected: import error'}</span> <span class="mut13">${esc(x.by)}</span>${rev?` <button class="lnk" data-ld="undo" data-k="${esc(d.key)}">Undo</button>`:''}`:''};
-  const show=d=>d.op==='changed'?`<div class="ldold"><span class="mut13">Proofread copy</span><div>${fmt(d.old||'')}</div></div><div class="ldnew"><span class="mut13">The new file</span><div>${marked(wdiff(d.old||'',d.new||'').raw)}</div></div>`
+  const show=d=>d.op==='changed'?`<div class="ldold"><span class="mut13">Proofread copy</span><div>${fmt(d.old||'')}</div></div><div class="ldnew"><span class="mut13">The new file</span><div>${lw(d,d.new)||marked(wdiff(d.old||'',d.new||'').raw)}</div></div>`
     :d.op==='added'?`<div class="ldnew"><span class="mut13">Only in the new file</span><div><mark class="chw">${fmt(d.new||'')}</mark></div></div>`
     :d.op==='removed'?`<div class="ldold"><span class="mut13">Not in the new file</span><div><s>${fmt(d.old||'')}</s></div></div>`
     :d.op==='newart'?`<div class="ldnew"><span class="mut13">A new article in the file</span><div class="pre"><mark class="chw">${esc(d.new||'')}</mark></div></div>`
@@ -2272,7 +2359,7 @@ async function agrLoadView(){const id=SRV.doc.id;let L;try{L=await api('GET',`/a
     ${L.state_note?`<p class="snote bad">Sent back: ${esc(L.state_note)}</p>`:''}${L.state==='confirming'?`<p class="snote">Waiting for someone else to confirm ${esc(L.finished_by)}’s decisions.</p>`:''}
     <p><b>${done} of ${all.length} difference${all.length===1?'':'s'} decided.</b> ${rev&&all.length>done&&done>0?'<button data-ld="all">Accept all remaining</button>':''}</p></div>
     ${L.articles.map(a=>`<div class="box ldcard"><div class="ldah"><b>${esc(a.name)}</b> <span class="tag">${a.status==='new'?'New':a.status==='removed'?(L.kind==='full'?'Not in the file':'Removed'):'Changed'}</span>${rev&&a.diffs.some(d=>!L.decisions[d.key])&&a.diffs.length>1?` <button class="lnk" data-ld="art" data-a="${esc(a.key)}">Accept all in this article</button>`:''}</div>
-      ${a.diffs.map(d=>`<div class="lddiff${L.decisions[d.key]?' done':''}" id="ld-${esc(d.key.replace(/[^\w-]/g,'_'))}">${d.label&&d.op!=='newart'&&d.op!=='delart'?`<div class="mut13">${esc(d.label)}</div>`:''}${show(d)}<div class="ldbtn">${dl(d)}${btns(d)}</div></div>`).join('')}</div>`).join('')||'<p>No differences: every compared article matches the proofread copy.</p>'}
+      ${a.diffs.map(d=>`<div class="lddiff${L.decisions[d.key]?' done':''}" id="ld-${esc(d.key.replace(/[^\w-]/g,'_'))}">${d.low&&d.low.length?`<div><span class="tag warn">Check closely</span> <span class="mut13">OCR wasn’t sure of ${d.low.map(w=>`“${esc(w)}”`).join(', ')}</span></div>`:''}${d.label&&d.op!=='newart'&&d.op!=='delart'?`<div class="mut13">${esc(d.label)}</div>`:''}${show(d)}<div class="ldbtn">${dl(d)}${btns(d)}</div></div>`).join('')}</div>`).join('')||'<p>No differences: every compared article matches the proofread copy.</p>'}
     ${L.outside.length?`<details class="box"><summary><b>Differences outside the reopened articles (ignored)</b> <span class="mut13">${L.outside.length}</span></summary><p class="sub2">The file differs here, but these weren’t reopened, so the differences can only be import errors and the proofread text stays. If something here was in fact changed, bring it into this version on purpose (recorded).</p>
       ${L.outside.map(o=>`<div class="ldah">${esc(o.name)} <span class="mut13">${o.what==='new'?'new in the file':`${o.count} difference${o.count===1?'':'s'}${o.what==='changed'?'':' '+o.what}`}</span>${rev?` <button class="lnk" data-ld="bring" data-a="${esc(o.key)}">Bring into this version</button>`:''}</div>`).join('')}</details>`:''}
     ${L.log.length?`<details><summary>Decisions so far</summary><ul class="mut13">${L.log.slice().reverse().map(x=>`<li>${esc(x.what)} · ${esc(x.by)}, ${esc(fmtDate(day(x.at)))}</li>`).join('')}</ul></details>`:''}

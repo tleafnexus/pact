@@ -2365,6 +2365,14 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
 });
 // Paged.js lays out real printed pages (RM-15/16). Served from PACT itself, never an outside site.
 app.get('/vendor/paged.js', (req, res) => { res.setHeader('Cache-Control', 'public, max-age=86400'); res.sendFile(path.join(__dirname, '..', 'node_modules', 'pagedjs', 'dist', 'paged.js')); });
+// RM-39.2: the PDF reader and OCR run in the browser, from PACT itself (no outside sites)
+const nm = p => path.join(__dirname, '..', 'node_modules', p);
+app.use('/vendor/pdfjs', express.static(nm('pdfjs-dist/build'), { maxAge: '7d' }));
+app.use('/vendor/tesseract', express.static(nm('tesseract.js/dist'), { maxAge: '7d' }));
+// the engine version that tesseract.js itself asks for, wherever npm put it
+const coreDir = path.dirname(require.resolve('tesseract.js-core/package.json', { paths: [nm('tesseract.js')] }));
+app.use('/vendor/tesseract-core', express.static(coreDir, { maxAge: '7d' }));
+app.use('/vendor/tessdata', express.static(nm('@tesseract.js-data/eng/4.0.0_best_int'), { maxAge: '30d' }));
 app.use(express.static(path.join(__dirname, '..', 'public'), { index: 'index.html', maxAge: 0 }));
 
 if (require.main === module) {

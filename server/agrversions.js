@@ -138,13 +138,22 @@ function compare(cur, inc, kind, reopened) {
 }
 
 // What the reviewer sees for each difference.
+// Words OCR wasn't sure of in a difference's new text (RM-39.11: checked first).
+function lowOf(o) {
+  if (o.op === 'newart') return [...new Set(units(o.new).flatMap(u => u.node.ocr_low || []))];
+  const u = o.new; if (!u || !u.node || !u.node.ocr_low) return [];
+  return u.node.ocr_low.filter(w => (u.text || '').includes(w));
+}
 function view(cmp) {
-  return cmp.arts.filter(a => a.status !== 'same').map(a => ({ key: a.key, sec_id: a.sec_id || null, name: a.name, status: a.status,
+  const V = cmp.arts.filter(a => a.status !== 'same').map(a => ({ key: a.key, sec_id: a.sec_id || null, name: a.name, status: a.status,
     diffs: a.ops.map((o, i) => ({ i, o })).filter(x => x.o.op !== 'same').map(({ i, o }) => ({
       key: `${a.key}#${i}`, op: o.op, kind: o.op === 'newart' || o.op === 'delart' ? 'article' : (o.new || o.old).k,
       label: o.op === 'newart' ? `New: ${partName(o.new)}${o.new.title ? '. ' + o.new.title : ''}` : o.op === 'delart' ? `Not in the file: ${partName(o.old)}${o.old.title ? '. ' + o.old.title : ''}` : ((o.new || o.old).num || ''),
       old: o.op === 'newart' ? null : o.op === 'delart' ? units(o.old).map(u => u.text).filter(Boolean).join('\n') : o.old ? o.old.text : null,
-      new: o.op === 'delart' ? null : o.op === 'newart' ? units(o.new).map(u => u.text).filter(Boolean).join('\n') : o.new ? o.new.text : null })) }));
+      new: o.op === 'delart' ? null : o.op === 'newart' ? units(o.new).map(u => u.text).filter(Boolean).join('\n') : o.new ? o.new.text : null, low: lowOf(o) })) }));
+  // differences touching words OCR wasn't sure of come first, in each article and across them
+  V.forEach(a => { a.low = a.diffs.some(d => d.low.length); a.diffs.sort((x, y) => (y.low.length ? 1 : 0) - (x.low.length ? 1 : 0)); });
+  return V.sort((x, y) => (y.low ? 1 : 0) - (x.low ? 1 : 0));
 }
 
 // The new version, from the decisions.
@@ -242,7 +251,7 @@ function mount(app, H) {
     let cmp;
     try { cmp = compare(await current(doc), incoming, kind, reopened); } catch (e) { fail(e.status || 400, e.message); }
     const [id] = (await db('agr_loads').insert({ doc_id: doc.id, kind, name, signed_on: b.signed_on || null, effective_on: b.effective_on || b.signed_on || null, term_start: b.term_start || null, term_end: b.term_end || null,
-      reopened: JSON.stringify(reopened), source: ['electronic', 'scan', 'json'].includes(b.source) ? b.source : 'electronic', incoming: JSON.stringify(incoming), cmp: JSON.stringify(cmp), decisions: '{}', log: '[]',
+      reopened: JSON.stringify(reopened), source: ['electronic', 'scan', 'json', 'pdf'].includes(b.source) ? b.source : 'electronic', incoming: JSON.stringify(incoming), cmp: JSON.stringify(cmp), decisions: '{}', log: '[]',
       second_check: !!b.second_check, signed_file: b.signed_file || null, state: 'reviewing', created_by: req.user.id, created_name: req.user.name, created_at: now() })).map(r => r.id ?? r);
     await audit(req, doc.dept_id, 'agreement.load', `doc:${doc.id}`, { load: id, kind, name, reopened: reopened.map(r => r.label), differences: view(cmp).reduce((n, a) => n + a.diffs.length, 0) });
     res.json({ id });
