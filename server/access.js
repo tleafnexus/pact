@@ -24,6 +24,7 @@
 const { db } = require('./db');
 
 const { ALL } = require('./perms');
+const { practiceMap } = require('./practice');
 // Today's date in the server's time zone (TZ, e.g. America/Denver in docker-compose.yml), so
 // effective dates change over at local midnight and match the date people see in their browser.
 const today = () => { const t = new Date(), p = n => String(n).padStart(2, '0'); return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`; };
@@ -67,6 +68,9 @@ async function makeCtx(user, opts = {}) {
   (await db('member_roles').where({ user_id: user.id })).forEach(m => give(m.dept_id, m.role_id, null));
   ctx.groups = (await db('group_members').where({ user_id: user.id }).select('group_id')).map(r => r.group_id);
   if (ctx.groups.length) (await db('group_roles').whereIn('group_id', ctx.groups)).forEach(g => give(g.dept_id, g.role_id, g.group_id));
+  // RM-48.4: a practice department can mirror a real one: the roles held there count here too
+  ctx.practice = await practiceMap();
+  for (const p of ctx.practice.values()) if (p.practice_of && ctx.roleIds[p.practice_of]) [...ctx.roleIds[p.practice_of]].forEach(r => give(p.id, r, null));
   (await db('grants').where({ user_id: user.id, revoked: false }).andWhere('expires_on', '>=', today()))
     .forEach(g => { if (ctx.grants[g.dept_id] !== 'restricted') ctx.grants[g.dept_id] = g.scope; });
   const t = today();
@@ -167,6 +171,14 @@ function docAccess(ctx, doc) {
       readPublished: !!doc.published_version, seeRestricted: true });
     acc.correct = can(ctx, doc.dept_id, 'correct');
     acc.delete = acc.delete || acc.correct; // those who bring agreements in can also remove one brought in by mistake
+  }
+  // RM-48: a practice document is only for people with a role in its practice department (their own,
+  // a group's, a mirrored one, or a role on the document): not site admins as such, not readers of
+  // documents published to everyone, not access grants. It never shows in anyone else's lists.
+  acc.practice = !!(ctx.practice && ctx.practice.has(doc.dept_id));
+  if (acc.practice && !((ctx.roleIds[doc.dept_id] || []).length) && !docRole) {
+    for (const k of Object.keys(acc)) if (typeof acc[k] === 'boolean') acc[k] = false;
+    Object.assign(acc, { grant: null, expert: null, onlySubs: null, allowSubs: new Set(), perms: new Set(), delegatedFor: [], practice: true });
   }
   // An archived document is read-only: no drafts, change drafts, suggestions, reviews, approvals or memos.
   if (doc.archived_at) {

@@ -108,6 +108,18 @@ async function notify(userIds, opts) {
     const doc = opts.doc_id ? await db('docs').join('departments', 'departments.id', 'docs.dept_id').where('docs.id', opts.doc_id).first('docs.title', 'departments.code').catch(() => null) : null;
     title = cfg.noticeTitle(opts.kind, { default: opts.title, doc: doc ? doc.title : '', dept: doc ? doc.code : '' });
   }
+  // RM-48: notices about a practice document say so, and only reach people who can see it
+  if (opts.doc_id) {
+    const d = await db('docs').where({ id: opts.doc_id }).first().catch(() => null);
+    const PM = d ? await require('./practice').practiceMap() : null;
+    if (d && PM.has(d.dept_id)) {
+      title = `Practice: ${title}`;
+      const keep = [];
+      for (const id of ids) { const u = await db('users').where({ id }).first(); if (u && docAccess(await makeCtx(u), d).any) keep.push(id); }
+      ids.length = 0; ids.push(...keep);
+      if (!ids.length) return;
+    }
+  }
   opts = { ...opts, title };
   const users = await db('users').whereIn('id', ids).select('id', 'notify', 'email', 'personal_email', 'active');
   const mail = await mailSettings();
@@ -184,8 +196,10 @@ async function deptMembers(deptId, perm, without) {
   const R = await roleMap();
   const per = new Map();
   const add = (uid, roleId) => { const r = R.get(roleId); if (r) { const s = per.get(uid) || new Set(); r.set.forEach(x => s.add(x)); per.set(uid, s); } };
-  (await db('member_roles').where({ dept_id: deptId })).forEach(m => add(m.user_id, m.role_id));
-  const gr = await db('group_roles').where({ dept_id: deptId });
+  // RM-48.4: a practice department mirroring a real one counts that department's roles too
+  const pm = (await require('./practice').practiceMap()).get(Number(deptId)), from = pm && pm.practice_of ? [deptId, pm.practice_of] : [deptId];
+  (await db('member_roles').whereIn('dept_id', from)).forEach(m => add(m.user_id, m.role_id));
+  const gr = await db('group_roles').whereIn('dept_id', from);
   if (gr.length) (await db('group_members').whereIn('group_id', gr.map(g => g.group_id))).forEach(m => gr.filter(g => g.group_id === m.group_id).forEach(g => add(m.user_id, g.role_id)));
   const ids = [...per].filter(([, s]) => s.has(perm) && !(without && s.has(without))).map(([id]) => id);
   if (!ids.length) return [];

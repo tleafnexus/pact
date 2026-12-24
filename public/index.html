@@ -368,6 +368,10 @@ mark.chw .pic img{outline:4px solid #d9d9d9}
 body.chgmode #outline .grip,body.chgmode [data-act=addsec]{display:none}
 .cfl{display:grid;grid-template-columns:1fr 1fr;gap:12px}.cfl>div{border:1px solid var(--line);border-radius:8px;padding:10px;max-height:46vh;overflow:auto;font-size:14px}.cfl h4{margin:0 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)}
 .cdl li{margin:0 0 10px}.cdl .m{font-size:13px;color:var(--mut)}.subpick{max-height:40vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px}.subpick .ps{font-weight:650;margin:8px 0 2px}
+.snote.pracban{background:var(--warnl);color:var(--warnt);border:1px solid color-mix(in srgb,var(--warnt) 35%,transparent);border-radius:6px;padding:6px 10px}
+body.practice .pagedjs_page{position:relative}
+body.practice .pagedjs_page::after,body.practice #pages .page::after{content:'PRACTICE COPY — NOT AN OFFICIAL DOCUMENT';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-35deg);font:700 34px/1.1 system-ui,sans-serif;letter-spacing:.04em;color:rgba(180,40,40,.16);white-space:nowrap;pointer-events:none;z-index:5}
+body.practice #pages .page{position:relative}
 .secsend{margin:-4px 0 14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sentn{display:block}.sentn button{margin-left:6px}.subpick label{display:flex;gap:8px;align-items:baseline;padding:2px 0;font-size:14px}.subpick .busy{color:var(--mut)}
 .hx{cursor:pointer}.hx:hover{text-decoration:underline dotted}
 .page.cover{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;min-height:900px;gap:18px}
@@ -1928,14 +1932,45 @@ function setTheme(t,save=true){const r=document.documentElement;if(t)r.dataset.t
 document.addEventListener('click',e=>{if(e.target.closest('#bTheme,[data-theme-btn]')){const i=THEMES.indexOf(curTheme());setTheme(THEMES[(i+1)%3])}});
 setTimeout(()=>setTheme(curTheme(),false));
 // Site admins: rename a department and set which unions represent its employees.
-function deptEditDialog(d,UL){gen(`<h2>Edit ${esc(d.code)}</h2><form class="form" id="fDE"><div class="row2"><label>Code<input name="code" required maxlength="20" value="${esc(d.code)}" style="max-width:140px"></label><label style="flex:1">Name<input name="name" required maxlength="200" value="${esc(d.name)}"></label></div>
+function deptEditDialog(d,UL){const M=(ME.depts||[]).find(x=>x.id===d.id)||{},real=(ME.depts||[]).filter(x=>!x.practice&&x.id!==d.id);
+  gen(`<h2>Edit ${esc(d.code)}</h2><form class="form" id="fDE"><div class="row2"><label>Code<input name="code" required maxlength="20" value="${esc(d.code)}" style="max-width:140px"></label><label style="flex:1">Name<input name="name" required maxlength="200" value="${esc(d.name)}"></label></div>
     <div><b>Unions that represent its employees</b><div class="lun" style="margin-top:4px">${UL.filter(u=>!u.retired||d.union_ids.includes(u.id)).map(u=>`<label class="chk"><input type="checkbox" data-de="${u.id}"${d.union_ids.includes(u.id)?' checked':''}> <span>${esc(u.name)}${u.code?` (${esc(u.code)})`:''}${u.retired?' <span class="tag">Retired</span>':''}</span></label>`).join('')}</div></div>
-    <label class="chk"><input type="checkbox" name="on"${d.on?' checked':''}> <span><b>Union shop reminders and question</b>: remind about meet and confer and ask when publishing. Have the wording checked by labor relations or HR first; the department’s admins can reword it in Admin → Documents → Union shop.</span></label>
+    <label class="chk${M.practice?' hidden':''}" id="deUnion"><input type="checkbox" name="on"${d.on?' checked':''}> <span><b>Union shop reminders and question</b>: remind about meet and confer and ask when publishing. Have the wording checked by labor relations or HR first; the department’s admins can reword it in Admin → Documents → Union shop.</span></label>
+    <fieldset class="box" style="margin:0"><label class="chk"><input type="checkbox" name="practice"${M.practice?' checked':''}> <span><b>Practice department</b>: for learning PACT. Everything in it is sample material, not a county record. Only people with a role here see its documents; pages show a Practice banner and printed copies a watermark. Only a new or empty department can become one.</span></label>
+      <div id="dePr"${M.practice?'':' hidden'}><label>Give everyone the roles they hold in<select name="of"><option value="">No department (assign roles here only)</option>${real.map(x=>`<option value="${x.id}"${M.practice_of===x.id?' selected':''}>${esc(x.code)}: ${esc(x.name)}</option>`).join('')}</select></label>
+      <p class="sub2" style="margin:2px 0 8px">Kept in step automatically. Roles given here add to those, so a trainee can be an approver here and a viewer for real.</p>
+      <label>Clear documents untouched for this many days<input name="days" type="number" min="1" max="3650" value="${M.practice_clean_days||''}" placeholder="Keep until a reset" style="max-width:200px"></label></div></fieldset>
     <div class="err" id="eDE"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Save</button></div></form>`);
   $('#fDE').onsubmit=async e=>{e.preventDefault();const f=e.target;try{
     if(f.code.value!==d.code||f.name.value!==d.name)await api('PUT',`/api/admin/depts/${d.id}`,{code:f.code.value,name:f.name.value});
-    await api('PUT',`/api/depts/${d.id}/union`,{union_ids:[...f.querySelectorAll('[data-de]:checked')].map(x=>+x.dataset.de),on:f.on.checked});
-    ME=await api('GET','/api/me');closeGen();viewAdmin()}catch(x){$('#eDE').textContent=x.message}}}
+    if(f.practice.checked!==!!M.practice||f.practice.checked&&((+f.of.value||null)!==(M.practice_of||null)||(+f.days.value||null)!==(M.practice_clean_days||null)))
+      await api('PUT',`/api/admin/depts/${d.id}/practice`,{practice:f.practice.checked,practice_of:+f.of.value||null,clean_days:f.days.value});
+    if(!f.practice.checked)await api('PUT',`/api/depts/${d.id}/union`,{union_ids:[...f.querySelectorAll('[data-de]:checked')].map(x=>+x.dataset.de),on:f.on.checked});
+    ME=await api('GET','/api/me');closeGen();viewAdmin()}catch(x){$('#eDE').textContent=x.message}};
+  $('#fDE').practice.onchange=e=>{$('#dePr').hidden=!e.target.checked;$('#deUnion').classList.toggle('hidden',e.target.checked)}}
+// RM-48.5 / 48.6: practice copies, and getting practice work out to a real department
+const pracDepts=perm=>(ME&&ME.depts||[]).filter(x=>x.practice&&x.has_role&&x.perms.includes(perm));
+const realDepts=perm=>(ME&&ME.depts||[]).filter(x=>!x.practice&&x.perms.includes(perm));
+function pracCopyBtn(){if(!SRV||AGR())return'';const d=SRV.doc;
+  if(d.practice)return SRV.can.edit&&realDepts('edit').length?'<button id="dbReal" title="Start a fresh draft of this in a real department, for real approval">Copy to a real department…</button>':'';
+  return d.published_version&&pracDepts('edit').length?'<button id="dbPrac" title="Copy it into a practice department to try changes on it without touching the real one">Make a practice copy…</button>':''}
+function practiceCopyDialog(){const L=pracDepts('edit'),d=SRV.doc;
+  gen(`<h2>Make a practice copy of “${esc(d.title)}”?</h2><p>The published text becomes version 1 of a new document in a practice department, so people can try a change draft, reviews and approval on the real SOP without touching it.</p>
+    <ul class="sub2"><li>Department-only parts are left out.</li><li>The approval chain keeps its shape: approvers who aren’t in the practice department are replaced by you if you can approve there, or left out.</li><li>Nothing else comes along: no memos, people, reviews or acknowledgments.</li></ul>
+    <form class="form" id="fPc"><label>Practice department<select name="dept">${L.map(x=>`<option value="${x.id}">${esc(x.code)}: ${esc(x.name)}</option>`).join('')}</select></label><div class="err" id="ePc"></div>
+    <div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Make the copy</button></div></form>`);
+  $('#fPc').onsubmit=async e=>{e.preventDefault();try{const r=await api('POST',`/api/docs/${d.id}/practice-copy`,{dept_id:+e.target.dept.value});closeGen();await openDoc(r.id,{});
+    barNote(`Practice copy made.${r.dropped?` ${r.dropped} department-only subsection${r.dropped===1?' was':'s were'} left out.`:''}${r.replaced?` ${r.replaced} approver${r.replaced===1?'':'s'} in the chain ${r.chain?'were replaced or left out':'were left out, so it has no chain'}.`:''}`)}catch(x){$('#ePc').textContent=x.message}}}
+function copyRealDialog(){const L=realDepts('edit'),d=SRV.doc;
+  gen(`<h2>Copy “${esc(d.title)}” to a real department?</h2><p>Its current draft becomes a new draft there, which goes through real review and approval. Practice sign-offs, versions, approvals and acknowledgments don’t come along, so nothing looks approved that wasn’t.</p>
+    <form class="form" id="fCr"><label>Department<select name="dept">${L.map(x=>`<option value="${x.id}">${esc(x.code)}: ${esc(x.name)}</option>`).join('')}</select></label><label>Title<input name="title" maxlength="300" value="${esc(d.title)}"></label><div class="err" id="eCr"></div>
+    <div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Copy</button></div></form>`);
+  $('#fCr').onsubmit=async e=>{e.preventDefault();try{const r=await api('POST',`/api/docs/${d.id}/copy-to-real`,{dept_id:+e.target.dept.value,title:e.target.title.value});closeGen();await openDoc(r.id,{});barNote('Copied. This is a new draft in a real department; it needs real approval.')}catch(x){$('#eCr').textContent=x.message}}}
+// RM-48.7: reset a practice department between classes
+function practiceResetDialog(d){gen(`<h2>Reset ${esc(d.code)}?</h2><p>Every document in this practice department is removed for good, with its drafts, versions, memos and notices. Roles stay. This is logged.</p>
+  <p class="sub2">To keep something, open it first and choose <b>Copy to a real department</b>.</p><form class="form" id="fPR"><label>Type ${esc(d.code)} to confirm<input name="c" autocomplete="off" required></label><div class="err" id="ePR"></div>
+  <div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri danger">Remove every document</button></div></form>`);
+  $('#fPR').onsubmit=async e=>{e.preventDefault();try{const r=await api('POST',`/api/admin/depts/${d.id}/practice/reset`,{confirm:e.target.c.value});closeGen();await viewAdmin();$('#adm').insertAdjacentHTML('afterbegin',`<p class="reqnote" role="status">${esc(d.code)} is reset: ${r.removed} document${r.removed===1?'':'s'} removed.</p>`)}catch(x){$('#ePR').textContent=x.message}}}
 // RM-39.2: Word import for agreements. Unlike SOP import, the agreement's own numbering is kept exactly:
 // "ARTICLE 3 MANAGEMENT RIGHTS" is Article 3, and Word's automatic paragraph numbers (3.1, 3.1.1) are
 // worked out the way Word shows them and kept on each paragraph and item, so citations match the contract.
@@ -2320,6 +2355,7 @@ const canGrantAny=()=>ME&&ME.depts.some(d=>d.can_grant);
 const canLogoAny=()=>anyP('header');
 const plus1y=()=>addDays(today(),365);
 function showShell(html){
+  document.body.classList.remove('practice');
   $('#shell').innerHTML=html;$('#shell').classList.add('on');
   ['#bar','#notice','#docbar','#app','#pv'].forEach(x=>{const e=$(x);e.style.display='none'});
   document.title='PACT';window.scrollTo(0,0);
@@ -2529,11 +2565,12 @@ async function viewHome(){
   // RM-40: lists fold; your own departments start unfolded, the rest folded, and PACT remembers what you change
   const FO={...(ME.user.folds||{})},NEED=DB.needs||{};
   const folded=(dp,def)=>('d'+dp.id) in FO?FO['d'+dp.id]:def;
-  const mine=ME.depts.filter(d=>d.member).sort((a,b)=>(b.perms||[]).length-(a.perms||[]).length||a.code.localeCompare(b.code));
-  const granted=ME.depts.filter(d=>!mine.includes(d)&&d.grant);
-  const outside=ME.depts.filter(d=>!mine.includes(d)&&!d.grant);
+  // RM-48: practice departments only for people with a role there, after the real ones
+  const mine=ME.depts.filter(d=>d.member&&(!d.practice||d.has_role)).sort((a,b)=>(a.practice?1:0)-(b.practice?1:0)||(b.perms||[]).length-(a.perms||[]).length||a.code.localeCompare(b.code));
+  const granted=ME.depts.filter(d=>!mine.includes(d)&&d.grant&&!d.practice);
+  const outside=ME.depts.filter(d=>!mine.includes(d)&&!d.grant&&!d.practice);
   const deptBox=(dp,tag,btn,empty,def)=>{const L=listOf(dp),f=folded(dp,def),w=L.reduce((n,d)=>n+(NEED[d.id]||0),0);
-    return`<div class="dl${f?' fold':''}" data-fk="d${dp.id}"><div class="dh"><button type="button" class="dfold" aria-expanded="${!f}" aria-controls="dlb${dp.id}"><span class="car" aria-hidden="true">▾</span><span>${esc(dp.code)} · ${esc(dp.name)}</span><span class="dcnt">${L.length?`${L.length} document${L.length>1?'s':''}`:'No documents'}</span>${w?`<span class="tag warn">${w} waiting for you</span>`:''}</button><span class="row2">${tag}${btn}</span></div>
+    return`<div class="dl${f?' fold':''}" data-fk="d${dp.id}"><div class="dh"><button type="button" class="dfold" aria-expanded="${!f}" aria-controls="dlb${dp.id}"><span class="car" aria-hidden="true">▾</span><span>${esc(dp.code)} · ${esc(dp.name)}${dp.practice?' <span class="tag warn">Practice</span>':''}</span><span class="dcnt">${L.length?`${L.length} document${L.length>1?'s':''}`:'No documents'}</span>${w?`<span class="tag warn">${w} waiting for you</span>`:''}</button><span class="row2">${tag}${btn}</span></div>
     <div class="dlb" id="dlb${dp.id}">${L.map(d=>row(d,dp)).join('')||`<div class="drow" style="cursor:default;color:var(--mut)">${empty}</div>`}</div></div>`};
   const row=(d,dp)=>`<div class="drow" data-doc="${d.id}" role="link" tabindex="0"><span class="t">${esc(d.title)}</span>
     <span class="tag">${esc(typeLabel(d.type))}</span>${dp&&d.dept_id!==dp.id?`<span class="tag" title="Kept by ${esc(d.dept_name)}; listed here because it covers this department’s union">From ${esc(d.dept_code)}</span>`:''}${NEED[d.id]?`<span class="tag warn">${NEED[d.id]} waiting for you</span>`:''}${d.visibility==='department'?'<span class="tag dept">Department only</span>':''}
@@ -2975,6 +3012,7 @@ async function ruleDialog(r,R){const T=R.triggers,A=R.actions,aff=r?await api('G
     try{await api(r?'PUT':'POST',r?`/api/records/rules/${r.id}`:'/api/records/rules',b);closeGen();viewAdmin()}catch(x){$('#eRr').textContent=x.message}}}
 // The Records part of a document's Settings: archive, non-record, its rule, legal holds
 function recordsBlock(){const R=SRV.records;if(!R)return'';const c=R.can;
+  if(R.practice)return'<h3>Records</h3><p class="sub2">A practice document: sample material for learning PACT, not a county record (RM10 II.C), even once published. It can be deleted any time, has no retention rule, and is never transferred to Records or put on legal hold.</p>';
   const st=R.archived?`Archived: no longer in effect from ${fmtDate(R.archived.on)} (${esc(R.archived.reason)}; ${esc(R.archived.by)}).`:R.non_record?`Non-record: ${esc(R.non_record.reason)} (${esc(R.non_record.by)}). It can be deleted.`:R.record?'A county record (it has been published), so it’s archived when it’s no longer in effect, not deleted.':'Not a record yet: it has never been published, so it can be deleted.';
   return`<h3>Records</h3><p class="sub2">${st}${R.rule?` Retention: <b>${esc(R.rule.name)}</b> (${esc(R.rule.text)}${R.rule.from==='document'?`; set for this document: ${esc(R.rule.reason)}`:'; from its type'}).`:R.rule===null?' No retention rule set for its type.':''}</p>
     ${(R.holds||[]).filter(h=>h.ref).map(h=>`<p class="warnt">On legal hold ${esc(h.ref)}${h.reason?`: ${esc(h.reason)}`:''} (${esc(h.by)}, ${esc(fmtDate(h.at.slice(0,10)))}). It can’t be deleted, transferred or disposed of until County Legal lifts it.${c.hold?` <button type="button" data-hlift="${h.id}">Lift…</button>`:''}</p>`).join('')}
@@ -3212,12 +3250,14 @@ async function viewAdmin(section){
     el.querySelectorAll('[data-act2]').forEach(x=>x.onclick=()=>api('PUT',`/api/admin/users/${x.dataset.act2}`,{active:x.dataset.on==='1'}).then(viewAdmin,er=>alert2(er)));
     el.querySelectorAll('[data-sa]').forEach(x=>x.onclick=()=>api('PUT',`/api/admin/users/${x.dataset.sa}`,{is_admin:x.dataset.on==='1'}).then(viewAdmin,er=>alert2(er)))}
   if(adminTab==='depts'){const [DU,UL]=await Promise.all([api('GET','/api/admin/dept-unions'),api('GET','/api/unions')]);
-    el.innerHTML=`<div class="box"><b>Add a department</b><form class="form" id="fDept" style="grid-template-columns:140px minmax(0,1fr) auto;align-items:end;margin-top:10px"><label>Code<input name="code" required maxlength="20" placeholder="For example: PW"></label><label>Name<input name="name" required placeholder="For example: Public Works"></label><button class="pri">Add</button><div class="err" id="eDept" style="grid-column:1/-1"></div></form></div>
-      <table class="tbl"><thead><tr><th>Code</th><th>Name</th><th>Unions that represent its employees</th><th></th></tr></thead><tbody>${DU.map(d=>`<tr${d.retired?' class="mut13"':''}><td>${esc(d.code)}${d.retired?' <span class="tag">Retired</span>':''}</td><td>${esc(d.name)}${d.retired?`<br><span class="mut13">${esc(d.retired.reason)}</span>`:''}</td>
-        <td>${d.union_ids.length?d.union_ids.map(i=>{const u=UL.find(x=>x.id===i);return u?esc(u.code||u.name):''}).join(', '):'<span class="mut13">None</span>'}${d.on?' <span class="tag good">Union shop on</span>':''}</td><td style="white-space:nowrap">${d.retired?'':`<button data-dedit="${d.id}">Edit…</button>`}<button data-drm="${d.id}">${d.retired?'Bring back or delete…':'Move, retire or delete…'}</button></td></tr>`).join('')}</tbody></table>`;
+    el.innerHTML=`<div class="box"><b>Add a department</b><form class="form" id="fDept" style="grid-template-columns:140px minmax(0,1fr) auto;align-items:end;margin-top:10px"><label>Code<input name="code" required maxlength="20" placeholder="For example: PW"></label><label>Name<input name="name" required placeholder="For example: Public Works"></label><button class="pri">Add</button><label class="chk" style="grid-column:1/-1"><input type="checkbox" name="practice"> <span>Practice department, for learning PACT (set who gets roles there under Edit)</span></label><div class="err" id="eDept" style="grid-column:1/-1"></div></form></div>
+      <table class="tbl"><thead><tr><th>Code</th><th>Name</th><th>Unions that represent its employees</th><th></th></tr></thead><tbody>${DU.map(d=>`<tr${d.retired?' class="mut13"':''}><td>${esc(d.code)}${d.retired?' <span class="tag">Retired</span>':''}${(ME.depts.find(x=>x.id===d.id)||{}).practice?' <span class="tag warn">Practice</span>':''}</td><td>${esc(d.name)}${d.retired?`<br><span class="mut13">${esc(d.retired.reason)}</span>`:''}</td>
+        <td>${d.union_ids.length?d.union_ids.map(i=>{const u=UL.find(x=>x.id===i);return u?esc(u.code||u.name):''}).join(', '):'<span class="mut13">None</span>'}${d.on?' <span class="tag good">Union shop on</span>':''}</td><td style="white-space:nowrap">${d.retired?'':`<button data-dedit="${d.id}">Edit…</button>`}${(ME.depts.find(x=>x.id===d.id)||{}).practice?`<button data-dpr="${d.id}">Reset…</button>`:''}<button data-drm="${d.id}">${d.retired?'Bring back or delete…':'Move, retire or delete…'}</button></td></tr>`).join('')}</tbody></table>`;
     el.querySelectorAll('[data-dedit]').forEach(b=>b.onclick=()=>deptEditDialog(DU.find(d=>d.id===+b.dataset.dedit),UL));
     el.querySelectorAll('[data-drm]').forEach(b=>b.onclick=()=>deptRemoveDialog(+b.dataset.drm,DU));
-    $('#fDept').onsubmit=async e=>{e.preventDefault();try{await api('POST','/api/admin/depts',Object.fromEntries(new FormData(e.target)));ME=await api('GET','/api/me');viewAdmin()}catch(x){$('#eDept').textContent=x.message}}}
+    el.querySelectorAll('[data-dpr]').forEach(b=>b.onclick=()=>practiceResetDialog(DU.find(d=>d.id===+b.dataset.dpr)));
+    $('#fDept').onsubmit=async e=>{e.preventDefault();const f=e.target;try{const r=await api('POST','/api/admin/depts',{code:f.code.value,name:f.name.value});
+      if(f.practice.checked)await api('PUT',`/api/admin/depts/${r.id}/practice`,{practice:true});ME=await api('GET','/api/me');viewAdmin()}catch(x){$('#eDept').textContent=x.message}}}
   // RM-14.5 / 14.6: default headers for new documents, and applying a department's to its documents.
   if(adminTab==='headers'||adminTab==='county'){const H=await api('GET','/api/header-default'),county=adminTab==='county';
     const eff=d=>({...H.builtin,...H.county,...(d?d.header:{})});
@@ -3297,6 +3337,7 @@ const alert2=e=>gen(`<h2>That didn’t work</h2><p>${esc(e.message)}</p><div cla
 /* ----- documents ----- */
 let saving=false,dirty=false,blocked=false;
 async function openDoc(id,opt={}){if(!SRV||SRV.doc.id!==id){FLASH=null;fClear()}
+  if(!ME)try{ME=await api('GET','/api/me')}catch(e){} // the docbar's practice copy buttons need it
   if(SRV&&SRV.doc.id!==id)await flushSave();
   const q=opt.on?`?on=${encodeURIComponent(opt.on)}`:opt.version?`?version=${opt.version}`:opt.view==='published'?'?view=published':opt.change?`?change=${opt.change}`:'';
   let d;try{d=await api('GET',`/api/docs/${id}${q}`)}catch(x){if(opt.on&&SRV&&SRV.doc.id===id){alertBar(x.message);return}showShell(`${topBar()}<div class="sh-main"><h2>Can’t open that document</h2><p class="lede">${esc(x.message)}</p><button data-go="home">Back to documents</button></div>`);return}
@@ -3580,7 +3621,7 @@ async function traceDialog(id,label){
 let FLASH=null,flashT=null;
 function barNote(h){FLASH=h;clearTimeout(flashT);flashT=setTimeout(()=>{FLASH=null;if(SRV)srvBar()},30000);srvBar()}
 function srvBar(){
-  const d=SRV.doc,c=SRV.can,v=SRV.view,el=$('#docbar');el.classList.add('on');
+  const d=SRV.doc,c=SRV.can,v=SRV.view,el=$('#docbar');el.classList.add('on');document.body.classList.toggle('practice',!!d.practice);
   let st,note='';const dv=v==='draft'||v==='change',C=SRV.change,ds=v==='change'?C.state:d.draft_state,Dt=SRV.dates;
   // the version in effect now (SRV.dates belong to the version on screen, which may be an older one)
   const cur=(x=>x?edS(x.edition,x.change_no):Dt&&v!=='version'?edS(Dt.edition,Dt.change_no):'')(VLIST.find(x=>x.version===d.published_version));
@@ -3621,14 +3662,14 @@ function srvBar(){
     ${v!=='change'&&(c.changes||SRV.changes.length)?`<button id="dbChg" title="Update a few subsections on their own, without waiting for the rest of the draft">Change drafts${SRV.changes.length?` (${SRV.changes.length})`:''}</button>`:''}
     ${v==='change'&&c.member&&['editing','submitted'].includes(ds)?'<button id="dbChgMore" title="Rename or cancel this change draft">…</button>':''}
     ${(dv||A&&A.expert)&&A?`<button class="pri" id="dbMyRev">${A.status==='submitted'?'Your report (sent)':A.expert?'Your review':'Write your report'}</button>`:''}
-    ${c.member||d.published_version?`<button id="dbHist">History</button>${d.published_version||d.latest_version?'<button id="dbOn" title="See the document exactly as it stood on a date, with the memos in effect that day">On a date…</button>':''}`:''}${AGR()?`<button id="dbAgr">Agreement${AGR().open_reports?` <span class="badge">${AGR().open_reports}</span>`:''}</button>`:''}${c.labor?'<button id="dbLab" title="Meet and confer answers for each version and memo">Labor record</button>':''}${c.acks?'<button id="dbAck" title="Who has confirmed they’ve read the changes that required it">Acknowledgments</button>':''}${c.people?'<button id="dbPeople" title="Who works on this document, besides the department’s roles">People</button>':''}${c.settings||(SRV.records&&Object.values(SRV.records.can).some(Boolean))?'<button id="dbSet">Settings</button>':''}
+    ${c.member||d.published_version?`<button id="dbHist">History</button>${d.published_version||d.latest_version?'<button id="dbOn" title="See the document exactly as it stood on a date, with the memos in effect that day">On a date…</button>':''}`:''}${AGR()?`<button id="dbAgr">Agreement${AGR().open_reports?` <span class="badge">${AGR().open_reports}</span>`:''}</button>`:''}${c.labor?'<button id="dbLab" title="Meet and confer answers for each version and memo">Labor record</button>':''}${c.acks?'<button id="dbAck" title="Who has confirmed they’ve read the changes that required it">Acknowledgments</button>':''}${c.people?'<button id="dbPeople" title="Who works on this document, besides the department’s roles">People</button>':''}${c.settings||(SRV.records&&Object.values(SRV.records.can).some(Boolean))?'<button id="dbSet">Settings</button>':''}${pracCopyBtn()}
     <button id="dbPin" aria-pressed="${!!SRV.pinned}" title="${SRV.pinned?'Pinned to your home page. Click to unpin.':'Pin it to your home page'}">${SRV.pinned?'📌 Pinned':'📌 Pin'}</button>
     <button id="dbFollow" aria-pressed="${!!SRV.following}" title="${SRV.following?'You hear when a new version is published or a memo changes it. Click to stop.':'Hear when a new version is published or a memo changes this document'}">${SRV.following?'★ Following':'☆ Follow'}</button>${bellBtn()}
     ${(()=>{const R=SRV.records;if(!R)return'';const x=[];
       if(R.archived)x.push(`<b>Archived:</b> no longer in effect from ${esc(fmtDate(R.archived.on))}. ${esc(R.archived.reason)}. It’s read-only and kept for the record.${R.can.unarchive?' <button id="dbUnarch">Bring back…</button>':''}`);
       if((R.holds||[]).length)x.push(`<b>On legal hold</b>${R.holds[0].ref?` ${esc(R.holds.map(h=>h.ref).join(', '))}`:''}: it can’t be deleted, transferred or disposed of.`);
       if(R.non_record&&c.delete)x.push(`<b>Non-record:</b> ${esc(R.non_record.reason)}`);
-      return x.map(t=>`<div class="snote">${t}</div>`).join('')})()}${note?`<div class="snote">${note}</div>`:''}${FLASH?`<div class="snote">${FLASH}</div>`:''}`;
+      return x.map(t=>`<div class="snote">${t}</div>`).join('')})()}${d.practice?'<div class="snote pracban" role="note"><b>Practice copy, not an official document.</b> For learning PACT: nothing here is county policy or a county record, and printed copies carry a watermark.</div>':''}${note?`<div class="snote">${note}</div>`:''}${FLASH?`<div class="snote">${FLASH}</div>`:''}`;
   const on=(id,f)=>{const b=el.querySelector(id);if(b)b.onclick=f};
   on('#dbHome',()=>{location.hash='home'});
   el.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>openDoc(d.id,{view:b.dataset.v}));
@@ -3639,7 +3680,7 @@ function srvBar(){
   on('#dbPin',async()=>{try{const r=await api('PUT',`/api/docs/${d.id}/pin`,{pin:!SRV.pinned});SRV.pinned=r.pinned;srvBar()}catch(x){alertBar(x.message)}});
   on('#dbFollow',async()=>{try{const r=await api('PUT',`/api/docs/${d.id}/follow`,{follow:!SRV.following});SRV.following=r.following;srvBar()}catch(x){alertBar(x.message)}});
   on('#dbHist',historyDialog);on('#dbOn',onDateDialog);on('#dbOnPick',onDateDialog);on('#dbOnNow',()=>openDoc(d.id,{view:'published'}));
-  el.querySelectorAll('[data-onmemo]').forEach(b=>b.onclick=()=>viewMemo(b.dataset.onmemo));on('#dbAck',acksDialog);on('#dbLab',laborDialog);on('#dbAgr',()=>agrDialog());$('#bMemos').hidden=$('#bRefs').hidden=$('#bDefs').hidden=!!AGR();ackBar();on('#dbSet',settingsDialog);on('#dbUnarch',()=>{settingsDialog();setTimeout(()=>{const b=$('#rUnarch');if(b)b.click()},0)});on('#dbPeople',()=>peopleDialog());on('#dbRev',reviewsDialog);on('#dbMyRev',reportDialog);
+  el.querySelectorAll('[data-onmemo]').forEach(b=>b.onclick=()=>viewMemo(b.dataset.onmemo));on('#dbAck',acksDialog);on('#dbLab',laborDialog);on('#dbAgr',()=>agrDialog());$('#bMemos').hidden=$('#bRefs').hidden=$('#bDefs').hidden=!!AGR();ackBar();on('#dbSet',settingsDialog);on('#dbPrac',practiceCopyDialog);on('#dbReal',copyRealDialog);on('#dbUnarch',()=>{settingsDialog();setTimeout(()=>{const b=$('#rUnarch');if(b)b.click()},0)});on('#dbPeople',()=>peopleDialog());on('#dbRev',reviewsDialog);on('#dbMyRev',reportDialog);
 }
 async function stateDialog(kind){
   await flushSave();
@@ -4240,7 +4281,7 @@ async function route(){
       if(!SRV||SRV.doc.id!==+m[1]||$('#shell').classList.contains('on')||(cid?!(CV()&&SRV.change.id===cid):(m[2]&&SRV.view!==(m[2]==='expert'?'published':'draft'))))await openDoc(+m[1],cid?{change:cid}:m[2]==='expert'?{view:'published'}:m[2]?{view:'draft'}:{});
       if(m[2]){history.replaceState(null,'','#doc-'+m[1]+(cid?'-c'+cid:''));if(m[2]==='reviews'&&SRV.can.assign)await loadAsg();const b=$(m[2]==='report'||m[2]==='expert'?'#dbMyRev':m[2]==='people'?'#dbPeople':'#dbRev');if(b)b.click()}
       return}
-    await flushSave();SRV=null;$('#docbar').classList.remove('on');
+    await flushSave();SRV=null;$('#docbar').classList.remove('on');document.body.classList.remove('practice');
     // RM-24.3: #admin/<group>/<section>; older links still work
     const am=/^admin(?:\/[a-z]+\/([a-z]+)|-(requests|backups))?$/.exec(h);
     if(am)return viewAdmin(am[1]||am[2]||null);

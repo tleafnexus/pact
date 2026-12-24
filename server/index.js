@@ -349,7 +349,7 @@ async function outsideCount(req, ctx) {
 app.get('/api/me', wrap(async (req, res) => {
   const u = need(req);
   const ctx = await makeCtx(u);
-  const depts = await db('departments').whereNull('retired_at').orderBy('code').select('id', 'code', 'name', 'grant_role', 'logo_at', 'union_ids', db.raw('case when logo is null then 0 else 1 end as has_logo'));
+  const depts = await db('departments').whereNull('retired_at').orderBy('code').select('id', 'code', 'name', 'grant_role', 'logo_at', 'union_ids', 'practice', 'practice_of', 'practice_clean_days', db.raw('case when logo is null then 0 else 1 end as has_logo'));
   const county = await db('settings').where({ key: 'county_logo' }).first();
   const pending = await db('access_requests').where({ user_id: u.id, status: 'pending' }).select('dept_id');
   const can = await grantDepts(req);
@@ -362,6 +362,8 @@ app.get('/api/me', wrap(async (req, res) => {
       perms: [...P], roles: [...new Set(ctx.roleIds[d.id] || [])].map(id => R.get(id)).filter(Boolean).map(r => ({ id: r.id, key: r.key, name: r.name })),
       member: mem, role: u.is_admin ? 'admin' : mem ? summary(P) : null, grant: ctx.grants[d.id] || null, pending: pending.some(p => p.dept_id === d.id),
       grant_role: d.grant_role || 'approver', can_grant: can.includes(d.id), requests_waiting: waiting.filter(w => w.dept_id === d.id).length,
+      // RM-48: practice departments, and whether this person has a role there (not just site admin)
+      practice: !!d.practice, practice_of: d.practice_of || null, practice_clean_days: d.practice_clean_days || null, has_role: !!(ctx.roleIds[d.id] || []).length,
       logo_v: d.has_logo ? d.logo_at : null, union_ids: (() => { try { return JSON.parse(d.union_ids || '[]'); } catch (e) { return []; } })() }; }),
     requests_waiting: waiting.length, perms: PERMS, records: await H.recordsCan(u), cfg: cfg.pick(cfg.CLIENT),
     county_logo_v: county && county.value ? county.updated_at : null,
@@ -526,7 +528,7 @@ app.get('/api/docs/:id', wrap(async (req, res) => {
   }
   const nm = await names([doc.submitted_by, doc.updated_by]);
   res.json({
-    doc: { id: doc.id, title: doc.title, type: doc.type, visibility: doc.visibility, dept_id: doc.dept_id, dept_code: dept.code, dept_name: dept.name, published_version: doc.published_version,
+    doc: { id: doc.id, title: doc.title, type: doc.type, visibility: doc.visibility, dept_id: doc.dept_id, dept_code: dept.code, dept_name: dept.name, practice: !!dept.practice, published_version: doc.published_version,
       latest_version: acc.member || acc.assignment ? doc.latest_version : undefined, upcoming: acc.member ? doc.upcoming : undefined,
       draft_state: acc.readDraft ? doc.draft_state : undefined, state_note: acc.readDraft ? doc.state_note : undefined,
       submitted_by: acc.readDraft ? nm[doc.submitted_by] || null : undefined, submitted_at: acc.readDraft ? doc.submitted_at : undefined,
@@ -2348,6 +2350,7 @@ require('./records').mount(app, H);
 require('./depts').mount(app, H);
 require('./xrefs').mount(app, H);
 require('./glossary').mount(app, H);
+require('./practice').mount(app, H);
 
 /* ---------------- errors, static files ---------------- */
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
@@ -2362,10 +2365,10 @@ app.get('/vendor/paged.js', (req, res) => { res.setHeader('Cache-Control', 'publ
 app.use(express.static(path.join(__dirname, '..', 'public'), { index: 'index.html', maxAge: 0 }));
 
 if (require.main === module) {
-  migrate().then(() => { app.listen(PORT, () => console.log(`PACT listening on port ${PORT}`)); N.startScheduler(); setTimeout(purgeOld, 60e3); setInterval(purgeOld, 6 * 3600e3); setTimeout(() => peopleTick().catch(e => console.error('people:', e.message)), 75e3); setInterval(() => peopleTick().catch(e => console.error('people:', e.message)), 5 * 60e3);
+  migrate().then(() => { app.listen(PORT, () => console.log(`PACT listening on port ${PORT}`)); N.startScheduler(); setTimeout(purgeOld, 60e3); setInterval(purgeOld, 6 * 3600e3); setInterval(() => H.practiceTick().catch(e => console.error('practice:', e.message)), 6 * 3600e3); setTimeout(() => peopleTick().catch(e => console.error('people:', e.message)), 75e3); setInterval(() => peopleTick().catch(e => console.error('people:', e.message)), 5 * 60e3);
     setTimeout(() => B.tick(N).catch(e => console.error('backup:', e.message)), 90e3); setInterval(() => B.tick(N).catch(e => console.error('backup:', e.message)), 5 * 60e3); })
     .catch(e => { console.error(e); process.exit(1); });
 }
 // RM-21 scheduled work: delegation start and end notices; expert reviews coming due.
 async function peopleTick() { await H.delegationTick(); await H.shareTick(); if (H.expertTick) await H.expertTick(); if (H.ackTick) await H.ackTick(); }
-module.exports = { app, migrate, purgeOld, peopleTick };
+module.exports = { app, migrate, purgeOld, peopleTick, H };

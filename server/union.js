@@ -25,7 +25,7 @@ const uname = u => u.code ? `${u.name} (${u.code})` : u.name;
 // A department's union shop setting, with its unions; null when it's off.
 async function shopOf(deptId) {
   const d = await db('departments').where({ id: deptId }).first();
-  if (!d || !d.union_shop) return null;
+  if (!d || !d.union_shop || d.practice) return null; // RM-48: never for practice documents
   const ids = J(d.union_ids, []);
   const unions = ids.length ? await db('unions').whereIn('id', ids).orderBy('name') : [];
   return { on: true, unions: unions.map(u => ({ id: u.id, name: u.name, code: u.code, retired: !!u.retired })),
@@ -171,6 +171,7 @@ function mount(app, H) {
 
   // Who may see the records: the document's own people, and the department's union representatives.
   async function canSee(req, doc, acc) {
+    if (acc.practice) return false; // RM-48: no labor record for practice documents
     if (acc.member || acc.docRole || acc.approve) return true;
     if (!acc.readPublished) return false;
     return (await repsOf(doc.dept_id)).some(r => r.id === req.user.id);

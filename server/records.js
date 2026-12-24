@@ -41,7 +41,8 @@ function mount(app, H) {
   async function mustRecords(req) { need(req); const S = await settings(); if (!canRecords(req.user, S)) fail(403, 'You need Records settings for that (site admins, the Records Manager and the people they name).'); return S; }
 
   // A county record: anything ever published, unless marked Non-record (RM-32.3).
-  H.isRecord = doc => !!doc.published_version && !doc.non_record;
+  // RM-48: nothing in a practice department is a record, published or not
+  H.isRecord = doc => !!doc.published_version && !doc.non_record && !(H.isPractice && H.isPractice(doc.dept_id));
   H.activeHolds = async docId => db('legal_holds').where({ doc_id: docId }).whereNull('lifted_at').orderBy('placed_at');
   H.recordsCan = async user => { const S = await settings(); return { records: canRecords(user, S), holds: canHold(user, S) }; };
 
@@ -61,7 +62,7 @@ function mount(app, H) {
     const nm = { nr: NA(doc.non_record_by, doc.non_record_at), ar: NA(doc.archived_by, doc.archived_at) };
     const rec = H.isRecord(doc), seeHolds = acc.member || acc.archive || canRecords(u, S) || canHold(u, S);
     return {
-      record: rec,
+      record: rec, practice: !!(H.isPractice && H.isPractice(doc.dept_id)),
       non_record: doc.non_record ? { reason: doc.non_record_reason || '', by: nm.nr, at: doc.non_record_at } : null,
       archived: doc.archived_at ? { on: doc.archived_on, reason: doc.archive_reason || '', by: nm.ar, at: doc.archived_at } : null,
       rule: acc.member || canRecords(u, S) ? await ruleFor(doc) : undefined,
@@ -76,6 +77,7 @@ function mount(app, H) {
   };
   // Deleting: only what isn't a county record, and nothing on legal hold.
   H.mayDelete = async doc => {
+    if (H.practiceMap) await H.practiceMap();
     if ((await H.activeHolds(doc.id)).length) fail(409, 'This document is on legal hold, so it can’t be deleted until County Legal lifts the hold.');
     if (H.isRecord(doc)) fail(409, 'This document has been published, so it’s a county record and can’t be deleted. Archive it when it’s no longer in effect. If it’s a test document, a practice copy or something brought in by mistake, mark it Non-record first.');
   };
@@ -233,6 +235,8 @@ function mount(app, H) {
     if (!canHold(req.user, S)) fail(403, 'Only County Legal (the people named in records settings) and site admins place legal holds.');
     const doc = await H.getDoc(req.params.id, { deleted: true });
     const ref = str(req.body.ref, 120), reason = str(req.body.reason, 1000);
+    if (H.practiceMap) await H.practiceMap();
+    if (H.isPractice && H.isPractice(doc.dept_id)) fail(409, 'This is a practice document, not a county record, so it can’t be put on legal hold.');
     if (!ref) fail(400, 'Give County Legal’s reference for the hold.');
     const [id] = await db('legal_holds').insert({ doc_id: doc.id, ref, reason: reason || null, placed_by: req.user.id, placed_at: now() });
     await audit(req, doc.dept_id, 'doc.hold', `doc:${doc.id}`, { title: doc.title, ref, reason: reason || undefined });

@@ -672,6 +672,10 @@ const migrations = [
   async function sectionParent(k) {
     await k.schema.alterTable('change_drafts', t => { t.integer('parent_id').nullable(); });
   },
+  // RM-48 practice departments
+  async function practiceDepts(k) {
+    await k.schema.alterTable('departments', t => { t.boolean('practice').notNullable().defaultTo(false); t.integer('practice_of').nullable(); t.integer('practice_clean_days').nullable(); });
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.
