@@ -22,7 +22,7 @@ test('site settings: defaults, validation, effect, notice wording, reset and the
   const dept = (await A('GET', '/api/me')).body.depts[0].id;
   const bid = (await A('POST', '/api/admin/users', { username: 'bo', name: 'Bo Reader', password: 'password123' })).body.id;
   await B('POST', '/api/login', { username: 'bo', password: 'password123' });
-  assert.deepEqual((await X('GET', '/api/site-text')).body, { org_name: 'Bernalillo County', app_subtitle: 'Policy Approval & Creation Tracker', signin_note: '' });
+  assert.deepEqual((await X('GET', '/api/site-text')).body, { org_name: 'Bernalillo County', app_subtitle: 'Policy Approval & Creation Tracker', signin_note: '', help_contact: '' });
   assert.equal((await B('GET', '/api/admin/settings')).status, 403);
   const defs = (await A('GET', '/api/admin/settings')).body.defs;
   assert.equal(defs.find(d => d.key === 'bin_days').value, 30); assert.ok(defs.some(d => d.key === 'notice.doc.published'));

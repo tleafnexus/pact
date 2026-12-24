@@ -372,6 +372,10 @@ body.chgmode #outline .grip,body.chgmode [data-act=addsec]{display:none}
 body.practice .pagedjs_page{position:relative}
 body.practice .pagedjs_page::after,body.practice #pages .page::after{content:'PRACTICE COPY — NOT AN OFFICIAL DOCUMENT';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-35deg);font:700 34px/1.1 system-ui,sans-serif;letter-spacing:.04em;color:rgba(180,40,40,.16);white-space:nowrap;pointer-events:none;z-index:5}
 body.practice #pages .page{position:relative}
+.tipq{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;min-height:0;padding:0;border-radius:50%;font:700 11px/1 system-ui,sans-serif;vertical-align:middle;margin:0 2px;border:1px solid var(--line);background:var(--raised);color:var(--mut,#555);cursor:help}
+.tipbox{max-width:360px}.tipbox p{margin:0 0 6px}
+.helpdoc{max-width:760px;line-height:1.55}.helpdoc h3{margin:22px 0 6px}.helpdoc ul,.helpdoc ol{padding-left:1.3em}.helpdoc li{margin:3px 0}.helpdoc code{background:var(--raised);padding:0 4px;border-radius:4px}
+.helpc{margin-top:28px;padding-top:12px;border-top:1px solid var(--line);font-weight:600}
 .secsend{margin:-4px 0 14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sentn{display:block}.sentn button{margin-left:6px}.subpick label{display:flex;gap:8px;align-items:baseline;padding:2px 0;font-size:14px}.subpick .busy{color:var(--mut)}
 .hx{cursor:pointer}.hx:hover{text-decoration:underline dotted}
 .page.cover{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;min-height:900px;gap:18px}
@@ -1907,10 +1911,14 @@ $('#vEdit').onclick=()=>{$('#ovView').classList.remove('open');openMemos()};
 /* ==================== server mode: sign in, home, admin, documents ==================== */
 async function api(method,url,body){
   const isForm=body instanceof FormData;
-  const r=await fetch(url,{method,headers:{'X-PACT':'1',...(body&&!isForm?{'content-type':'application/json'}:{})},body:isForm?body:body?JSON.stringify(body):undefined,credentials:'same-origin'});
+  // RM-44: when it's something only a person can sort out (no permission, a server problem, no
+  // connection), the message ends with the local contact, if one is set
+  const withC=m=>{const c=typeof helpContact==='function'?helpContact():'';return c?`${m} Questions? Contact ${c}.`:m};
+  let r;try{r=await fetch(url,{method,headers:{'X-PACT':'1',...(body&&!isForm?{'content-type':'application/json'}:{})},body:isForm?body:body?JSON.stringify(body):undefined,credentials:'same-origin'})}
+  catch(x){const e=new Error(withC('PACT couldn’t be reached. Check your connection and try again.'));e.status=0;throw e}
   let j=null;try{j=await r.json()}catch(e){}
   if(r.status===401&&ME&&!/\/api\/(me|login|setup)$/.test(url)){ME=null;SRV=null;setTimeout(route)}
-  if(!r.ok){const e=new Error((j&&j.error)||`The server answered ${r.status}.`);e.status=r.status;e.data=j;throw e}
+  if(!r.ok){let m=(j&&j.error)||`The server answered ${r.status}.`;if(r.status===403||r.status>=500)m=withC(m);const e=new Error(m);e.status=r.status;e.data=j;throw e}
   return j;
 }
 let ME=null;
@@ -1936,7 +1944,7 @@ function deptEditDialog(d,UL){const M=(ME.depts||[]).find(x=>x.id===d.id)||{},re
   gen(`<h2>Edit ${esc(d.code)}</h2><form class="form" id="fDE"><div class="row2"><label>Code<input name="code" required maxlength="20" value="${esc(d.code)}" style="max-width:140px"></label><label style="flex:1">Name<input name="name" required maxlength="200" value="${esc(d.name)}"></label></div>
     <div><b>Unions that represent its employees</b><div class="lun" style="margin-top:4px">${UL.filter(u=>!u.retired||d.union_ids.includes(u.id)).map(u=>`<label class="chk"><input type="checkbox" data-de="${u.id}"${d.union_ids.includes(u.id)?' checked':''}> <span>${esc(u.name)}${u.code?` (${esc(u.code)})`:''}${u.retired?' <span class="tag">Retired</span>':''}</span></label>`).join('')}</div></div>
     <label class="chk${M.practice?' hidden':''}" id="deUnion"><input type="checkbox" name="on"${d.on?' checked':''}> <span><b>Union shop reminders and question</b>: remind about meet and confer and ask when publishing. Have the wording checked by labor relations or HR first; the department’s admins can reword it in Admin → Documents → Union shop.</span></label>
-    <fieldset class="box" style="margin:0"><label class="chk"><input type="checkbox" name="practice"${M.practice?' checked':''}> <span><b>Practice department</b>: for learning PACT. Everything in it is sample material, not a county record. Only people with a role here see its documents; pages show a Practice banner and printed copies a watermark. Only a new or empty department can become one.</span></label>
+    <fieldset class="box" style="margin:0"><label class="chk"><input type="checkbox" name="practice"${M.practice?' checked':''}> <span><b>Practice department</b> ${tipBtn('practice-dept')}: for learning PACT. Everything in it is sample material, not a county record. Only people with a role here see its documents; pages show a Practice banner and printed copies a watermark. Only a new or empty department can become one.</span></label>
       <div id="dePr"${M.practice?'':' hidden'}><label>Give everyone the roles they hold in<select name="of"><option value="">No department (assign roles here only)</option>${real.map(x=>`<option value="${x.id}"${M.practice_of===x.id?' selected':''}>${esc(x.code)}: ${esc(x.name)}</option>`).join('')}</select></label>
       <p class="sub2" style="margin:2px 0 8px">Kept in step automatically. Roles given here add to those, so a trainee can be an approver here and a viewer for real.</p>
       <label>Clear documents untouched for this many days<input name="days" type="number" min="1" max="3650" value="${M.practice_clean_days||''}" placeholder="Keep until a reset" style="max-width:200px"></label></div></fieldset>
@@ -2228,7 +2236,7 @@ async function laborDialog(){let L;try{L=await api('GET',`/api/docs/${SRV.doc.id
 /* RM-26 read and acknowledge */
 const plusDays=n=>{const t=new Date();t.setDate(t.getDate()+n);return new Date(t-t.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 // The "Require acknowledgment" part of the publish dialogs.
-const ackFields=()=>`<fieldset class="ackf"><label class="chk"><input type="checkbox" name="ackReq"> <span><b>Require acknowledgment.</b> People confirm they’ve read and understand this change. You can see who has, and remind those who haven’t.</span></label><div id="ackOpts" hidden></div></fieldset>`;
+const ackFields=()=>`<fieldset class="ackf"><label class="chk"><input type="checkbox" name="ackReq"> <span><b>Require acknowledgment.</b> ${tipBtn('acknowledgment')} People confirm they’ve read and understand this change. You can see who has, and remind those who haven’t.</span></label><div id="ackOpts" hidden></div></fieldset>`;
 function wireAck(f){if(!f.ackReq)return;f.ackReq.onchange=async()=>{const o=$('#ackOpts');o.hidden=!f.ackReq.checked;if(!f.ackReq.checked||o.dataset.loaded)return;o.dataset.loaded=1;o.textContent='Loading…';
   try{const x=await api('GET',`/api/docs/${SRV.doc.id}/ack-options`);
     o.innerHTML=`<div class="ackwho"><label class="chk"><input type="radio" name="ackWho" value="all" checked> <span>Everyone in ${esc(SRV.doc.dept_code)} who can read it (${x.everyone})</span></label>
@@ -2372,7 +2380,7 @@ const CFD={org_name:'Bernalillo County',app_subtitle:'Policy Approval & Creation
 let SITE_TEXT=null;
 const CF=k=>{const v=(ME&&ME.cfg&&ME.cfg[k]!=null)?ME.cfg[k]:(SITE_TEXT&&SITE_TEXT[k]!=null)?SITE_TEXT[k]:CFD[k];return v};
 const topBar=()=>`<div class="sh-top"><h1><a class="homel" href="#home" title="Home">PACT</a> <small>${esc(CF('app_subtitle'))}</small></h1><span class="sp"></span><button class="thm" data-theme-btn title="Light or dark" aria-label="Light or dark">${themeLabel()}</button>
-  ${ME?`${bellBtn()}<span class="who" title="${esc(ME.user.name)}">${esc(ME.user.shown||ME.user.name)}</span><button data-go="home">Documents</button><button data-go="agreements">Agreements</button>${adminSections().length?'<button data-go="admin">Admin</button>':''}<button data-go="account">Account</button><button data-go="logout">Sign out</button>`:''}</div>`;
+  ${ME?`${bellBtn()}<span class="who" title="${esc(ME.user.name)}">${esc(ME.user.shown||ME.user.name)}</span><button data-go="home">Documents</button><button data-go="agreements">Agreements</button>${adminSections().length?'<button data-go="admin">Admin</button>':''}<button data-go="help">Help</button><button data-go="account">Account</button><button data-go="logout">Sign out</button>`:''}</div>`;
 document.addEventListener('click',e=>{const b=e.target.closest('#shell [data-go]');if(!b)return;const g=b.dataset.go;
   if(g==='logout')api('POST','/api/logout').finally(()=>{ME=null;location.hash='';route()});else location.hash=g==='home'?'home':g});
 
@@ -2504,7 +2512,7 @@ async function viewAccount(forced,section){
     el.innerHTML=`<p class="lede">How PACT looks on this and your other devices. The ${esc(themeLabel())} button in the top bar switches it too. Printouts and PDFs are always light. The colors are your organization’s ${esc(SITE_THEME.name)} theme, chosen by a site admin.</p>
       <div class="radios" style="flex-direction:column;align-items:flex-start;gap:10px">${[['','Automatic: follows your device’s setting'],['light','Light'],['dark','Dark']].map(([v,l])=>`<label><input type="radio" name="thm" value="${v}"${t===v?' checked':''}> ${l}</label>`).join('')}</div>`;
     el.querySelectorAll('[name=thm]').forEach(r=>r.onchange=()=>{setTheme(r.value);viewAccount(false,'appearance')})}
-  if(sec==='away'){el.innerHTML=`<p class="lede">Name someone to approve and publish for you between two dates. They get your Approve and publish for what you choose and those dates only, including your place in any approval chain. Everything they approve shows both names, for example “Pat Lee for ${esc(ME.user.name)}”. You can still approve yourself, and change or end it at any time. You, they and the department’s people managers get a notice when it’s set up, when it starts and when it ends, and you get a summary of what was approved for you.</p><div id="dlg"></div>`;await dlgRender($('#dlg'),false)}
+  if(sec==='away'){el.innerHTML=`<p class="lede">${tipBtn('delegation')} Name someone to approve and publish for you between two dates. They get your Approve and publish for what you choose and those dates only, including your place in any approval chain. Everything they approve shows both names, for example “Pat Lee for ${esc(ME.user.name)}”. You can still approve yourself, and change or end it at any time. You, they and the department’s people managers get a notice when it’s set up, when it starts and when it ends, and you get a summary of what was approved for you.</p><div id="dlg"></div>`;await dlgRender($('#dlg'),false)}
   if(sec==='access'){const a=await api('GET','/api/me/access');const T=(h,rows)=>rows.length?`<h3 class="h3s">${h}</h3><table class="tbl"><tbody>${rows.join('')}</tbody></table>`:'';
     const out=ME.depts.filter(d=>!d.member&&!d.grant);
     el.innerHTML=`<p class="lede">Everything that gives you access in PACT, read-only. To change any of it, ask the department’s people managers.${ME.user.is_admin?' As a site administrator you can do everything in every department.':''}</p>
@@ -3472,7 +3480,7 @@ function sentMain(si){
   const h=$('#main .sechead');if(!h||s.pre&&!s.subs.length||!SRV.can.changes||!SRV.doc.latest_version||!editing&&!SENT().some(x=>x.sec_id===s.id))return;
   const x=SENT().find(x=>x.sec_id===s.id);
   h.insertAdjacentHTML('afterend',`<div class="secsend">${x?`<span class="tag warn">Sent for approval</span> <span class="sub2">This section is waiting for an approver.</span>`
-    :`<button data-sent="send" data-sec="${s.id}" title="Mark this section complete and send its changes for approval on their own">Section complete: send for approval…</button>`}</div>`)}
+    :`<button data-sent="send" data-sec="${s.id}" title="Mark this section complete and send its changes for approval on their own">Section complete: send for approval…</button>${tipBtn('send-section')}`}</div>`)}
 async function sentAct(b){const k=b.dataset.sent;
   if(k==='open'){await flushSave();FLASH=null;openDoc(SRV.doc.id,{change:+b.dataset.cd});return}
   if(k==='back'){const x=SENT().find(x=>x.id===+b.dataset.cd);
@@ -3501,6 +3509,43 @@ function mergeDialog(){const C=SRV.change,rv=SRV.review||[],home=C.parent_id?`th
   $('#fMg').onsubmit=async e=>{e.preventDefault();try{const r=await api('POST',`/api/docs/${SRV.doc.id}/change-drafts/${C.id}/merge`,{note:e.target.note.value});closeGen();await openDoc(SRV.doc.id,r.into?{change:r.into}:{});
     barNote(`${C.title} is approved into ${r.into?'its change draft':'the full draft'}: ${r.signed} subsection${r.signed===1?'':'s'} signed off, to be published with the rest.`)}catch(x){$('#eMg').textContent=x.message}}}
 
+/* ----- RM-44 in-app help ----- */
+// Small Markdown for the guides: headings, paragraphs, lists, bold, italic, code and links.
+function mdHTML(md){const inl=t=>esc(t).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/(^|[\s(])_([^_]+)_(?=[\s.,;:)]|$)/g,'$1<i>$2</i>').replace(/`([^`]+)`/g,'<code>$1</code>')
+    .replace(/\[([^\]]+)\]\((#[\w\-\/]+|https?:\/\/[^)\s]+)\)/g,(a,t,u)=>`<a href="${u}"${u[0]==='#'?'':' target="_blank" rel="noopener"'}>${t}</a>`);
+  const out=[];let list=null,para=[];
+  const flush=()=>{if(para.length){out.push(`<p>${inl(para.join(' '))}</p>`);para=[]}if(list){out.push(`<${list.t}>${list.items.map(i=>`<li>${inl(i)}</li>`).join('')}</${list.t}>`);list=null}};
+  for(const l of String(md||'').split('\n')){let m;
+    if(!l.trim()){flush();continue}
+    if((m=/^(#{1,4})\s+(.*)$/.exec(l))){flush();const n=Math.min(4,m[1].length+1);out.push(`<h${n}>${inl(m[2])}</h${n}>`);continue}
+    if((m=/^\s*[-*]\s+(.*)$/.exec(l))||(m=/^\s*\d+[.)]\s+(.*)$/.exec(l))){const t=/^\s*\d/.test(l)?'ol':'ul';if(para.length){out.push(`<p>${inl(para.join(' '))}</p>`);para=[]}
+      if(!list||list.t!==t){if(list)flush();list={t,items:[]}}list.items.push(m[1]);continue}
+    if(list&&/^\s{2,}\S/.test(l)){list.items[list.items.length-1]+=' '+l.trim();continue}
+    if(list)flush();para.push(l.trim())}
+  flush();return out.join('')}
+let HELP=null,TIPS=null;
+const helpContact=()=>String(CF('help_contact')||'').trim();
+async function viewHelp(key){
+  if(!HELP)HELP=await api('GET','/api/help');
+  const g=HELP.find(x=>x.key===key)||HELP[0],c=helpContact();
+  showShell(`${topBar()}<div class="sh-main admin2"><nav class="aside" aria-label="Help"><div class="ag"><div class="agl">Help</div>
+      <input type="search" id="hlQ" placeholder="Search help" aria-label="Search help" style="width:100%;margin:2px 0 8px">
+      <div id="hlL">${HELP.map(x=>`<a href="#help/${x.key}"${g&&x.key===g.key?' aria-current="page"':''} data-hk="${x.key}">${esc(x.title)}</a>`).join('')}</div></div></nav>
+    <div class="amain"><div class="ahead"><h2>${g?esc(g.title):'Help'}</h2></div><div class="helpdoc" id="hlBody">${g?`<p class="lede">${esc(g.summary)}</p>${mdHTML(g.body)}`:'<p>No guides yet.</p>'}
+      ${c?`<p class="helpc">Questions? Contact ${esc(c)}.</p>`:''}</div></div></div>`);
+  $('#hlQ').oninput=e=>{const q=e.target.value.trim().toLowerCase();document.querySelectorAll('#hlL a').forEach(a=>{const x=HELP.find(h=>h.key===a.dataset.hk);a.hidden=!!q&&!(x.title+' '+x.summary+' '+x.body).toLowerCase().includes(q)})}}
+// the small "?" beside a less obvious control
+const tipBtn=k=>`<button type="button" class="tipq" data-tip="${k}" aria-label="What is this?" title="What is this?">?</button>`;
+document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('.tipq');let t=$('#tipBox');
+  if(!b){if(t&&!e.target.closest('#tipBox'))t.hidden=true;return}
+  e.preventDefault();e.stopPropagation();
+  if(!TIPS)try{TIPS=await api('GET','/api/help/tips')}catch(x){TIPS={}}
+  if(!t){t=document.createElement('div');t.id='tipBox';t.className='gltip tipbox';t.setAttribute('role','status');document.body.appendChild(t)}
+  const g={'change-drafts':'editing','send-section':'editing','approval-chain':'approving',delegation:'approving','full-review':'approving',acknowledgment:'approving','practice-dept':'practice'}[b.dataset.tip];
+  t.innerHTML=`${mdHTML(TIPS[b.dataset.tip]||'')}<a href="#help${g?'/'+g:''}" class="mut13">More in Help</a>`;t.hidden=false;
+  const r=b.getBoundingClientRect();t.style.left=Math.max(8,Math.min(innerWidth-t.offsetWidth-8,r.left-10))+scrollX+'px';t.style.top=(r.bottom+scrollY+6)+'px'},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){const t=$('#tipBox');if(t)t.hidden=true}});
+
 /* ----- change drafts (RM-10) ----- */
 const subLabelIn=(c,id)=>{let out=null;(c.secs||[]).forEach((s,si)=>(s.subs||[]).forEach((u,ui)=>{if(u.id===id)out={n:s.pre?'':`${secNo(c,si)}.${ui+1}`,t:u.title}}));return out};
 async function changesDialog(){
@@ -3523,7 +3568,7 @@ async function startChangeDialog(c,L,memo){
   const pre=new Set(memo?c.secs.flatMap(s=>s.subs.filter(u=>memo.targets.includes(u.id)||u.blocks.some(b=>memo.targets.includes(b.id)||(b.items||[]).some(i=>memo.targets.includes(i.id)))).map(u=>u.id)):[]);
   const secOpts=c.secs.map((s,si)=>s.pre?'':`<option value="${s.id}">Section ${roman(secNo(c,si))}: ${esc(s.title)}</option>`).join('');
   const afterOpts=sid=>{const si=c.secs.findIndex(s=>s.id===sid),s=c.secs[si];return`<option value="">At the start of the section</option>`+(s?s.subs.map((u,ui)=>`<option value="${u.id}"${ui===s.subs.length-1?' selected':''}>After ${secNo(c,si)}.${ui+1} ${esc(u.title)}</option>`).join(''):'')};
-  gen(`<h2>Start a change draft</h2>${unionNote()}<form class="form" id="fCd">
+  gen(`<h2>Start a change draft ${tipBtn('change-drafts')}</h2>${unionNote()}<form class="form" id="fCd">
     <label>Name<input name="title" required maxlength="200" value="${memo?esc(`Make ${memo.no} permanent`):''}" placeholder="For example: 3.16 Dress Code update, June 2026"></label>
     <div><b>Subsections it changes</b><p class="sub2" style="margin:2px 0 6px">Only these can be edited in it. Moving, renumbering or deleting subsections stays in the full draft.</p>
     <div class="subpick">${c.secs.map((s,si)=>`<label class="ps"><input type="checkbox" class="psall" data-sec="${s.id}"${s.subs.every(u=>busy[u.id])?' disabled':''} aria-label="Every subsection in ${s.pre?'the preamble':`Section ${roman(secNo(c,si))}`}"> <span>${s.pre?'Preamble':`Section ${roman(secNo(c,si))}`}: ${esc(s.title)}</span></label>${s.subs.map((u,ui)=>`<label class="${busy[u.id]?'busy':''}"><input type="checkbox" name="sub" data-sec="${s.id}" value="${u.id}"${busy[u.id]?' disabled':''}${pre.has(u.id)?' checked':''}> <span>${s.pre?'':`${secNo(c,si)}.${ui+1} `}${esc(u.title)}${busy[u.id]?` <i>(in “${esc(busy[u.id])}”)</i>`:''}</span></label>`).join('')}`).join('')}</div></div>
@@ -3722,7 +3767,7 @@ async function publishDialog(){if(SRV.can.assign){await loadAsg();if(!await open
     <p><b>${rv.length-open} of ${rv.length}</b> changed subsection${rv.length===1?'':'s'} signed off.${open?` The other ${open} will be signed off in your name when you publish.`:''}</p>
     <form class="form" id="fPub"><label>Takes effect on<input type="date" name="eff" value="${today()}" min="${today()}" required></label>
     <label>Name of this change (optional; heads its part of the summary of changes)<input name="title" maxlength="200" placeholder="For example: Annual review 2026"></label>
-    <label class="chk"><input type="checkbox" name="full"> <span><b>This was a full review.</b> The whole document was reviewed and is current. This starts Edition ${(lv.edition||1)+1} and sets Last reviewed; otherwise it’s ${edL(lv.edition,(lv.change_no||0)+1)}.</span></label>
+    <label class="chk"><input type="checkbox" name="full"> <span><b>This was a full review.</b> ${tipBtn('full-review')} The whole document was reviewed and is current. This starts Edition ${(lv.edition||1)+1} and sets Last reviewed; otherwise it’s ${edL(lv.edition,(lv.change_no||0)+1)}.</span></label>
     <label>Note for the version history (optional)<textarea name="note" rows="2"></textarea></label>${laborFields()}${ackFields()}<div class="err" id="ePub"></div>
     <div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">${open?`Sign off the remaining ${open} and publish`:'Publish'}</button></div></form>`);
   wireAck($('#fPub'));wireLabor($('#fPub'));
@@ -4120,7 +4165,7 @@ async function peopleDialog(tab){let P,people;try{[P,people]=await Promise.all([
     <p><button id="shAdd">Share read-only…</button></p>
     ${SRV.can.approve?`<label class="chk"><input type="checkbox" id="shSug"${P.suggest_shared?' checked':''}> <span>People it’s shared with can also suggest changes (for a document another agency helps maintain)</span></label>`:''}
     ${P.delegations.length?`<h3 class="h3s">Approving for someone who is away</h3><ul class="chainol">${P.delegations.map(x=>`<li><b>${esc(x.delegate)}</b> approves for ${esc(x.approver)}, ${esc(fmtDate(x.starts_on))} to ${esc(fmtDate(x.ends_on))}${x.running?' <span class="tag good">now</span>':''}</li>`).join('')}</ul><p class="mut13">Set up under Account → Approving while you’re away, or by an admin.</p>`:''}
-    <h3 class="h3s">Approval chain</h3>
+    <h3 class="h3s">Approval chain ${tipBtn('approval-chain')}</h3>
     <p class="mut13" style="margin:0 0 6px">When set, a draft or change draft publishes only after every person here approves it. Each gets a notice when it’s their turn. Leave it empty to publish as usual: any approver signs off and publishes.</p>
     <div id="chainEd"></div><div class="err" id="eChain"></div>
     <div class="dfoot"><button class="pri" data-close>Close</button></div>`,'xl');
@@ -4288,6 +4333,7 @@ async function route(){
     const am=/^admin(?:\/[a-z]+\/([a-z]+)|-(requests|backups))?$/.exec(h);
     if(am)return viewAdmin(am[1]||am[2]||null);
     if(h==='notifications')return viewNotify();
+    const hm=/^help(?:\/([\w-]+))?$/.exec(h);if(hm)return viewHelp(hm[1]||null);
     if(h==='agreements'){ME=await api('GET','/api/me');return viewAgreements()}
     if(h==='archived'){ME=await api('GET','/api/me');return viewArchived()}
     // RM-24.4: #account/<section>; older links still work

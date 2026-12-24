@@ -13,6 +13,7 @@ COPY --from=build /app/node_modules ./node_modules
 COPY package.json ./
 COPY server ./server
 COPY public ./public
+COPY help ./help
 COPY tools/restore.js ./tools/restore.js
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN mkdir -p /data /backups && chown node:node /data /backups
