@@ -35,7 +35,7 @@ test('each person sees the guides their permissions allow', async () => {
   const keys = async c => (await c('GET', '/api/help')).body.map(g => g.key);
   assert.deepEqual(await keys(V), ['reading', 'reviewing', 'agreements']);
   assert.deepEqual(await keys(E), ['reading', 'editing', 'reviewing', 'memos', 'agreements']);
-  assert.deepEqual(await keys(D), ['reading', 'editing', 'reviewing', 'approving', 'memos', 'agreements', 'admin']);
+  assert.deepEqual(await keys(D), ['reading', 'editing', 'reviewing', 'approving', 'memos', 'agreements', 'admin', 'records']);
   const adm = async c => (await c('GET', '/api/help')).body.find(g => g.key === 'admin').body;
   assert.ok((await adm(D)).includes('People and roles') && !(await adm(D)).includes('Site (site admins)'), 'a department admin doesn’t see the site part');
   assert.ok((await adm(A)).includes('Site (site admins)'));

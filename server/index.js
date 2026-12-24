@@ -2348,6 +2348,8 @@ require('./doctypes').mount(app, H);
 require('./agreements').mount(app, H);
 require('./records').mount(app, H);
 require('./export').mount(app, H);
+require('./releases').mount(app, H);
+require('./transfers').mount(app, H);
 require('./depts').mount(app, H);
 require('./xrefs').mount(app, H);
 require('./glossary').mount(app, H);
@@ -2382,5 +2384,5 @@ if (require.main === module) {
     .catch(e => { console.error(e); process.exit(1); });
 }
 // RM-21 scheduled work: delegation start and end notices; expert reviews coming due.
-async function peopleTick() { await H.delegationTick(); await H.shareTick(); if (H.expertTick) await H.expertTick(); if (H.ackTick) await H.ackTick(); }
+async function peopleTick() { await H.delegationTick(); await H.shareTick(); if (H.expertTick) await H.expertTick(); if (H.ackTick) await H.ackTick(); if (H.transferTick) await H.transferTick(); }
 module.exports = { app, migrate, purgeOld, peopleTick, H };

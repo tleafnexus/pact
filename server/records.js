@@ -26,7 +26,9 @@ const ACTIONS = { transfer: 'transfer to Records', destroy: 'destroy (after Coun
 const DEFAULTS = { manager_id: null, editors: [], legal: [], leads: [90, 30], package_months: 12, legal_required: true, legal_label: 'County Legal approval', memo_rule_id: null,
   // Phase 4: how records leave PACT. Every package has each version as PDF/A; the data file and the
   // drop folder are added on, and "kept in PACT" means Records has approved PACT holding them itself.
-  include_data: true, drop_folder: false, keep_in_pact: false, keep_note: '' };
+  include_data: true, drop_folder: false, keep_in_pact: false, keep_note: '',
+  // RM-31.4: reasons that can show on a release copy's Withheld lines (the county's list)
+  release_reasons: [] };
 
 const ruleOut = r => r && ({ id: r.id, name: r.name, ref: r.ref || '', permanent: !!r.permanent, years: r.years == null ? null : r.years, trigger: r.trigger, action: r.action, after_years: r.after_years == null ? null : r.after_years, note: r.note || '', retired: !!r.retired });
 // "Permanent; transfer to Records 1 year after superseded or obsolete"
@@ -48,7 +50,8 @@ function mount(app, H) {
   H.isRecord = doc => !!doc.published_version && !doc.non_record && !(H.isPractice && H.isPractice(doc.dept_id));
   H.activeHolds = async docId => db('legal_holds').where({ doc_id: docId }).whereNull('lifted_at').orderBy('placed_at');
   H.recordsSettings = settings;
-  H.recordsCan = async user => { const S = await settings(); return { records: canRecords(user, S), holds: canHold(user, S) }; };
+  H.ruleFor = d => ruleFor(d); H.canRecordsUser = async u => canRecords(u, await settings()); H.canHoldUser = async u => canHold(u, await settings());
+  H.recordsCan = async user => { const S = await settings(); return { records: canRecords(user, S), holds: canHold(user, S), liaison: !!(user && await db('departments').where({ records_liaison: user.id }).first()) }; };
 
   // The rule a document follows: its own, else its type's, else none set.
   async function ruleFor(doc) {
@@ -123,6 +126,7 @@ function mount(app, H) {
     if (b.package_months !== undefined) { const n = Number(b.package_months); if (!Number.isInteger(n) || n < 1 || n > 120) fail(400, 'Offer superseded-version packages every 1 to 120 months.'); up.package_months = n; }
     if (b.legal_required !== undefined) up.legal_required = !!b.legal_required;
     if (b.legal_label !== undefined) up.legal_label = str(b.legal_label, 80) || DEFAULTS.legal_label;
+    if (b.release_reasons !== undefined) up.release_reasons = [...new Set((Array.isArray(b.release_reasons) ? b.release_reasons : String(b.release_reasons).split('\n')).map(x => str(x, 200)).filter(Boolean))].slice(0, 40);
     if (b.include_data !== undefined) up.include_data = !!b.include_data;
     if (b.drop_folder !== undefined) { if (b.drop_folder && !H.dropDir()) fail(400, 'No drop folder is set up on the server. IT sets RECORDS_DROP_DIR (see the README).'); up.drop_folder = !!b.drop_folder; }
     if (b.keep_in_pact !== undefined) { up.keep_in_pact = !!b.keep_in_pact; up.keep_note = up.keep_in_pact ? str(b.keep_note, 300) : ''; if (up.keep_in_pact && !up.keep_note) fail(400, 'Say who approved PACT keeping the records itself, and when (for example "Records Manager, memo 2027-04").'); }

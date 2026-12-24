@@ -36,6 +36,15 @@ function iccPath() {
 const dropDir = () => { const d = process.env.RECORDS_DROP_DIR; return d && fs.existsSync(d) ? d : null; };
 const engine = () => ({ ok: !!(chromePath() && gsPath() && iccPath()), chrome: !!chromePath(), ghostscript: !!gsPath(), icc: !!iccPath() });
 
+/* ----- render jobs: content the render page lays out in place of the version's own (a release
+   copy with withheld parts already taken out on the server), for one user, for a few minutes ----- */
+const JOBS = new Map();
+function addJob(userId, content) {
+  const t = crypto.randomBytes(18).toString('base64url');
+  JOBS.set(t, { userId, content, exp: Date.now() + 10 * 60e3 });
+  for (const [k, v] of JOBS) if (v.exp < Date.now()) JOBS.delete(k);
+  return t;
+}
 /* ----- one render at a time: a long manual takes a while and Chrome is heavy ----- */
 let queue = Promise.resolve();
 const oneAtATime = fn => { const p = queue.then(fn, fn); queue = p.catch(() => {}); return p; };
@@ -43,7 +52,7 @@ const oneAtATime = fn => { const p = queue.then(fn, fn); queue = p.catch(() => {
 const run = (cmd, args, opt = {}) => new Promise((ok, no) => execFile(cmd, args, { maxBuffer: 64 << 20, timeout: 180e3, ...opt }, (e, out, err) => e ? no(new Error((err || e.message).toString().slice(-600))) : ok(out)));
 
 // The printed pages of one version, as the given person sees them, as a plain PDF.
-async function renderPDF(userId, docId, version, title, port) {
+async function renderPDF(userId, docId, version, title, port, job) {
   const exe = chromePath();
   if (!exe) throw Object.assign(new Error('The PDF engine isn’t installed on this server (no Chrome or Chromium found).'), { status: 503 });
   return oneAtATime(async () => {
@@ -57,7 +66,7 @@ async function renderPDF(userId, docId, version, title, port) {
       const page = await browser.newPage();
       const base = `http://127.0.0.1:${port || Number(process.env.PORT || 7228)}`; // PACT itself, never over the network
       await page.setCookie({ name: 'pact_sid', value: token, url: base, httpOnly: true, sameSite: 'Strict' });
-      await page.goto(`${base}/#render-${docId}-v${version}`, { waitUntil: 'load', timeout: 60e3 });
+      await page.goto(`${base}/#render-${docId}-v${version}${job ? `-j${job}` : ''}`, { waitUntil: 'load', timeout: 60e3 });
       await page.waitForFunction('window.__pactRender', { timeout: 150e3, polling: 250 });
       const st = await page.evaluate('window.__pactRender');
       if (!String(st).startsWith('ok')) throw new Error(String(st).replace(/^error:\s*/, ''));
@@ -146,6 +155,13 @@ function mount(app, H) {
     if (!(rc.records || liaison || acc.archive)) fail(403, 'Records packages are for the Records Manager, the department’s Records Liaison and the document’s approvers.');
   }
 
+  app.get('/api/render-jobs/:t', wrap(async (req, res) => {
+    const u = need(req), j = JOBS.get(req.params.t);
+    if (!j || j.exp < Date.now() || j.userId !== u.id) fail(404, 'That page layout has expired.');
+    res.json({ content: j.content });
+  }));
+  H.renderJob = addJob;
+  H.renderPDF = renderPDF; H.toPDFA = toPDFA;
   /* one version as PDF/A: anyone who can read that version */
   app.get('/api/docs/:id/versions/:v/pdfa', wrap(async (req, res) => {
     const { doc, acc } = await ctxDoc(req, req.params.id);
@@ -183,6 +199,7 @@ function mount(app, H) {
       acknowledgments: acks.map(a => ({ label: a.label, version: a.version, due_on: a.due_on, requested_by: nm(a.created_by), requested_at: a.created_at,
         people: ackPeople.filter(p => p.req_id === a.id).map(p => ({ name: p.acked_name || nm(p.user_id), acknowledged_at: p.acked_at || null })) })),
       meet_and_confer: (await db('labor_records').where({ doc_id: doc.id }).orderBy('id')).map(r => ({ version: r.version, memo: r.memo_no, kind: r.kind, unions: J(r.unions, []), dates: J(r.dates, {}), notes: r.notes, reason: r.reason, file: r.file_name, by: r.by_name, at: r.at })),
+      releases: H.releasesOf ? (await H.releasesOf(doc.id)).map(({ file, ...r }) => r) : [],
       legal_holds: (await db('legal_holds').where({ doc_id: doc.id }).orderBy('id')).map(h => ({ ref: h.ref, reason: h.reason, placed_by: nm(h.placed_by), placed_at: h.placed_at, lifted_by: nm(h.lifted_by), lifted_at: h.lifted_at, lift_note: h.lift_note })),
       activity: (await db('audit').where({ target: `doc:${doc.id}` }).orderBy('id')).map(a => ({ at: a.at, by: nm(a.user_id), action: a.action, detail: J(a.detail, {}) })),
     };
@@ -194,6 +211,9 @@ function mount(app, H) {
     if (!versions.length) fail(409, 'This document has no published versions to put in a package.');
     const base = safe(doc.title), files = [];
     for (const v of versions) files.push({ name: `${base}/versions/${safe(`${doc.title} ${edLabel(v)}`)}.pdf`, data: await versionPDFA(req, doc, v), what: `${edLabel(v)} as printed, PDF/A-2b` });
+    // RM-31.5: release copies are records too, kept exactly as they went out
+    const rels = H.releasesOf ? await H.releasesOf(doc.id) : [];
+    for (const r of rels) if (fs.existsSync(r.file)) files.push({ name: `${base}/releases/${safe(`Release ${r.id}${r.request_no ? ' ' + r.request_no : ''} ${r.at.slice(0, 10)}`)}.pdf`, data: fs.readFileSync(r.file), what: `Release copy ${r.id} of version ${r.version}, as released${r.withheld.length ? ` (${r.withheld.length} part${r.withheld.length === 1 ? '' : 's'} withheld)` : ''}` });
     const withData = opt.data === undefined ? S.include_data : !!opt.data;
     if (withData) files.push({ name: `${base}/data/${base} record.json`, data: Buffer.from(JSON.stringify(await dataFile(req, doc, acc, versions), null, 2)), what: 'The text of every version and the record around it (sign-offs, memos, acknowledgments, meet and confer, legal holds, activity), as JSON' });
     const manifest = {
@@ -216,6 +236,7 @@ function mount(app, H) {
     const b = req.body || {};
     const versions = Array.isArray(b.versions) && b.versions.length ? b.versions.map(Number).filter(Boolean) : undefined;
     const pkg = await buildPackage(req, doc, acc, { versions, data: b.data });
+    if (H.notePackage) await H.notePackage(doc, sha(pkg.data));
     const to = b.to === 'folder' ? 'folder' : 'download';
     if (to === 'folder') {
       const S = await H.recordsSettings(), dir = dropDir();
@@ -236,4 +257,4 @@ function mount(app, H) {
   }));
 }
 
-module.exports = { mount, zip, toPDFA, renderPDF, engine, safe };
+module.exports = { mount, zip, toPDFA, renderPDF, engine, safe, sha };

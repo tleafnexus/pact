@@ -36,6 +36,8 @@ async function abilities(user) {
   for (const d of depts) for (const k of KEYS) if (can(ctx, d.id, k)) have.add(k);
   Object.values(ctx.docPerms || {}).forEach(s => s.forEach(k => have.add(k)));
   for (const p of (ctx.practice || new Map()).values()) if ((ctx.roleIds[p.id] || []).length) have.add('practice');
+  // the records people, County Legal and Records Liaisons
+  if (HH && HH.recordsCan) { const r = await HH.recordsCan(user); if (r.records || r.holds || r.liaison) have.add('records'); }
   return have;
 }
 const allowed = (who, have) => who.some(w => have.has(w));
@@ -44,7 +46,9 @@ function filter(body, have) {
   return body.replace(/^::: who=([^\n]+)\n([\s\S]*?)^:::\s*$/gm, (all, who, inner) => (allowed(who.split(',').map(s => s.trim()), have) ? inner : '')).replace(/\n{3,}/g, '\n\n').trim();
 }
 
+let HH = null;
 function mount(app, H) {
+  HH = H;
   const { wrap, need } = H;
   app.get('/api/help', wrap(async (req, res) => {
     const u = need(req), have = await abilities(u), { guides } = load();

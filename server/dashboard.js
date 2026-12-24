@@ -261,6 +261,8 @@ module.exports = function mount(app, H) {
     }
     const arch = Object.fromEntries(docs.filter(x => x.doc.archived_at).map(x => [x.doc.id, x.doc.archived_on]));
     hits.forEach(h => { if (arch[h.doc_id]) h.archived = arch[h.doc_id]; });
+    // RM-32.6: a document disposed of after its transfer to Records still answers a search for its title
+    if (H.disposedHits) hits.push(...await H.disposedHits(u, has));
     hits.sort((a, b) => b.score - a.score);
     res.json({ q, hits: hits.slice(0, 40), more: hits.length > 40 });
   }));

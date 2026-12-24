@@ -132,6 +132,14 @@ button.bad{background:#a3121f;color:#fff;border-color:#a3121f}button.bad:disable
 .row2{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #docbar{display:none;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:8px 16px;background:var(--conc);border-bottom:1px solid var(--line)}
 #docbar.on{display:flex}
+/* RM-31 release copies: the release bar and withheld parts in the preview */
+#relBar{display:none}body.relmode #relBar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:8px 16px;background:var(--warn);color:var(--warnt);border-bottom:1px solid var(--warnl)}
+#relBar label{display:flex;gap:6px;align-items:center}#relBar select{min-height:32px}#relBar button{min-height:32px;padding:4px 12px}#relBar .rh{flex-basis:100%;font-size:13px}
+body.relmode #pages .relw{position:relative;background:repeating-linear-gradient(-45deg,color-mix(in srgb,var(--badt) 10%,transparent) 0 8px,transparent 8px 16px);outline:2px dashed color-mix(in srgb,var(--badt) 60%,transparent);outline-offset:2px}
+body.relmode #pages .relw>*{opacity:.45}body.relmode #pages .relw::after{content:"Withheld" attr(data-why);position:absolute;top:2px;right:4px;font-size:12px;font-weight:700;color:var(--badt);background:var(--raised);padding:1px 6px;border-radius:5px;opacity:1}
+body.relmode #pages :is(li,.pp,.pt,.ph)[id^="r-"]{cursor:pointer}body.relmode #pages :is(li,.pp,.pt,.ph)[id^="r-"]:hover{box-shadow:inset 3px 0 0 var(--badt)}
+body.relmode #pages .relnew{box-shadow:inset 4px 0 0 var(--att)}body.relmode .cp,body.relmode .sgb{display:none}
+.relt{float:right;font-size:13px;min-height:28px;padding:2px 10px;margin:0 0 6px 8px;position:relative;z-index:2;opacity:1!important}
 /* Grouped document menus: Review, Document, History and More (···) */
 .dm{position:relative;display:inline-block}.dm>.dmb{min-height:32px;padding:4px 12px;white-space:nowrap}.dm>.dmb .car{font-size:10px;margin-left:5px;opacity:.7}
 .dml{position:absolute;right:0;top:calc(100% + 4px);z-index:55;min-width:220px;display:flex;flex-direction:column;padding:4px;background:var(--raised);color:var(--ink);border:1px solid var(--line);border-radius:var(--rad);box-shadow:0 12px 32px rgba(0,0,0,.22)}
@@ -193,6 +201,7 @@ input.fhit{box-shadow:inset 0 0 0 2px #e8c33c}input.fcur{box-shadow:inset 0 0 0 
   <button id="bPrint">Print / PDF</button>
 </header>
 <div id="docbar" role="region" aria-label="Document status"></div>
+<div id="relBar" role="region" aria-label="Release copy"></div>
 <div id="notice" role="status"><span id="noticeTxt"></span><button id="noticeGo">Review memos</button><button id="noticeX" aria-label="Dismiss">Later</button></div>
 </div>
 
@@ -944,6 +953,7 @@ function header(si,s,ui,u){
     ${m.appr?`<div class="l4"><span>Approved: <span class="sig">${esc(u.by)}</span></span><span>Date: ${esc(d)}</span></div>`:''}</div>`;
 }
 /* ----- marking changes: word-level shading, whole paragraph past a cut-off, margin bars ----- */
+let REL=null,RELSW=false; // RM-31 release mode
 let CMP=null; // {idx:Map(id->{text,label}), base, title, notesFor(subId)->[text]}
 // Whole words (anything between spaces), so "24-hour" or "(see 6.2)" is marked as one word.
 const tok=t=>t.match(/\s+|\S+/g)||[];
@@ -1222,6 +1232,7 @@ function renderPreview(){refMap();setTimeout(toTopPaint,0);fAgain();
   if(AGR()){$('#pvSel').innerHTML=`<option value="all">Whole agreement</option>`+S.secs.map(s=>`<option value="${s.id}">${agrLab(s)}</option>`).join('');$('#pvSel').value=f;$('#pages').innerHTML=agreementHTML(f);return}
   $('#pages').innerHTML=(f==='all'?coverHTML()+summaryHTML()+tocHTML()+glHTML('front'):'')+S.secs.map((s,si)=>f!=='all'&&f!==s.id?'':s.subs.map((u,ui)=>u.placeholder?`<section class="page phd" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<b>${subNum(si,ui)||'Preamble'}</b> Restricted to ${esc(SRV?SRV.doc.dept_code:'department')} staff.</section>`
     :`<section class="page" id="r-${u.id}">${ui===0?`<span id="r-${s.id}"></span>`:''}<button class="cp" data-act="copy" data-id="${u.id}">Copy text</button>${(r=>r?signoff(r):'')(DV()&&SRV.review&&SRV.review.find(x=>x.id===u.id))}${rvNotes(u.id)}${(c=>c?`<div class="rvn cov">${c}</div>`:'')(covLine(u.id))}${s.restricted||u.restricted?'<div class="deptonly">Department only</div>':''}${si===0&&ui===0?policyBlock():''}${header(si,s,ui,u)}${f==='all'&&S.meta.toc!==false?'<div class="tocl"><a href="#r-toc">Contents</a></div>':''}${(rw=>rw?`<div class="rwnote">${esc(rw)}</div><div class="rwbody">${(RWON=1,bodyHTML(si,ui,u))}</div>${(RWON=0,'')}`:bodyHTML(si,ui,u))(rwNote(u))}</section>`).join('')).join('')+(f==='all'?wc+glHTML('back')+backHTML():'');glWrap();
+  if(REL&&REL.on)relPaint();
 }
 function plain(id){
   const L=locate(id),s=L.owner,si=S.secs.indexOf(s),ui=L.i,u=L.n;let pn=0;
@@ -3154,6 +3165,89 @@ async function siteSettings(el){const {defs}=await api('GET','/api/admin/setting
     if(!Object.keys(ch).length){$('#ssMsg').textContent='Nothing has changed.';return}save(ch)};
   $('#ssSave').onclick=go;$('#ssSave2').onclick=go;
   el.querySelectorAll('[data-sreset]').forEach(b=>b.onclick=()=>save({[b.dataset.sreset]:null}))}
+/* ----- RM-31 release copies: choose what's withheld in the preview, then the server makes the PDF -----
+   The server takes withheld parts out of the text before the pages are laid out, so they never reach
+   the PDF; this preview only marks them. */
+const relOut=()=>new Map(REL.setup.outline.map(n=>[n.id,n]));
+function relCovered(id,M){let n=M.get(id);while(n&&n.parent){if(REL.w.has(n.parent))return n.parent;n=M.get(n.parent)}return null}
+function relDefaults(){const st=REL.setup,P=REL.profile;REL.w=new Set(st.restricted);REL.reasons={};
+  if(st.whole_dept)st.outline.filter(n=>n.kind==='sec').forEach(n=>REL.w.add(n.id));
+  if(P){P.parts.forEach(id=>REL.w.add(id));Object.assign(REL.reasons,P.reasons)}
+  REL.fresh=P?st.outline.filter(n=>!P.known.includes(n.id)).map(n=>n.id):[]}
+async function relStart(version){const d=SRV.doc;let st;try{st=await api('GET',`/api/docs/${d.id}/release-setup${version?`?version=${version}`:''}`)}catch(x){alert2(x);return}
+  const prof=REL&&REL.profile?REL.profile.id:null;
+  if(!(SRV.view==='version'&&SRV.version===st.version)){RELSW=true;try{await openDoc(d.id,{version:st.version})}finally{RELSW=false}}
+  REL={on:true,setup:st,v:st.version,w:new Set(),reasons:{},profile:st.profiles.find(p=>p.id===prof)||null,asReleased:false,why:''};relDefaults();
+  if($('#cmpSel')&&$('#cmpSel').value!=='off'){$('#cmpSel').value='off';CMP=null}
+  setMode('prev');if($('#pgdOn')&&$('#pgdOn').checked)await showPaged(false);document.body.classList.add('relmode');relBar();renderPreview()}
+function relEnd(){if(!REL)return;if(REL.asReleased&&REL.saved)S.secs=REL.saved;REL=null;document.body.classList.remove('relmode');$('#relBar').innerHTML=''}
+function relBar(){const st=REL.setup,n=REL.w.size,fresh=REL.fresh.filter(id=>!REL.w.has(id)).length;
+  const vl=v=>`${edL(v.edition,v.change_no)}${v.version===SRV.doc.published_version?' (in effect)':v.effective_on?` · ${fmtDate(v.effective_on)}`:''}`;
+  $('#relBar').innerHTML=`<b>Release copy</b><label>Version <select id="relV">${st.versions.map(v=>`<option value="${v.version}"${v.version===REL.v?' selected':''}>${esc(vl(v))}</option>`).join('')}</select></label>
+    <button id="relOn" title="The version that was in effect on a date">On a date…</button>
+    <label>Profile <select id="relP"><option value="">None</option>${st.profiles.map(p=>`<option value="${p.id}"${REL.profile&&REL.profile.id===p.id?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
+    <span><b>${n}</b> part${n===1?'':'s'} withheld</span><button id="relParts">Withheld parts…</button>
+    <label class="chk"><input type="checkbox" id="relAs"${REL.asReleased?' checked':''}> <span>Show as released</span></label>
+    <span class="sp" style="flex:1"></span><button id="relPast">Past releases</button><button id="relX">Close</button><button class="pri" id="relGo">Make the release…</button>
+    <div class="rh">${REL.asReleased?'This is the text as it will be released: withheld parts are gone and a Withheld line takes their place.':'Click a paragraph or list item to withhold it or put it back; whole subsections have a button at their top, and sections are under Withheld parts.'}${st.restricted.length?' Department-only parts start withheld.':''}${st.whole_dept?' This document is for its department only, so everything starts withheld: put back what can be released.':''}${st.unseen.length?` ${st.unseen.length} part${st.unseen.length===1?' you can’t see is':'s you can’t see are'} always withheld.`:''}${fresh?` <b>${fresh} part${fresh===1?' was':'s were'} added since the profile was saved</b> (marked in the margin): decide on ${fresh===1?'it':'them'}.`:''}</div>`;
+  $('#relV').onchange=e=>relStart(+e.target.value);
+  $('#relOn').onclick=()=>{gen(`<h2>The version in effect on a date</h2><form class="form" id="fRelOn"><label>Date<input type="date" name="on" required max="${todayISO()}"></label><div class="err" id="eRelOn"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Use it</button></div></form>`);
+    $('#fRelOn').onsubmit=async e=>{e.preventDefault();try{const r=await api('GET',`/api/docs/${SRV.doc.id}/release-setup?on=${e.target.on.value}`);REL.on_date=e.target.on.value;closeGen();const od=REL.on_date;await relStart(r.version);REL.on_date=od}catch(x){$('#eRelOn').textContent=x.message}}};
+  $('#relP').onchange=e=>{REL.profile=st.profiles.find(p=>p.id===+e.target.value)||null;relDefaults();relRefresh()};
+  $('#relParts').onclick=relPartsDialog;$('#relAs').onchange=e=>relAs(e.target.checked);
+  $('#relPast').onclick=relPastDialog;$('#relX').onclick=()=>{const id=SRV.doc.id;relEnd();openDoc(id,{view:'published'})};$('#relGo').onclick=relMakeDialog}
+async function relAs(on){if(on){try{const r=await api('POST',`/api/docs/${SRV.doc.id}/release-preview`,{version:REL.v,withheld:[...REL.w],reasons:REL.reasons});REL.saved=S.secs;S.secs=r.content.secs;REL.asReleased=true}catch(x){alert2(x);REL.asReleased=false}}
+  else{if(REL.saved)S.secs=REL.saved;REL.saved=null;REL.asReleased=false}relBar();renderPreview()}
+function relRefresh(){if(REL.asReleased){relAs(false)}relBar();renderPreview()}
+function relToggle(id){const M=relOut(),n=M.get(id);if(!n)return;
+  const up=relCovered(id,M);if(up){alertBar(`That part is inside ${M.get(up).label}, which is withheld as a whole. Put that back first (Withheld parts…).`);return}
+  if(REL.w.has(id)){REL.w.delete(id);delete REL.reasons[id]}else{REL.w.add(id);if(REL.why)REL.reasons[id]=REL.why;
+    // a withheld part takes everything inside it with it
+    [...REL.w].forEach(x=>{let p=M.get(x);while(p&&p.parent){if(p.parent===id){REL.w.delete(x);break}p=M.get(p.parent)}})}
+  relBar();renderPreview()}
+function relPaint(){const box=$('#pages'),M=relOut();if(REL.asReleased)return;
+  box.querySelectorAll(':scope>section.page[id^="r-"]').forEach(p=>{const id=p.id.slice(2),n=M.get(id);if(!n||n.kind!=='sub')return;
+    const sec=REL.w.has(n.parent);p.insertAdjacentHTML('afterbegin',`<button type="button" class="relt" data-relsub="${id}"${sec?' disabled title="Its whole section is withheld"':''}>${REL.w.has(id)||sec?'Withheld: put back':'Withhold this subsection'}</button>`)});
+  const mark=(el,id)=>{if(!el)return;el.classList.add('relw');const r=REL.reasons[id];el.dataset.why=r?` (${r})`:''};
+  REL.w.forEach(id=>{const n=M.get(id);if(!n)return;if(n.kind==='sec')M.forEach(x=>{if(x.kind==='sub'&&x.parent===id)mark(box.querySelector(`[id="r-${x.id}"]`),id)});else mark(box.querySelector(`[id="r-${id}"]`),id)});
+  REL.fresh.forEach(id=>{const el=box.querySelector(`[id="r-${id}"]`);if(el&&!REL.w.has(id))el.classList.add('relnew')})}
+document.addEventListener('click',e=>{if(!REL||!REL.on||REL.asReleased||!e.target.closest('#pages'))return;
+  const b=e.target.closest('[data-relsub]');if(b){e.preventDefault();e.stopPropagation();if(!b.disabled)relToggle(b.dataset.relsub);return}
+  const el=e.target.closest('li[id^="r-"],div.pp[id^="r-"],div.pt[id^="r-"],div.ph[id^="r-"]');if(!el)return;e.preventDefault();e.stopPropagation();relToggle(el.id.slice(2))},true);
+function relPartsDialog(){const M=relOut(),st=REL.setup,R=st.reasons;
+  const rs=(id)=>`<select data-rr="${id}"><option value="">No reason shown</option>${R.map(r=>`<option${REL.reasons[id]===r?' selected':''}>${esc(r)}</option>`).join('')}${REL.reasons[id]&&!R.includes(REL.reasons[id])?`<option selected>${esc(REL.reasons[id])}</option>`:''}</select>`;
+  const tree=st.outline.filter(n=>n.kind==='sec'||n.kind==='sub');
+  gen(`<h2>Withheld parts</h2><p class="sub2">Tick whole sections or subsections to withhold them; paragraphs and list items are chosen by clicking them in the preview. A reason, if chosen, shows on the part’s Withheld line.${R.length?'':' The list of reasons is kept by the records people in Admin → Records.'}</p>
+    ${R.length?`<label>Reason for parts you click from now on <select id="relWhy"><option value="">No reason shown</option>${R.map(r=>`<option${REL.why===r?' selected':''}>${esc(r)}</option>`).join('')}</select></label>`:''}
+    <div class="box" style="max-height:300px;overflow:auto;margin:8px 0">${tree.map(n=>`<label class="chk" style="${n.kind==='sub'?'margin-left:22px':''}"><input type="checkbox" data-rw="${n.id}"${REL.w.has(n.id)?' checked':''}${n.unseen?' checked disabled':''}> <span><b>${esc(n.label)}</b> ${n.unseen?'<i>(you can’t see it: always withheld)</i>':esc(n.title)}${n.restricted?' <span class="tag">Department only</span>':''}${REL.fresh.includes(n.id)?' <span class="tag warn">New since the profile</span>':''}</span></label>`).join('')}</div>
+    ${REL.w.size?`<h3>Withheld now</h3><table class="tbl"><tbody>${[...REL.w].map(id=>M.get(id)).filter(Boolean).map(n=>`<tr><td><b>${esc(n.label)}</b> ${esc(n.title).slice(0,60)}</td><td>${R.length||REL.reasons[n.id]?rs(n.id):''}</td><td><button type="button" data-rx="${n.id}">Put back</button></td></tr>`).join('')}</tbody></table>`:''}
+    <div class="dfoot"><button class="pri" data-close>Done</button></div>`);
+  const body=$('#genBody');
+  if($('#relWhy'))$('#relWhy').onchange=e=>{REL.why=e.target.value};
+  body.querySelectorAll('[data-rw]').forEach(c=>c.onchange=()=>{const id=c.dataset.rw;if(c.checked!==REL.w.has(id))relToggle(id);relPartsDialog()});
+  body.querySelectorAll('[data-rr]').forEach(x=>x.onchange=()=>{if(x.value)REL.reasons[x.dataset.rr]=x.value;else delete REL.reasons[x.dataset.rr];relBar();renderPreview()});
+  body.querySelectorAll('[data-rx]').forEach(b=>b.onclick=()=>{relToggle(b.dataset.rx);relPartsDialog()})}
+function relMakeDialog(){const st=REL.setup,P=REL.profile,v=st.versions.find(x=>x.version===REL.v);
+  gen(`<h2>Make the release</h2><p class="sub2">${esc(SRV.doc.title)}, ${esc(edL(v.edition,v.change_no))}${REL.on_date?` (in effect ${esc(fmtDate(REL.on_date))})`:''}, with <b>${REL.w.size} part${REL.w.size===1?'':'s'} withheld</b>${P?` (profile “${esc(P.name)}”, with any changes made here)`:''}. PACT lays out the pages without the withheld parts, saves them as PDF/A and keeps a copy, so this release can be produced again exactly. Memos aren’t included.</p>
+    <form class="form" id="fRel"><div class="row2"><label>Request number (optional)<input name="req" maxlength="80" placeholder="IPRA 2027-0142"></label><label>Recipient (optional)<input name="to" maxlength="200" placeholder="Requester, or the agency"></label></div>
+      <label>Note (optional)<textarea name="note" rows="2" maxlength="1000"></textarea></label>
+      ${st.can_profiles&&P?`<label class="chk"><input type="checkbox" name="save"> <span>Also save these choices to the profile “${esc(P.name)}”</span></label>`:''}
+      ${st.can_profiles?`<label>Save these choices as a new profile (optional)<input name="newp" maxlength="80" placeholder="Public"></label>`:''}
+      <p class="mut13" id="relSay"></p><div class="err" id="eRel"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Make the release</button></div></form>`);
+  const f=$('#fRel');f.onsubmit=async e=>{e.preventDefault();$('#eRel').textContent='';const btn=f.querySelector('.pri');btn.disabled=true;$('#relSay').textContent='Making the release… this takes a few seconds for each 100 pages.';
+    try{if(f.newp&&f.newp.value.trim())await api('POST',`/api/docs/${SRV.doc.id}/release-profiles`,{name:f.newp.value.trim(),parts:[...REL.w],reasons:REL.reasons});
+      const r=await api('POST',`/api/docs/${SRV.doc.id}/releases`,{version:REL.v,on:REL.on_date||'',profile_id:P?P.id:null,withheld:[...REL.w],reasons:REL.reasons,request_no:f.req.value,recipient:f.to.value,note:f.note.value,save_profile:!!(f.save&&f.save.checked)});
+      await dlPost(`/api/releases/${r.id}/pdf`,null,'release.pdf');
+      $('#relSay').innerHTML=`<span class="ok">Released and downloaded${r.pages?`: ${r.pages} pages`:''}, ${r.withheld} part${r.withheld===1?'':'s'} withheld. It’s recorded under Past releases.</span>`;btn.hidden=true;
+      if((f.newp&&f.newp.value.trim())||(f.save&&f.save.checked)){const k=REL.profile&&REL.profile.id;const st2=await api('GET',`/api/docs/${SRV.doc.id}/release-setup?version=${REL.v}`);REL.setup.profiles=st2.profiles;REL.profile=st2.profiles.find(p=>p.id===k||p.name===(f.newp&&f.newp.value.trim()))||REL.profile;relBar()}}
+    catch(x){btn.disabled=false;$('#relSay').textContent='';$('#eRel').textContent=x.message}}}
+async function relPastDialog(){let L=[];try{L=await api('GET',`/api/docs/${SRV.doc.id}/releases`)}catch(x){alert2(x);return}const st=REL?REL.setup:null;
+  const vl=n=>{const v=(st?st.versions:VLIST).find(x=>x.version===n);return v?edS(v.edition,v.change_no):'version '+n};
+  gen(`<h2>Past releases</h2><p class="sub2">Every release copy of ${esc(SRV.doc.title)}, kept exactly as it went out.</p>
+    ${L.length?`<table class="tbl"><thead><tr><th>Released</th><th>Version</th><th>Request · recipient</th><th>Withheld</th><th></th></tr></thead><tbody>${L.map(r=>`<tr><td>${esc(fmtDate(r.at.slice(0,10)))}<div class="mut13">${esc(r.by)}</div></td><td>${esc(vl(r.version))}${r.profile?`<div class="mut13">Profile ${esc(r.profile)}</div>`:''}</td><td>${esc(r.request_no||'')}${r.recipient?`<div class="mut13">${esc(r.recipient)}</div>`:''}</td>
+      <td>${r.withheld.length?`<details><summary>${r.withheld.length} part${r.withheld.length===1?'':'s'}</summary>${r.withheld.map(w=>`<div class="mut13">${esc(w.label)}${w.reason?` · ${esc(w.reason)}`:''}</div>`).join('')}</details>`:'Nothing'}</td><td><button data-rpdf="${r.id}">PDF</button></td></tr>`).join('')}</tbody></table>`:'<p>Nothing has been released yet.</p>'}
+    <div class="dfoot"><button class="pri" data-close>Close</button></div>`);
+  $('#genBody').querySelectorAll('[data-rpdf]').forEach(b=>b.onclick=async()=>{try{await dlPost(`/api/releases/${b.dataset.rpdf}/pdf`,null,'release.pdf')}catch(x){alert2(x)}})}
 /* ----- RM-32 records retention: settings, and a document's records status ----- */
 // RM-35.3: the department and county lists of definitions
 async function glossaryAdmin(el,D){
@@ -3211,11 +3305,12 @@ async function recordsAdmin(el){
       <label class="chk"><input type="checkbox" name="data"${S.include_data?' checked':''}> <span><b>Data file.</b> Add the text of every version and the record around it (sign-offs, memos, acknowledgments, meet and confer, legal holds, activity) as JSON, for a records system that can take data. Can be changed for each package.</span></label>
       <label class="chk"><input type="checkbox" name="folder"${S.drop_folder?' checked':''}${R.drop_dir?'':' disabled'}> <span><b>Drop folder.</b> Packages can also be saved into a folder on the server that IT connects to the county’s records system, in a subfolder for each department. ${R.drop_dir?'IT has set the folder up.':'IT sets the folder up first (RECORDS_DROP_DIR; see the README).'}</span></label>
       <label class="chk"><input type="checkbox" name="keep"${S.keep_in_pact?' checked':''}> <span><b>Kept in PACT.</b> Records has approved PACT holding the county’s records for these documents itself, for their full retention period, instead of transferring them. Packages can still be made whenever Records asks.</span></label>
+      <label>Reasons for withholding, shown on a release copy’s Withheld lines (one a line; from County Legal or the records request office)<textarea name="reasons" rows="4" placeholder="Personal information&#10;Law enforcement sensitive">${esc((S.release_reasons||[]).join('\n'))}</textarea></label>
       <label id="rxNote"${S.keep_in_pact?'':' hidden'}>Who approved it, and when<input name="note" maxlength="300" value="${esc(S.keep_note||'')}" placeholder="Records Manager, memo 2027-04"></label>
       <div class="row2"><button class="pri">Save</button><span class="err" id="eRx"></span></div></form>
     <p class="mut13">Make a package from a document’s Settings → Records. The transfer reminders and disposal (RM-32.5 and RM-32.6) will use these choices.</p>`;
   {const f=$('#fRx');f.keep.onchange=()=>{$('#rxNote').hidden=!f.keep.checked};
-    f.onsubmit=async e=>{e.preventDefault();$('#eRx').textContent='';try{await api('PUT','/api/records/settings',{include_data:f.data.checked,drop_folder:f.folder.checked,keep_in_pact:f.keep.checked,keep_note:f.note.value});const b=f.querySelector('.pri');b.textContent='Saved';setTimeout(()=>b.textContent='Save',1500)}catch(x){$('#eRx').textContent=x.message}}}
+    f.onsubmit=async e=>{e.preventDefault();$('#eRx').textContent='';try{await api('PUT','/api/records/settings',{release_reasons:f.reasons.value.split('\n'),include_data:f.data.checked,drop_folder:f.folder.checked,keep_in_pact:f.keep.checked,keep_note:f.note.value});const b=f.querySelector('.pri');b.textContent='Saved';setTimeout(()=>b.textContent='Save',1500)}catch(x){$('#eRx').textContent=x.message}}}
   const done=b=>{b.textContent='Saved';setTimeout(()=>b.textContent='Save',1500)},err=m=>$('#eRs').textContent=m;
   $('#rrAdd').onclick=()=>ruleDialog(null,R);
   el.querySelectorAll('[data-rr]').forEach(b=>b.onclick=()=>ruleDialog(R.rules.find(r=>r.id===+b.dataset.rr),R));
@@ -3244,6 +3339,19 @@ async function ruleDialog(r,R){const T=R.triggers,A=R.actions,aff=r?await api('G
   const f=$('#fRr'),sy=()=>{$('#rrY').hidden=f.perm.value==='1'};f.perm.onchange=sy;sy();
   f.onsubmit=async e=>{e.preventDefault();const b={name:f.name.value,ref:f.ref.value,permanent:f.perm.value==='1',years:f.perm.value==='1'?null:+f.years.value,trigger:f.trigger.value,action:f.action.value,after_years:f.after.value===''?null:+f.after.value,note:f.note.value};
     try{await api(r?'PUT':'POST',r?`/api/records/rules/${r.id}`:'/api/records/rules',b);closeGen();viewAdmin()}catch(x){$('#eRr').textContent=x.message}}}
+// RM-32.5 / 32.6: everything coming due, waiting on someone, or done
+async function transfersAdmin(el){let O;try{O=await api('GET','/api/records/transfers')}catch(x){el.innerHTML=`<p class="err">${esc(x.message)}</p>`;return}
+  const row=(x,extra)=>`<a class="drow" href="#doc-${x.id}"><span class="t">${esc(x.title)}</span><span class="tag">${esc(x.dept)}</span>${x.held?'<span class="tag warn">Legal hold</span>':''}<span class="mut13">${extra}</span></a>`;
+  const list=(h,L,f,none)=>`<h3>${h}${L.length?` (${L.length})`:''}</h3>${L.length?`<div class="dl">${L.map(x=>row(x,f(x))).join('')}</div>`:`<p class="mut13">${none}</p>`}`;
+  const act=x=>x.action==='transfer'?'transfer to Records':'destroy (with County Legal’s approval)';
+  el.innerHTML=`<p class="lede">Archived county records come due for transfer to the county’s Records Management Program (or, if their rule says so, destruction) under their retention rule. The Records Liaison and the Records Manager are reminded before it’s due. Open a document’s Settings → Records to make its records package and record each step. PACT’s copy is disposed of only after Records’ confirmation and County Legal’s approval are recorded, and never while it’s on legal hold.</p>
+    ${O.kept?`<p class="note2">Records has approved PACT keeping its records itself (${esc(O.kept)}), so nothing comes due. Change this in Retention and holds.</p>`:''}
+    ${list('Due now',O.due,x=>`${act(x)} since ${esc(fmtDate(x.due))}${x.package_at?` · package made ${esc(fmtDate(x.package_at.slice(0,10)))}`:' · no package yet'}`,'Nothing is due.')}
+    ${list('Waiting for County Legal',O.legal,x=>`${x.records?`Records ref. ${esc(x.records)} · `:''}due ${esc(fmtDate(x.due))}`,'Nothing is waiting for County Legal.')}
+    ${list('Ready to dispose of PACT’s copy',O.dispose,x=>`${x.records?`Records ref. ${esc(x.records)} · `:''}${x.legal?`Legal ref. ${esc(x.legal)}`:''}`,'Nothing is ready.')}
+    ${list('Coming up',O.coming,x=>`${act(x)} on ${esc(fmtDate(x.due))}`,'Nothing is coming due soon.')}
+    ${list('Superseded versions to transfer',O.superseded,x=>`${x.versions} version${x.versions===1?'':'s'} superseded more than a year ago`,'None.')}
+    <h3>Disposed of</h3>${O.disposed.length?`<table class="tbl"><thead><tr><th>Document</th><th>Archived</th><th>Records</th><th>County Legal</th><th>Disposed of</th></tr></thead><tbody>${O.disposed.map(x=>`<tr><td>${esc(x.title)} <span class="tag">${esc(x.dept)}</span></td><td>${esc(fmtDate(x.archived_on))}</td><td>${x.transfer.records?`${esc(x.transfer.records.name)}, ${esc(fmtDate(x.transfer.records.on))}, ref. ${esc(x.transfer.records.ref)}`:'Not transferred (destroyed under its rule)'}</td><td>${x.transfer.legal?`${esc(x.transfer.legal.name)}, ${esc(fmtDate(x.transfer.legal.on))}, ref. ${esc(x.transfer.legal.ref)}`:'Not needed'}</td><td>${esc(fmtDate(x.disposed_at.slice(0,10)))} by ${esc(x.by)}</td></tr>`).join('')}</tbody></table>`:'<p class="mut13">Nothing yet.</p>'}`}
 // Downloads a file the server builds (PDF/A, records package), keeping the server's file name
 async function dlPost(url,body,fallback){const r=await fetch(url,{method:body?'POST':'GET',headers:{'X-PACT':'1',...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,credentials:'same-origin'});
   if(!r.ok){let m='';try{m=(await r.json()).error}catch(e){}throw new Error(m||`The server couldn’t make the file (${r.status}).`)}
@@ -3268,10 +3376,23 @@ function recordsBlock(){const R=SRV.records;if(!R)return'';const c=R.can;
   const st=R.archived?`Archived: no longer in effect from ${fmtDate(R.archived.on)} (${esc(R.archived.reason)}; ${esc(R.archived.by)}).`:R.non_record?`Non-record: ${esc(R.non_record.reason)} (${esc(R.non_record.by)}). It can be deleted.`:R.record?'A county record (it has been published), so it’s archived when it’s no longer in effect, not deleted.':'Not a record yet: it has never been published, so it can be deleted.';
   return`<h3>Records</h3><p class="sub2">${st}${R.rule?` Retention: <b>${esc(R.rule.name)}</b> (${esc(R.rule.text)}${R.rule.from==='document'?`; set for this document: ${esc(R.rule.reason)}`:'; from its type'}).`:R.rule===null?' No retention rule set for its type.':''}</p>
     ${(R.holds||[]).filter(h=>h.ref).map(h=>`<p class="warnt">On legal hold ${esc(h.ref)}${h.reason?`: ${esc(h.reason)}`:''} (${esc(h.by)}, ${esc(fmtDate(h.at.slice(0,10)))}). It can’t be deleted, transferred or disposed of until County Legal lifts it.${c.hold?` <button type="button" data-hlift="${h.id}">Lift…</button>`:''}</p>`).join('')}
-    <p class="row2">${c.archive?'<button type="button" id="rArch">Archive…</button>':''}${c.unarchive?'<button type="button" id="rUnarch">Bring back…</button>':''}${c.non_record&&!R.archived?`<button type="button" id="rNonRec">${R.non_record?'Mark as a county record':'Mark Non-record…'}</button>`:''}${c.rule?'<button type="button" id="rRule">Retention rule…</button>':''}${c.hold?'<button type="button" id="rHold">Legal hold…</button>':''}${c.package?'<button type="button" id="rPkg">Records package…</button>':''}</p>`}
+    <p class="row2">${c.archive?'<button type="button" id="rArch">Archive…</button>':''}${c.unarchive?'<button type="button" id="rUnarch">Bring back…</button>':''}${c.non_record&&!R.archived?`<button type="button" id="rNonRec">${R.non_record?'Mark as a county record':'Mark Non-record…'}</button>`:''}${c.rule?'<button type="button" id="rRule">Retention rule…</button>':''}${c.hold?'<button type="button" id="rHold">Legal hold…</button>':''}${c.package?'<button type="button" id="rPkg">Records package…</button>':''}</p>${xferBlock(R)}`}
+// RM-32.5 / 32.6: where this document stands with Records, and the next step
+function xferBlock(R){const T=R.transfer_state;if(!T)return'';const x=T.can,row=T.row||{},out=[];
+  if(T.kept)out.push(`Records has approved PACT keeping its records itself (${esc(T.kept)}), so nothing is transferred or disposed of.`);
+  else if(T.due){const due=T.due<=todayISO();
+    out.push(`${T.action==='transfer'?`${due?'<b>Due for transfer to Records</b> since':'Due for transfer to Records on'} ${esc(fmtDate(T.due))}.`:`${due?'<b>Due to be destroyed</b> under its retention rule since':'Due to be destroyed under its retention rule on'} ${esc(fmtDate(T.due))}, with County Legal’s approval.`}${T.held?' It’s on legal hold, so nothing happens until the hold is lifted.':''}`);
+    if(row.package_at)out.push(`Records package made ${esc(fmtDate(row.package_at.slice(0,10)))}.`);
+    if(row.records)out.push(`Records confirmed it has it: ${esc(row.records.name)}, ${esc(fmtDate(row.records.on))}, ref. ${esc(row.records.ref)}.`);
+    if(row.legal)out.push(`${esc(T.legal_label)}: ${esc(row.legal.name)}, ${esc(fmtDate(row.legal.on))}, ref. ${esc(row.legal.ref)}.`);
+    if(due&&!T.held){const next=T.action==='transfer'&&!row.records?'Next: make the records package, send it to Records, then record their confirmation.':T.legal_required&&!row.legal?`Next: ${esc(T.legal_label)}.`:'Next: dispose of PACT’s copy. A short record stays so a search still finds what happened to it.';out.push(next)}}
+  const sup=T.superseded||[];if(sup.length)out.push(`Superseded versions already with Records: ${sup.map(r=>`versions ${r.versions.join(', ')} (${esc(fmtDate(r.records_on))}, ref. ${esc(r.records_ref)})`).join('; ')}.`);
+  const btns=[x.confirm&&'<button type="button" id="rXConf">Record Records’ confirmation…</button>',x.legal&&`<button type="button" id="rXLegal">Record ${esc(T.legal_label)}…</button>`,x.dispose&&'<button type="button" class="danger" id="rXDisp">Dispose of PACT’s copy…</button>',x.superseded&&!R.archived&&'<button type="button" id="rXSup">Superseded versions to Records…</button>'].filter(Boolean);
+  if(!out.length&&!btns.length)return'';
+  return`<h4>Transfer to Records</h4>${out.map(t=>`<p class="sub2">${t}</p>`).join('')}${btns.length?`<p class="row2">${btns.join('')}</p>`:''}`}
 function wireRecords(){const d=SRV.doc,R=SRV.records,again=async()=>{closeGen();await reopen()},on=(q,f)=>{const b=document.querySelector(q);if(b)b.onclick=f};if(!R)return;
   const ask=(title,lede,fields,go)=>{gen(`<h2>${title}</h2><p class="sub2">${lede}</p><form class="form" id="fRec">${fields}<div class="err" id="eRec"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">${title.replace(/…$/,'')}</button></div></form>`);
-    $('#fRec').onsubmit=async e=>{e.preventDefault();try{await go(e.target);await again()}catch(x){$('#eRec').textContent=x.message}}};
+    $('#fRec').onsubmit=async e=>{e.preventDefault();try{await go(e.target);await again()}catch(x){if(x.message!=='__gone')$('#eRec').textContent=x.message}}};
   on('#rArch',()=>ask('Archive…',`Archive ${esc(d.title)} when it’s no longer in effect: replaced, combined into another document, or rescinded. It leaves the Documents page, the home page and search, becomes read-only, and stays on the Archived list with its full history. Its retention clock starts from the date below. It can be brought back if this is a mistake.`,
     `<label>No longer in effect from<input type="date" name="on" required max="${todayISO()}" value="${todayISO()}"></label><label>Why (and what replaces it)<textarea name="reason" rows="2" required maxlength="1000" placeholder="Replaced by SOP 5.3, Radio Procedures"></textarea></label>`,
     f=>api('POST',`/api/docs/${d.id}/archive`,{on:f.on.value,reason:f.reason.value})));
@@ -3283,6 +3404,17 @@ function wireRecords(){const d=SRV.doc,R=SRV.records,again=async()=>{closeGen();
       f=>api('PUT',`/api/docs/${d.id}/retention`,{rule_id:+f.rule.value||null,reason:f.reason.value}))});
   on('#rHold',()=>ask('Legal hold…',`Hold ${esc(d.title)} on County Legal’s instruction. While it’s held it can’t be deleted, transferred to Records or disposed of, and its retention countdown stops.`,`<label>County Legal’s reference<input name="ref" required maxlength="120" placeholder="L-2026-14"></label><label>Reason (optional)<textarea name="reason" rows="2" maxlength="1000"></textarea></label>`,f=>api('POST',`/api/docs/${d.id}/holds`,{ref:f.ref.value,reason:f.reason.value})));
   on('#rPkg',()=>pkgDialog());
+  const whoF=(what,ph)=>`<div class="row2"><label>Name at ${what}<input name="name" required maxlength="200"></label><label>Date<input type="date" name="on" required max="${todayISO()}" value="${todayISO()}"></label></div><label>${what}’s reference<input name="ref" required maxlength="120" placeholder="${ph}"></label>`;
+  const whoB=f=>({name:f.name.value,on:f.on.value,ref:f.ref.value});
+  on('#rXConf',()=>ask('Record Records’ confirmation…',`Once the county’s Records Management Program has the records package for ${esc(d.title)}, record who confirmed it, when, and their reference.`,whoF('Records','2032-114'),f=>api('POST',`/api/docs/${d.id}/transfer/confirm`,whoB(f))));
+  on('#rXLegal',()=>ask(`Record ${esc((R.transfer_state||{}).legal_label||'County Legal approval')}…`,`County Legal’s approval to dispose of PACT’s copy of ${esc(d.title)} (RM10 III.G): who approved it, when, and their reference. They’ve checked there’s no legal hold or pending action.`,whoF('County Legal','L-2032-07'),f=>api('POST',`/api/docs/${d.id}/transfer/legal`,whoB(f))));
+  on('#rXDisp',()=>ask('Dispose of PACT’s copy…',`This deletes ${esc(d.title)} from PACT: every version, memo, file and release copy. ${R.transfer_state&&R.transfer_state.action==='transfer'?'Records already has the transferred copy.':'Its retention rule says to destroy it.'} A short record stays (title, dates and the references above), so a search still finds what happened to it. This can’t be undone.`,
+    `<label>Type the document’s title to confirm<input name="confirm" required autocomplete="off" placeholder="${esc(d.title)}"></label>`,async f=>{await api('POST',`/api/docs/${d.id}/transfer/dispose`,{confirm:f.confirm.value});closeGen();location.hash='admin/records/transfers';throw new Error('__gone')}));
+  on('#rXSup',async()=>{let vs=[];try{vs=(await api('GET',`/api/docs/${d.id}/transfer/superseded`)).versions}catch(x){alert2(x);return}
+    if(!vs.length){alert('No versions have been superseded for a year or more and not yet transferred.');return}
+    ask('Superseded versions to Records…',`These versions of ${esc(d.title)} were superseded more than a year ago. Make a records package of them (Records package…, choosing these versions), send it to Records, then record their confirmation here. PACT keeps its copies, so History and On a date still work.`,
+      `<fieldset class="box" style="margin:0"><legend>Versions Records received</legend>${vs.map(v=>`<label class="chk"><input type="checkbox" name="v" value="${v}" checked> <span>Version ${v}</span></label>`).join('')}</fieldset>`+whoF('Records','2032-114'),
+      f=>api('POST',`/api/docs/${d.id}/transfer/superseded`,{...whoB(f),versions:[...f.querySelectorAll('[name=v]:checked')].map(x=>+x.value)}))});
   document.querySelectorAll('[data-hlift]').forEach(b=>b.onclick=()=>ask('Lift the hold…','Lift this legal hold on County Legal’s instruction. The document’s retention countdown picks up again.',`<label>Why (County Legal’s instruction)<textarea name="note" rows="2" required maxlength="1000"></textarea></label>`,f=>api('POST',`/api/holds/${b.dataset.hlift}/lift`,{note:f.note.value})))}
 /* ----- Admin (RM-24): a grouped side menu, one department picker, and an address per section ----- */
 const ADMIN_GROUPS=[['attention','Needs attention'],['people','People'],['documents','Documents'],['branding','Branding'],['records','Records'],['site','Site']];
@@ -3292,7 +3424,7 @@ function adminSections(){if(!ME)return[];const site=ME.user.is_admin,adm=isAdmin
     ['people','people','People and roles',adm,true],['people','roles','Roles',adm,true],['people','groups','Groups',adm,true],['people','requests',`Access requests${ME.requests_waiting?` (${ME.requests_waiting})`:''}`,adm||grant,true],['people','grants','Read access',adm||grant,true],['people','delegations','Delegations',adm,false],['people','access','Who has access',adm,true],
     ['documents','experts','Subject-matter experts',any&&ME.depts.some(d=>['edit','approve','reviews','people'].some(p=>hasP(d,p))),true],['documents','bin','Recycle bin',anyP('delete'),true],['documents','union','Union shop',adm,true],['documents','types','Document types',adm||site,true],['documents','glossary','Definitions and acronyms',site||anyP('settings'),true],
     ['branding','headers','Default header',hdr,true],['branding','logos','Logos',hdr,true],
-    ['records','retention','Retention and holds',!!(ME.records&&(ME.records.records||ME.records.holds)),false],['records','log','Activity log',adm,true],['records','csv','Access list (CSV)',adm,true],
+    ['records','retention','Retention and holds',!!(ME.records&&(ME.records.records||ME.records.holds)),false],['records','transfers','Transfers and disposal',!!(ME.records&&(ME.records.records||ME.records.holds||ME.records.liaison)),false],['records','log','Activity log',adm,true],['records','csv','Access list (CSV)',adm,true],
     ['site','depts','Departments',site,false],['site','county','County header and logo',site,false],['site','mail','Email',site,false],['site','backups','Backups',site,false],['site','theme','Color theme',site,false],['site','unions','Unions',site,false],['site','settings','Settings',site,false]].filter(x=>x[3])}
 const adminHash=k=>{const x=adminSections().find(y=>y[1]===k);return x?`admin/${x[0]}/${x[1]}`:'admin'};
 // RM-24.2: one department picker for every per-department section, remembered between visits.
@@ -3333,6 +3465,7 @@ async function viewAdmin(section){
   // RM-32.8: records settings (Admin → Records → Retention and holds)
   if(adminTab==='glossary'){await glossaryAdmin(el,D)}
   if(adminTab==='retention'){await recordsAdmin(el)}
+  if(adminTab==='transfers'){await transfersAdmin(el)}
   if(adminTab==='settings'){await siteSettings(el)}
   if(adminTab==='unions'){const [L,DU]=await Promise.all([api('GET','/api/unions'),api('GET','/api/admin/dept-unions')]);const dOf=u=>DU.filter(d=>d.union_ids.includes(u.id));
     el.innerHTML=`<p class="lede">The unions PACT knows, spelled one way everywhere. Departments pick theirs in Documents → Union shop. A union in use can be renamed (records keep the name as it was when answered) or retired (no longer offered, kept on old records), not deleted.</p>
@@ -3589,7 +3722,7 @@ const alert2=e=>gen(`<h2>That didn’t work</h2><p>${esc(e.message)}</p><div cla
 
 /* ----- documents ----- */
 let saving=false,dirty=false,blocked=false;
-async function openDoc(id,opt={}){if(!SRV||SRV.doc.id!==id){FLASH=null;fClear()}
+async function openDoc(id,opt={}){if(REL&&!RELSW)relEnd();if(!SRV||SRV.doc.id!==id){FLASH=null;fClear()}
   if(!ME)try{ME=await api('GET','/api/me')}catch(e){} // the docbar's practice copy buttons need it
   if(SRV&&SRV.doc.id!==id)await flushSave();
   const q=opt.on?`?on=${encodeURIComponent(opt.on)}`:opt.version?`?version=${opt.version}`:opt.view==='published'?'?view=published':opt.change?`?change=${opt.change}`:'';
@@ -3915,11 +4048,11 @@ function barNote(h){FLASH=h;clearTimeout(flashT);flashT=setTimeout(()=>{FLASH=nu
    Export / import) and the theme switch appear in the menus as stand-ins that click the originals,
    so they keep working however those are shown, hidden or counted. */
 const DM=[{k:'rev',label:'Review',ids:['dbRev','dbSg','dbMySg','dbChg']},
-  {k:'doc',label:'Document',px:['bMemos','bDefs','bRefs','bHead','bData']},
+  {k:'doc',label:'Document',px:['bMemos','bDefs','bRefs','bHead','bData'],ids:['dbRel']},
   {k:'his',label:'History',ids:['dbHist','dbOn','dbLab','dbAck']},
   {k:'more',label:'···',aria:'More',ids:['dbSet','dbPeople','dbPrac','dbReal'],sep:['dbPin','dbFollow'],theme:true}];
 const dmNum=t=>{const m=/\((\d+)\)\s*$/.exec(t||'');return m?+m[1]:0};
-function dmPx(list){list.innerHTML='';DM.find(g=>g.k==='doc').px.forEach(id=>{const o=document.getElementById(id);if(!o||o.hidden)return;
+function dmPx(list){list.querySelectorAll('[data-px]').forEach(x=>x.remove());DM.find(g=>g.k==='doc').px.forEach(id=>{const o=document.getElementById(id);if(!o||o.hidden)return;
   const b=document.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.dataset.px=id;
   const badge=o.querySelector('.badge'),lab=[...o.childNodes].filter(n=>n!==badge).map(n=>n.textContent).join('').trim();b.textContent=lab;
   if(badge&&!badge.hidden&&badge.textContent.trim()){const x=badge.cloneNode(true);x.removeAttribute('id');b.appendChild(x)}
@@ -3994,6 +4127,7 @@ function srvBar(){
     ${v==='change'&&c.member&&['editing','submitted'].includes(ds)?'<button id="dbChgMore" title="Rename or cancel this change draft">…</button>':''}
     ${(dv||A&&A.expert)&&A?`<button class="pri" id="dbMyRev">${A.status==='submitted'?'Your report (sent)':A.expert?'Your review':'Write your report'}</button>`:''}
     ${c.member||d.published_version?`<button id="dbHist">History</button>${d.published_version||d.latest_version?'<button id="dbOn" title="See the document exactly as it stood on a date, with the memos in effect that day">On a date…</button>':''}`:''}${AGR()?`<button id="dbAgr">Agreement${AGR().open_reports?` <span class="badge">${AGR().open_reports}</span>`:''}</button>`:''}${c.labor?'<button id="dbLab" title="Meet and confer answers for each version and memo">Labor record</button>':''}${c.acks?'<button id="dbAck" title="Who has confirmed they’ve read the changes that required it">Acknowledgments</button>':''}${c.people?'<button id="dbPeople" title="Who works on this document, besides the department’s roles">People</button>':''}${c.settings||(SRV.records&&Object.values(SRV.records.can).some(Boolean))?'<button id="dbSet">Settings</button>':''}${pracCopyBtn()}
+    ${d.published_version&&(c.approve||c.people||c.correct||(ME.records&&ME.records.records)||ME.user.is_admin)?'<button id="dbRel" title="A copy for a public records request or another agency, with chosen parts withheld">Release copy…</button>':''}
     <button id="dbPin" aria-pressed="${!!SRV.pinned}" title="${SRV.pinned?'Pinned to your home page. Click to unpin.':'Pin it to your home page'}">${SRV.pinned?'📌 Pinned':'📌 Pin'}</button>
     <button id="dbFollow" aria-pressed="${!!SRV.following}" title="${SRV.following?'You hear when a new version is published or a memo changes it. Click to stop.':'Hear when a new version is published or a memo changes this document'}">${SRV.following?'★ Following':'☆ Follow'}</button>${bellBtn()}
     ${(()=>{const R=SRV.records;if(!R)return'';const x=[];
@@ -4010,7 +4144,7 @@ function srvBar(){
   on('#dbSubmit',()=>stateDialog('submit'));on('#dbMerge',mergeDialog);on('#dbApprove',approveDialog);on('#dbReturn',()=>stateDialog('return'));on('#dbPublish',publishDialog);
   on('#dbPin',async()=>{try{const r=await api('PUT',`/api/docs/${d.id}/pin`,{pin:!SRV.pinned});SRV.pinned=r.pinned;srvBar()}catch(x){alertBar(x.message)}});
   on('#dbFollow',async()=>{try{const r=await api('PUT',`/api/docs/${d.id}/follow`,{follow:!SRV.following});SRV.following=r.following;srvBar()}catch(x){alertBar(x.message)}});
-  on('#dbHist',historyDialog);on('#dbOn',onDateDialog);on('#dbOnPick',onDateDialog);on('#dbOnNow',()=>openDoc(d.id,{view:'published'}));
+  on('#dbRel',()=>relStart());  on('#dbHist',historyDialog);on('#dbOn',onDateDialog);on('#dbOnPick',onDateDialog);on('#dbOnNow',()=>openDoc(d.id,{view:'published'}));
   el.querySelectorAll('[data-onmemo]').forEach(b=>b.onclick=()=>viewMemo(b.dataset.onmemo));on('#dbAck',acksDialog);on('#dbLab',laborDialog);on('#dbAgr',()=>agrDialog());$('#bMemos').hidden=$('#bRefs').hidden=$('#bDefs').hidden=!!AGR();ackBar();on('#dbSet',settingsDialog);on('#dbPrac',practiceCopyDialog);on('#dbReal',copyRealDialog);on('#dbUnarch',()=>{settingsDialog();setTimeout(()=>{const b=$('#rUnarch');if(b)b.click()},0)});on('#dbPeople',()=>peopleDialog());on('#dbRev',reviewsDialog);on('#dbMyRev',reportDialog);
   dmBuild(el);
 }
@@ -4593,9 +4727,11 @@ async function route(){
     vaBanner();
     // RM-32.5: the server's PDF engine opens #render-ID-vN, lays out the printed pages exactly as
     // Print / PDF does, and saves them as PDF/A
-    const rn=/^render-(\d+)-v(\d+)$/.exec(h);
+    const rn=/^render-(\d+)-v(\d+)(?:-j([\w-]+))?$/.exec(h);
     if(rn){window.__pactRender='';document.body.classList.add('rendering');try{await openDoc(+rn[1],{version:+rn[2]});
       if(!SRV||SRV.doc.id!==+rn[1]){window.__pactRender='error: PACT couldn’t open that version.';return}
+      // RM-31: a release copy lays out the server's redacted text (withheld parts already removed)
+      if(rn[3]){const j=await api('GET','/api/render-jobs/'+rn[3]);CMP=null;S.secs=j.content.secs;if(j.content.meta)Object.assign(S.meta,j.content.meta);S.memos=[];if(j.content.defs)S.defs=j.content.defs;renderAll()}
       setMode('prev');const r=await buildPaged();if(!r){window.__pactRender='error: The printed pages couldn’t be laid out.';return}
       document.body.classList.add('paging');$('#paged').hidden=false;$('#pages').hidden=true;window.__pactRender='ok:'+r.total}catch(x){window.__pactRender='error: '+(x.message||x)}return}
     if(ME.user.must_change)return viewAccount(true);

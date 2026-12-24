@@ -29,6 +29,6 @@ who: people, settings, header, delete, site-admin
 
 - **Departments:** add, edit, move, retire or delete departments, and set up **practice departments** (with mirrored roles, clean-up and **Reset…**).
 - **Settings:** wording, periods and emails, including the contact shown on the Help page.
-- **Records:** retention rules and legal holds. Anything ever published is a county record.
+- **Records:** retention rules, legal holds, how records leave PACT (PDF/A packages, drop folder, kept in PACT), reasons for withholding in release copies, and **Transfers and disposal**. Anything ever published is a county record.
 - **Email** and **Backups:** check both work. PACT backs up every night.
 :::

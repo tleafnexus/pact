@@ -698,6 +698,36 @@ const migrations = [
     });
     await k.schema.alterTable('docs', t => { t.integer('agr_replaces').nullable(); t.integer('agr_replaced_by').nullable(); });
   },
+  // RM-31 release copies: redaction profiles per document, and a record of every release
+  async function releases(k) {
+    await k.schema.createTable('release_profiles', t => {
+      t.increments('id'); t.integer('doc_id').notNullable().index(); t.string('name', 80).notNullable();
+      t.text('parts'); t.text('reasons'); t.text('known');
+      t.integer('updated_by'); t.string('updated_name', 200); t.string('updated_at', 30);
+    });
+    await k.schema.createTable('releases', t => {
+      t.increments('id'); t.integer('doc_id').notNullable().index(); t.integer('dept_id'); t.integer('version').notNullable();
+      t.integer('profile_id').nullable(); t.string('profile_name', 80).nullable(); t.string('on_date', 10).nullable();
+      t.text('withheld'); t.string('request_no', 80).nullable(); t.string('recipient', 200).nullable(); t.text('note').nullable();
+      t.integer('by_id'); t.string('by_name', 200); t.string('at', 30); t.string('stored', 80); t.integer('size'); t.string('sha256', 64); t.integer('pages').nullable();
+    });
+  },
+  // RM-32.5 / 32.6 transfers to Records, Legal's approval, disposal, and what stays behind
+  async function transfers(k) {
+    await k.schema.createTable('records_transfers', t => {
+      t.increments('id'); t.integer('doc_id').notNullable().index(); t.string('kind', 20).notNullable(); t.text('versions');
+      t.string('package_sha', 64).nullable(); t.string('package_at', 30).nullable();
+      t.string('records_name', 200).nullable(); t.string('records_on', 10).nullable(); t.string('records_ref', 120).nullable(); t.integer('records_by').nullable(); t.string('records_at', 30).nullable();
+      t.string('legal_name', 200).nullable(); t.string('legal_on', 10).nullable(); t.string('legal_ref', 120).nullable(); t.integer('legal_by').nullable(); t.string('legal_at', 30).nullable();
+      t.string('disposed_at', 30).nullable(); t.integer('disposed_by').nullable();
+      t.string('created_at', 30); t.integer('created_by');
+    });
+    await k.schema.createTable('disposed_docs', t => {
+      t.integer('id').primary(); t.integer('dept_id'); t.string('dept_code', 20); t.string('title', 300); t.string('type', 30);
+      t.string('first_published', 30).nullable(); t.string('archived_on', 10).nullable(); t.string('archive_reason', 1000).nullable(); t.integer('versions');
+      t.text('transfer'); t.string('disposed_at', 30); t.string('disposed_by', 200);
+    });
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.
