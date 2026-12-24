@@ -3706,9 +3706,11 @@ async function publishDialog(){if(SRV.can.assign){await loadAsg();if(!await open
       <div id="fillWrap"${dated?'':' hidden'}>${noName||noDate?`<p class="sub2" style="margin:4px 0">${noName?`${noName} subsection${noName>1?'s have':' has'} no approver name`:''}${noName&&noDate?' and ':''}${noDate?`${noDate} ${noName?'':`subsection${noDate>1?'s':''} `}have no date`:''}. Fill them all in at once (optional; subsections that already have one keep it):</p>
         <div class="row2">${noName?`<label>Approved by<input name="fby" maxlength="120" placeholder="For example, the department director who approved it"></label>`:''}${noDate?`<label>Approval date<input type="date" name="fon"></label>`:''}</div>`:''}</div>
       <label id="effWrap"${dated?' hidden':''}>Takes effect on<input type="date" name="eff" value="${today()}" min="${today()}"></label>
-      <label>Note for the version history (optional)<textarea name="note" rows="2"></textarea></label>${base?'':laborFields()}${ackFields()}<div class="err" id="ePub"></div>
+      <label>Note for the version history (optional)<textarea name="note" rows="2"></textarea></label><div id="labWrap"${dated?' hidden':''}>${laborFields()}</div>${ackFields()}<div class="err" id="ePub"></div>
       <div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri">Publish version 1</button></div></form>`);
-    const f=$('#fPub');wireAck(f);wireLabor(f);f.querySelectorAll('[name=kind]').forEach(r=>r.onchange=()=>{$('#effWrap').hidden=f.kind.value==='baseline';$('#fillWrap').hidden=f.kind.value!=='baseline'});
+    const f=$('#fPub');wireAck(f);wireLabor(f);// the meet and confer question is for a new document, not one already approved before PACT
+    f.querySelectorAll('[name=kind]').forEach(r=>r.onchange=()=>{const b=f.kind.value==='baseline';$('#effWrap').hidden=b;$('#fillWrap').hidden=!b;$('#labWrap').hidden=b;$('#labWrap').querySelectorAll('input,select,textarea').forEach(x=>x.disabled=b)});
+    if(dated)$('#labWrap').querySelectorAll('input,select,textarea').forEach(x=>x.disabled=true);
     f.onsubmit=async e=>{e.preventDefault();const base=f.kind.value==='baseline';
       try{const r=await api('POST',`/api/docs/${SRV.doc.id}/publish`,{...(base?{ignore_open_reviews:true,baseline:true,note:f.note.value,fill_by:f.fby?f.fby.value.trim():'',fill_on:f.fon?f.fon.value:''}:{approve_rest:true,note:f.note.value,effective_on:f.eff.value}),...ackBody(f),...(base?{}:await laborBody(f))});closeGen();await openDoc(SRV.doc.id);
         barNote(`Edition 1, Change 0 is published${base?' as the approved baseline. From now on, every change is marked against it':''}.${ackNote(r)}`)}catch(x){$('#ePub').textContent=x.message}};
