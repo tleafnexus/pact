@@ -2347,6 +2347,7 @@ require('./union').mount(app, H);
 require('./doctypes').mount(app, H);
 require('./agreements').mount(app, H);
 require('./records').mount(app, H);
+require('./export').mount(app, H);
 require('./depts').mount(app, H);
 require('./xrefs').mount(app, H);
 require('./glossary').mount(app, H);

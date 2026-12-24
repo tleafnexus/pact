@@ -23,7 +23,10 @@ const N = require('./notify');
 const now = () => new Date().toISOString();
 const TRIGGERS = { obsolete: 'superseded or obsolete', archived: 'archived', created: 'created', term_end: 'the end of its term' };
 const ACTIONS = { transfer: 'transfer to Records', destroy: 'destroy (after County Legal’s approval)' };
-const DEFAULTS = { manager_id: null, editors: [], legal: [], leads: [90, 30], package_months: 12, legal_required: true, legal_label: 'County Legal approval', memo_rule_id: null };
+const DEFAULTS = { manager_id: null, editors: [], legal: [], leads: [90, 30], package_months: 12, legal_required: true, legal_label: 'County Legal approval', memo_rule_id: null,
+  // Phase 4: how records leave PACT. Every package has each version as PDF/A; the data file and the
+  // drop folder are added on, and "kept in PACT" means Records has approved PACT holding them itself.
+  include_data: true, drop_folder: false, keep_in_pact: false, keep_note: '' };
 
 const ruleOut = r => r && ({ id: r.id, name: r.name, ref: r.ref || '', permanent: !!r.permanent, years: r.years == null ? null : r.years, trigger: r.trigger, action: r.action, after_years: r.after_years == null ? null : r.after_years, note: r.note || '', retired: !!r.retired });
 // "Permanent; transfer to Records 1 year after superseded or obsolete"
@@ -44,6 +47,7 @@ function mount(app, H) {
   // RM-48: nothing in a practice department is a record, published or not
   H.isRecord = doc => !!doc.published_version && !doc.non_record && !(H.isPractice && H.isPractice(doc.dept_id));
   H.activeHolds = async docId => db('legal_holds').where({ doc_id: docId }).whereNull('lifted_at').orderBy('placed_at');
+  H.recordsSettings = settings;
   H.recordsCan = async user => { const S = await settings(); return { records: canRecords(user, S), holds: canHold(user, S) }; };
 
   // The rule a document follows: its own, else its type's, else none set.
@@ -72,7 +76,11 @@ function mount(app, H) {
         unarchive: !!acc.archive && !!doc.archived_at,
         non_record: !!(acc.delete || acc.correct || (u && u.is_admin)),
         rule: canRecords(u, S), hold: canHold(u, S),
+        // Phase 4: the records package (every version as PDF/A): records people, the department's
+        // Records Liaison and the document's approvers, for a county record
+        package: rec && !!u && (canRecords(u, S) || !!acc.archive || ((await db('departments').where({ id: doc.dept_id }).first()) || {}).records_liaison === u.id),
       },
+      transfer: rec ? { data: !!S.include_data, folder: !!(S.drop_folder && H.dropDir && H.dropDir()), kept: S.keep_in_pact ? S.keep_note : '' } : undefined,
     };
   };
   // Deleting: only what isn't a county record, and nothing on legal hold.
@@ -92,7 +100,7 @@ function mount(app, H) {
     const holds = await db('legal_holds').join('docs', 'docs.id', 'legal_holds.doc_id').whereNull('legal_holds.lifted_at').orderBy('legal_holds.placed_at', 'desc')
       .select('legal_holds.*', 'docs.title');
     const nm = await names(holds.map(h => h.placed_by));
-    res.json({ settings: S, can_people: !!req.user.is_admin, rules, triggers: TRIGGERS, actions: ACTIONS,
+    res.json({ settings: S, can_people: !!req.user.is_admin, drop_dir: !!H.dropDir(), pdf_engine: await H.pdfEngine(), rules, triggers: TRIGGERS, actions: ACTIONS,
       types: types.map(t => ({ key: t.key, name: t.name, rule_id: t.retention_rule_id, retired: !!t.retired })),
       depts: depts.map(d => ({ id: d.id, code: d.code, name: d.name, liaison_id: d.records_liaison })), users,
       holds: holds.map(h => ({ id: h.id, doc_id: h.doc_id, title: h.title, ref: h.ref, reason: h.reason || '', by: nm[h.placed_by] || '', at: h.placed_at })) });
@@ -115,6 +123,9 @@ function mount(app, H) {
     if (b.package_months !== undefined) { const n = Number(b.package_months); if (!Number.isInteger(n) || n < 1 || n > 120) fail(400, 'Offer superseded-version packages every 1 to 120 months.'); up.package_months = n; }
     if (b.legal_required !== undefined) up.legal_required = !!b.legal_required;
     if (b.legal_label !== undefined) up.legal_label = str(b.legal_label, 80) || DEFAULTS.legal_label;
+    if (b.include_data !== undefined) up.include_data = !!b.include_data;
+    if (b.drop_folder !== undefined) { if (b.drop_folder && !H.dropDir()) fail(400, 'No drop folder is set up on the server. IT sets RECORDS_DROP_DIR (see the README).'); up.drop_folder = !!b.drop_folder; }
+    if (b.keep_in_pact !== undefined) { up.keep_in_pact = !!b.keep_in_pact; up.keep_note = up.keep_in_pact ? str(b.keep_note, 300) : ''; if (up.keep_in_pact && !up.keep_note) fail(400, 'Say who approved PACT keeping the records itself, and when (for example "Records Manager, memo 2027-04").'); }
     if (b.memo_rule_id !== undefined) up.memo_rule_id = b.memo_rule_id ? ((await db('retention_rules').where({ id: Number(b.memo_rule_id) }).first()) || fail(400, 'Pick a retention rule.')).id : null;
     await N.putSetting('records', up);
     const changed = Object.keys(up).filter(k => JSON.stringify(up[k]) !== JSON.stringify(S[k]));

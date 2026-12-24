@@ -21,6 +21,7 @@
     "nodemailer": "^6.10.1",
     "pagedjs": "^0.4.3",
     "pdfjs-dist": "^6.5.438",
+    "puppeteer-core": "^24.43.1",
     "tar": "^7.5.24",
     "tesseract.js": "^7.0.0"
   }

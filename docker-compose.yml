@@ -10,9 +10,13 @@ services:
       # Nightly backups (see RESTORE.md). Put them on a different disk or share than ./data,
       # for example on Unraid: /mnt/user/backups/pact:/backups
       - ./backups:/backups
+      # Records drop folder (optional): packages saved here go to the county's records system.
+      # Uncomment both lines, then turn on "Drop folder" in Admin → Records.
+      # - /mnt/user/records-drop:/records-drop
     environment:
       - TZ=America/Denver
       - BACKUP_DIR=/backups
+      # - RECORDS_DROP_DIR=/records-drop
       # - BACKUP_COPY_DIR=/backups2   # a second copy, on another server's share (add a volume for it)
       # - BACKUP_HOUR=2               # local hour of the nightly backup
       # - COOKIE_SECURE=1   # turn on once PACT is served over HTTPS

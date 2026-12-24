@@ -8,7 +8,11 @@ RUN npm ci --omit=dev
 FROM node:22-alpine
 WORKDIR /app
 ENV NODE_ENV=production PORT=7228 DATA_DIR=/data
-RUN apk add --no-cache su-exec
+# su-exec drops to the "node" user. Chromium, Ghostscript and the Liberation fonts (metric
+# matches for Arial) are the PDF engine: records packages and PDF/A copies are laid out by the same
+# page code as Print / PDF, then saved as PDF/A-2b.
+RUN apk add --no-cache su-exec chromium ghostscript font-liberation
+ENV PACT_CHROME=/usr/bin/chromium-browser
 COPY --from=build /app/node_modules ./node_modules
 COPY package.json ./
 COPY server ./server
