@@ -23,3 +23,6 @@ People must confirm they've read this change by the due date. You can see who ha
 
 ## practice-dept
 Everything in a practice department is sample material, not a county record, and only people with a role there see it.
+
+## reopener
+A reopener is a newly signed agreement where only some articles were reopened. PACT compares only those, so differences elsewhere (import errors) can't creep in. You decide each difference before anything changes, and only changed articles need proofreading again.

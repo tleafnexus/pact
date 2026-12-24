@@ -676,6 +676,17 @@ const migrations = [
   async function practiceDepts(k) {
     await k.schema.alterTable('departments', t => { t.boolean('practice').notNullable().defaultTo(false); t.integer('practice_of').nullable(); t.integer('practice_clean_days').nullable(); });
   },
+  // RM-39.9 to 39.11: a new signed version of an agreement, being reviewed before it goes live
+  async function agrLoads(k) {
+    await k.schema.createTable('agr_loads', t => {
+      t.increments('id'); t.integer('doc_id').notNullable().index(); t.string('kind', 20).notNullable(); t.string('name', 120).notNullable();
+      t.string('signed_on', 10).nullable(); t.string('effective_on', 10).nullable(); t.string('term_start', 10).nullable(); t.string('term_end', 10).nullable();
+      t.text('reopened'); t.string('source', 20); t.text('incoming'); t.text('cmp'); t.text('decisions'); t.text('log');
+      t.boolean('second_check').notNullable().defaultTo(false); t.string('signed_file', 64).nullable(); t.string('state', 20).notNullable(); t.text('state_note').nullable();
+      t.integer('created_by'); t.string('created_name', 200); t.string('created_at', 30); t.integer('finished_by').nullable(); t.string('finished_name', 200).nullable();
+      t.integer('confirmed_by').nullable(); t.string('done_at', 30).nullable(); t.integer('version').nullable();
+    });
+  },
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.
