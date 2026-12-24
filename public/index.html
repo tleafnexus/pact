@@ -3308,7 +3308,7 @@ async function recordsAdmin(el){
       <label>Reasons for withholding, shown on a release copy’s Withheld lines (one a line; from County Legal or the records request office)<textarea name="reasons" rows="4" placeholder="Personal information&#10;Law enforcement sensitive">${esc((S.release_reasons||[]).join('\n'))}</textarea></label>
       <label id="rxNote"${S.keep_in_pact?'':' hidden'}>Who approved it, and when<input name="note" maxlength="300" value="${esc(S.keep_note||'')}" placeholder="Records Manager, memo 2027-04"></label>
       <div class="row2"><button class="pri">Save</button><span class="err" id="eRx"></span></div></form>
-    <p class="mut13">Make a package from a document’s Settings → Records. The transfer reminders and disposal (RM-32.5 and RM-32.6) will use these choices.</p>`;
+    <p class="mut13">Make a package from a document’s Settings → Records. What’s due for transfer or disposal is under Transfers and disposal.</p>`;
   {const f=$('#fRx');f.keep.onchange=()=>{$('#rxNote').hidden=!f.keep.checked};
     f.onsubmit=async e=>{e.preventDefault();$('#eRx').textContent='';try{await api('PUT','/api/records/settings',{release_reasons:f.reasons.value.split('\n'),include_data:f.data.checked,drop_folder:f.folder.checked,keep_in_pact:f.keep.checked,keep_note:f.note.value});const b=f.querySelector('.pri');b.textContent='Saved';setTimeout(()=>b.textContent='Save',1500)}catch(x){$('#eRx').textContent=x.message}}}
   const done=b=>{b.textContent='Saved';setTimeout(()=>b.textContent='Save',1500)},err=m=>$('#eRs').textContent=m;
