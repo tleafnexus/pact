@@ -82,7 +82,7 @@ function checkContent(c) {
    Layout, organization, document name, accent color, font, logo, approval line, contents, cover,
    back page, page numbers and the change-marking cut-offs: a setting of the document, not part of
    what it says. Changing it publishes nothing and applies at once to every view and printout. */
-const BUILTIN_HEADER = { layout: 'classic', accent: '#285952', font: 'arial', logoMode: 'dept', appr: true, toc: true, cover: true, back: 'auto', pgnum: 'cont', pgOf: false, coverDue: false, chgAll: 50, rwPct: 60, duplex: 'double', blankNote: true };
+const { BUILTIN_HEADER } = require('./defaults');
 const DEFAULT_KEYS = Object.keys(BUILTIN_HEADER); // what a department or county default can set
 const TYPE_NAME = { sop: 'SOP', training: 'Training', reference: 'Reference', other: '' };
 function cleanHeader(h) {

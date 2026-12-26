@@ -728,6 +728,28 @@ const migrations = [
       t.text('transfer'); t.string('disposed_at', 30); t.string('disposed_by', 200);
     });
   },
+  // RM-49.1: an existing site keeps exactly how it looks today. PACT's built-in organization name,
+  // color theme and header accent are about to change for new installs, so on a site that already
+  // has people, today's values are written into its own settings wherever it hasn't set them.
+  async function freezeDefaults(k) {
+    if (!(await k('users').first())) return; // a new install takes the new defaults
+    const get = async key => { const r = await k('settings').where({ key }).first(); try { return r && r.value ? JSON.parse(r.value) : null; } catch (e) { return null; } };
+    const put = async (key, v) => { const row = { key, value: JSON.stringify(v), updated_at: new Date().toISOString() }; if (await k('settings').where({ key }).first()) await k('settings').where({ key }).update(row); else await k('settings').insert(row); };
+    const cfg = require('./cfg'), theme = require('./theme'), { BUILTIN_HEADER } = require('./defaults');
+    // organization name
+    const site = (await get('site_settings')) || {};
+    if (site.org_name === undefined && cfg.BY.org_name.def) { site.org_name = cfg.BY.org_name.def; await put('site_settings', site); }
+    // the theme in use becomes the site's own copy, so it stays even if PACT stops shipping it
+    const th = (await get('themes')) || {}, custom = Array.isArray(th.custom) ? th.custom : [];
+    const active = typeof th.active === 'string' ? th.active : theme.DEFAULT;
+    const b = theme.PT.BUILTIN.find(t => t.id === active);
+    if (b && !custom.some(t => t.id === active)) custom.push({ id: b.id, name: b.name, base: { ...b.base }, over: JSON.parse(JSON.stringify(b.over || { light: {}, dark: {} })), updated_at: new Date().toISOString(), by: 'PACT (kept from the built-in theme)' });
+    await put('themes', { ...th, active, custom });
+    // the header accent
+    const hd = (await get('header_default')) || {};
+    if (!hd.accent && BUILTIN_HEADER.accent) { hd.accent = BUILTIN_HEADER.accent; await put('header_default', hd); }
+  },
+
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.

@@ -26,7 +26,7 @@ async function save(v) {
   else await db('settings').insert(row);
 }
 const builtin = id => PT.BUILTIN.find(t => t.id === id);
-const find = (v, id) => builtin(id) || v.custom.find(t => t.id === id) || null;
+const find = (v, id) => v.custom.find(t => t.id === id) || builtin(id) || null; // a site's own copy wins (RM-49.1)
 const out = t => ({ id: t.id, name: t.name, builtin: !!t.builtin, base: t.base, over: t.over || { light: {}, dark: {} }, updated_at: t.updated_at || null, by: t.by || null });
 
 module.exports = function mount(app, H) {
@@ -50,7 +50,7 @@ module.exports = function mount(app, H) {
   app.get('/api/admin/themes', wrap(async (req, res) => {
     siteAdmin(req);
     const v = await load();
-    res.json({ active: find(v, v.active) ? v.active : DEFAULT, themes: [...PT.BUILTIN, ...v.custom].map(out) });
+    res.json({ active: find(v, v.active) ? v.active : DEFAULT, themes: [...PT.BUILTIN.filter(b => !v.custom.some(c => c.id === b.id)), ...v.custom].map(out) });
   }));
 
   app.post('/api/admin/themes', wrap(async (req, res) => {
@@ -67,8 +67,8 @@ module.exports = function mount(app, H) {
 
   app.put('/api/admin/themes/:id', wrap(async (req, res) => {
     siteAdmin(req);
-    if (builtin(req.params.id)) fail(400, 'Built-in themes can’t be changed. Make a copy and change that.');
     const v = await load();
+    if (builtin(req.params.id) && !v.custom.some(t => t.id === req.params.id)) fail(400, 'Built-in themes can’t be changed. Make a copy and change that.');
     const i = v.custom.findIndex(t => t.id === req.params.id);
     if (i < 0) fail(404, 'That theme is gone.');
     const t = valid(req.body);
@@ -80,8 +80,8 @@ module.exports = function mount(app, H) {
 
   app.delete('/api/admin/themes/:id', wrap(async (req, res) => {
     siteAdmin(req);
-    if (builtin(req.params.id)) fail(400, 'Built-in themes can’t be deleted.');
     const v = await load();
+    if (builtin(req.params.id) && !v.custom.some(t => t.id === req.params.id)) fail(400, 'Built-in themes can’t be deleted.');
     const t = v.custom.find(x => x.id === req.params.id);
     if (!t) fail(404, 'That theme is gone.');
     v.custom = v.custom.filter(x => x.id !== t.id);
@@ -104,3 +104,5 @@ module.exports = function mount(app, H) {
   }));
 };
 module.exports.PT = PT;
+
+module.exports.DEFAULT = DEFAULT;
