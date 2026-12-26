@@ -758,7 +758,7 @@ function loadLocal(){
   if(!S||!Array.isArray(S.secs))S=sample();
   if(!S.memos)extras(S);
   norm(S);
-  if(!S.meta.logoSet){if(!S.meta.logo)S.meta.logo=LOGO;if(S.meta.accent==='#1d4f7a')S.meta.accent='#0f3a44';S.meta.logoSet=1}
+  if(!S.meta.logoSet){if(!S.meta.logo)S.meta.logo=SRV?LEGACY_LOGO:LOGO;if(S.meta.accent==='#1d4f7a')S.meta.accent='#0f3a44';S.meta.logoSet=1}
   sel=S.secs[0]?.id;
 }
 /* Logos. On the server, a document shows its department's logo (or the county logo) unless its
@@ -954,6 +954,7 @@ function header(si,s,ui,u){
 }
 /* ----- marking changes: word-level shading, whole paragraph past a cut-off, margin bars ----- */
 let REL=null,RELSW=false; // RM-31 release mode
+let LEGACY_LOGO=''; // RM-49.1: the logo older documents fall back to, on a site that had it
 let CMP=null; // {idx:Map(id->{text,label}), base, title, notesFor(subId)->[text]}
 // Whole words (anything between spaces), so "24-hour" or "(see 6.2)" is marked as one word.
 const tok=t=>t.match(/\s+|\S+/g)||[];
@@ -3722,7 +3723,7 @@ const alert2=e=>gen(`<h2>That didn’t work</h2><p>${esc(e.message)}</p><div cla
 
 /* ----- documents ----- */
 let saving=false,dirty=false,blocked=false;
-async function openDoc(id,opt={}){if(REL&&!RELSW)relEnd();if(!SRV||SRV.doc.id!==id){FLASH=null;fClear()}
+async function openDoc(id,opt={}){if(REL&&!RELSW)relEnd();if(!window.__llT){window.__llT=1;try{LEGACY_LOGO=(await api('GET','/api/legacy-logo')).logo||''}catch(e){}}if(!SRV||SRV.doc.id!==id){FLASH=null;fClear()}
   if(!ME)try{ME=await api('GET','/api/me')}catch(e){} // the docbar's practice copy buttons need it
   if(SRV&&SRV.doc.id!==id)await flushSave();
   const q=opt.on?`?on=${encodeURIComponent(opt.on)}`:opt.version?`?version=${opt.version}`:opt.view==='published'?'?view=published':opt.change?`?change=${opt.change}`:'';

@@ -750,6 +750,16 @@ const migrations = [
     if (!hd.accent && BUILTIN_HEADER.accent) { hd.accent = BUILTIN_HEADER.accent; await put('header_default', hd); }
   },
 
+  // RM-49.1, continued: documents that never chose a logo show the logo PACT used to ship with. On a
+  // site already in use that picture becomes the site's own setting, so those documents look the same
+  // once PACT stops shipping it.
+  async function freezeLogo(k) {
+    if (!(await k('users').first()) || await k('settings').where({ key: 'legacy_logo' }).first()) return;
+    const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'public', 'index.html'), 'utf8');
+    const m = src.match(/const LOGO='(data:image\/[a-z]+;base64,[A-Za-z0-9+\/=]+)'/);
+    if (m) await k('settings').insert({ key: 'legacy_logo', value: JSON.stringify(m[1]), updated_at: new Date().toISOString() });
+  },
+
 ];
 
 // The date an imported, already-approved SOP took effect: its newest subsection approval date.

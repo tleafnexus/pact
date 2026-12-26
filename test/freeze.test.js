@@ -31,3 +31,9 @@ test('an existing site gets today’s values written into its settings; a new on
   if (theme.PT.BUILTIN.find(t => t.id === th.active)) assert.deepEqual(own.base, theme.PT.BUILTIN.find(t => t.id === th.active).base, 'the theme in use is now the site’s own copy');
   if (BUILTIN_HEADER.accent) assert.equal((await get('header_default')).accent, BUILTIN_HEADER.accent);
 });
+
+test('the logo older documents fall back to is kept on a site in use', async () => {
+  const r = await db('settings').where({ key: 'legacy_logo' }).first();
+  const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  if (/const LOGO='data:/.test(src)) assert.match(JSON.parse(r.value), /^data:image\//);
+});

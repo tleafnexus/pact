@@ -334,6 +334,8 @@ app.post('/api/login', wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// RM-49.1: the logo older documents fall back to on a site that had it (empty elsewhere)
+app.get('/api/legacy-logo', wrap(async (req, res) => { need(req); const v = await N.getSetting('legacy_logo'); res.set('Cache-Control', 'private, max-age=86400'); res.json({ logo: typeof v === 'string' ? v : '' }); }));
 app.post('/api/logout', wrap(async (req, res) => { if (req.viewAs) await VA.end({ id: req.viewAs.id, admin_id: req.realUser.id, user_id: req.viewAs.user_id }, 'signed out'); await auth.endSession(req, res); res.json({ ok: true }); }));
 
 // RM-28: while a department admin views as someone, how many documents that person can open only
