@@ -81,7 +81,7 @@ def build(mode, out):
     doc = Document()
     doc.styles['Normal'].font.name = 'Arial'; doc.styles['Normal'].font.size = Pt(11)
     sec = doc.sections[0]
-    sec.header.paragraphs[0].text = 'Bernalillo County Emergency Communications · Standard Operating Procedures'
+    sec.header.paragraphs[0].text = 'Example County Emergency Communications · Standard Operating Procedures'
     sec.footer.paragraphs[0].text = 'Page X of Y · Effective 12/11/2017'
     root = numbering(doc, mode) if mode in ('auto', 'outline') else None
     OUT = None
@@ -89,7 +89,7 @@ def build(mode, out):
         OUT = new_num(root)
     # cover page
     doc.add_paragraph('STANDARD OPERATING PROCEDURES', style='Title')
-    doc.add_paragraph('Bernalillo County Emergency Communications Center')
+    doc.add_paragraph('Example County Emergency Communications Center')
     doc.add_paragraph('Effective December 11, 2017')
     doc.add_picture(LOGO, width=Inches(1))
     doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)

@@ -8,7 +8,7 @@ const SUFFIX = /^(jr|sr|ii|iii|iv|v|md|phd|esq)\.?$/i;
 // Split one "Name" into first and last at the last space, saying when a person should check it.
 function split(name) {
   const s = String(name || '').replace(/\s+/g, ' ').trim();
-  if (s.includes(',')) { // "Leaf, Tyler"
+  if (s.includes(',')) { // "Ortiz, Sam"
     const [l, ...f] = s.split(','); const first = f.join(',').trim(), last = l.trim();
     return { first, last, check: f.length > 1 || !first || !last ? 'Has a comma: check which is the first name and which the last.' : '' };
   }

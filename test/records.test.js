@@ -7,7 +7,7 @@ process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'pact-records-'));
 const { app, migrate } = require('../server/index.js');
 const { db } = require('../server/db.js');
 let server, base;
-before(async () => { await migrate(); server = app.listen(0); base = `http://127.0.0.1:${server.address().port}`; });
+before(async () => { await migrate(); await require('./fixtures').seed(); server = app.listen(0); base = `http://127.0.0.1:${server.address().port}`; });
 after(async () => { server.closeAllConnections(); server.close(); await db.destroy(); });
 const client = () => { let cookie = ''; return async (method, url, body) => {
   const r = await fetch(base + url, { method, headers: { 'X-PACT': '1', cookie, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
@@ -25,7 +25,7 @@ test('records settings: starting rule, who may change them, rules and what they 
   await B('POST', '/api/login', { username: 'rita', password: 'password123' });
   assert.equal((await B('GET', '/api/records/settings')).status, 403);
   let s = (await A('GET', '/api/records/settings')).body;
-  assert.equal(s.rules.length, 1); assert.equal(s.rules[0].ref, '1.21.2.511 NMAC, Policies and Procedures');
+  assert.equal(s.rules.length, 1); assert.equal(s.rules[0].ref, 'Example state schedule 4.2.1');
   assert.match(s.rules[0].text, /Permanent; transfer to Records 1 year after superseded or obsolete/);
   assert.ok(s.types.every(t => t.rule_id === s.rules[0].id), 'every type starts on it'); assert.equal(s.settings.memo_rule_id, s.rules[0].id);
   assert.deepEqual(s.settings.leads, [90, 30]); assert.equal(s.settings.legal_required, true);

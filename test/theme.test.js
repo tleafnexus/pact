@@ -23,21 +23,18 @@ function client() {
 const A = client(), B = client(), anon = client();
 const GOOD = { name: 'Blue', base: { primary: '#1d4f7a', dark: '#0f2a44', soft: '#9fb3c8', attention: '#d97706', tint: '#eaf1f8', text: '#222222' } };
 
-test('built-in themes are readable, and BernCo uses the brand colors', () => {
+test('built-in themes are readable, and Neutral is the only one', () => {
   for (const t of PT.BUILTIN) assert.strictEqual(PT.check(PT.resolve(t)).length, 0, t.id);
-  const r = PT.resolve(PT.BUILTIN.find(t => t.id === 'bernco'));
-  assert.strictEqual(r.light.acc, '#285952'); assert.strictEqual(r.light.top, '#013942'); assert.strictEqual(r.light.line, '#96aa94');
-  assert.strictEqual(r.light.att, '#e47756'); assert.strictEqual(r.light.attt, '#8a3a20'); assert.strictEqual(r.light.bg, '#f3f7f5');
-  assert.strictEqual(r.dark.acc, '#96aa94'); assert.strictEqual(r.dark.bg, '#0f1d1f');
+  assert.deepEqual([...PT.BUILTIN.map(t => t.id)], ['neutral']);
   // Worked-out themes reach AA on their own.
   assert.strictEqual(PT.check(PT.resolve(PT.clean(GOOD))).length, 0);
   assert.ok(PT.ratio('#ffffff', '#000000') > 20.9);
 });
 
-test('everyone gets BernCo until a site admin picks another', async () => {
+test('everyone gets Neutral until a site admin picks another', async () => {
   await A('POST', '/api/setup', { username: 'ada', name: 'Ada Admin', password: 'longenough1', deptCode: 'ECC', deptName: 'Emergency Communications' });
   const t = (await anon('GET', '/api/theme')).body;
-  assert.strictEqual(t.active, 'bernco'); assert.strictEqual(t.theme.name, 'BernCo'); assert.ok(t.theme.base.primary);
+  assert.strictEqual(t.active, 'neutral'); assert.strictEqual(t.theme.name, 'Neutral'); assert.ok(t.theme.base.primary);
   const id = (await A('POST', '/api/admin/users', { username: 'bo', name: 'Bo Brown', password: 'password123' })).body.id;
   assert.ok(id);
   await B('POST', '/api/login', { username: 'bo', password: 'password123' });
@@ -48,7 +45,7 @@ test('everyone gets BernCo until a site admin picks another', async () => {
 
 test('site admins add, check, use, change and delete themes', async () => {
   const L = (await A('GET', '/api/admin/themes')).body;
-  assert.deepStrictEqual(L.themes.map(t => t.id), ['bernco', 'neutral']);
+  assert.deepStrictEqual(L.themes.map(t => t.id), ['neutral']);
   // Unreadable: light gray text on a white-ish page.
   const bad = await A('POST', '/api/admin/themes', { name: 'Faint', base: { ...GOOD.base, text: '#cccccc' }, over: { light: { ink: '#dddddd' } } });
   assert.strictEqual(bad.status, 400); assert.match(bad.body.error, /WCAG AA/); assert.match(bad.body.error, /Text on Page/);
@@ -65,14 +62,14 @@ test('site admins add, check, use, change and delete themes', async () => {
   assert.strictEqual((await A('PUT', `/api/admin/themes/${id}`, { ...GOOD, over: { dark: { ink: '#222222' } } })).status, 400);
   assert.strictEqual((await anon('GET', '/api/theme')).body.theme.name, 'Navy');
   // Built-ins can only be copied.
-  assert.strictEqual((await A('PUT', '/api/admin/themes/bernco', GOOD)).status, 400);
+  assert.strictEqual((await A('PUT', '/api/admin/themes/neutral', GOOD)).status, 400);
   assert.strictEqual((await A('DELETE', '/api/admin/themes/neutral')).status, 400);
   // Import is the same check.
   assert.strictEqual((await A('POST', '/api/admin/themes', { ...GOOD, name: 'Imported', imported: true })).status, 200);
-  // Deleting the theme in use puts everyone back on BernCo.
-  assert.strictEqual((await A('DELETE', `/api/admin/themes/${id}`)).body.active, 'bernco');
+  // Deleting the theme in use puts everyone back on Neutral.
+  assert.strictEqual((await A('DELETE', `/api/admin/themes/${id}`)).body.active, 'neutral');
   t = (await anon('GET', '/api/theme')).body;
-  assert.strictEqual(t.active, 'bernco');
+  assert.strictEqual(t.active, 'neutral');
   const log = await db('audit').whereIn('action', ['theme.add', 'theme.use', 'theme.edit', 'theme.delete', 'theme.import']).select('action');
   assert.strictEqual(log.length, 5);
 });

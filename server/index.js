@@ -951,7 +951,7 @@ async function delegatesFor(ids, doc) {
   return out;
 }
 const appName = a => (a.for_name ? `${a.name} for ${a.for_name} (delegated)` : a.name);
-// RM-21.9: how an action by a delegate is recorded: "Pat Lee for Tyler Leaf", with both ids in the log.
+// RM-21.9: how an action by a delegate is recorded: "Pat Lee for Sam Ortiz", with both ids in the log.
 const actName = (req, act) => (act && act.for ? `${req.user.name} for ${act.for.name}` : req.user.name);
 const forOf = act => (act && act.for ? { for: act.for.name, for_id: act.for.id, delegated: true } : {});
 const forId = req => (req.act && req.act.for ? req.act.for.id : null);

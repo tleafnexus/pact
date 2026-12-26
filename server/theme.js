@@ -12,7 +12,7 @@ const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 
 const m = src.match(/\/\*THEME-CORE-START\*\/([\s\S]*?)\/\*THEME-CORE-END\*\//);
 if (!m) throw new Error('public/index.html is missing the theme code (THEME-CORE markers).');
 const PT = vm.runInNewContext(`${m[1]};PT`, {});
-const DEFAULT = 'bernco';
+const DEFAULT = 'neutral';
 const MAX_CUSTOM = 30;
 
 async function load() {
@@ -106,3 +106,5 @@ module.exports = function mount(app, H) {
 module.exports.PT = PT;
 
 module.exports.DEFAULT = DEFAULT;
+// The active theme's light colors (for emails and anything else drawn outside the page)
+module.exports.colors = async () => { const v = await load(); const t = find(v, v.active) || builtin(DEFAULT); const r = PT.resolve(t); return r.light || r; };

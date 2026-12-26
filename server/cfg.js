@@ -21,7 +21,7 @@ const DEFS = [
   { key: 'grant_expiring_days', group: 'periods', type: 'number', def: 14, min: 1, max: 180, label: 'Days before read access ends that the person is told', help: '' },
   { key: 'reader_ending_days', group: 'periods', type: 'number', def: 7, min: 1, max: 180, label: 'Days before a document role with an end date ends that the department is told', help: '' },
   // Wording
-  { key: 'org_name', group: 'wording', type: 'text', def: 'Bernalillo County', max: 120, label: 'Organization name', help: 'Shown on the sign-in page and at the foot of emails. Printed headers have their own name under Default header.' },
+  { key: 'org_name', group: 'wording', type: 'text', def: '', max: 120, label: 'Organization name', help: 'Shown on the sign-in page and at the foot of emails. Printed headers have their own name under Default header.' },
   { key: 'app_subtitle', group: 'wording', type: 'text', def: 'Policy Approval & Creation Tracker', max: 120, label: 'Name shown beside PACT', help: 'In the top bar and on the sign-in page.' },
   { key: 'signin_note', group: 'wording', type: 'long', def: '', max: 1000, label: 'Note on the sign-in page', help: 'For example an authorized-use notice. Leave blank for none.' },
   { key: 'agreement_banner', group: 'wording', type: 'text', def: 'Searchable copy. The signed agreement governs.', max: 300, label: 'Note at the top of each article of an agreement', help: 'A link to the signed PDF follows it.' },

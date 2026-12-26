@@ -75,9 +75,12 @@ async function sendMail(to, subject, lines, link) {
   const url = link ? (await siteUrl()) + '/' + link : '';
   await cfg.ready();
   const foot = cfg.fill(cfg.get('mail_footer'), { org: cfg.get('org_name') }), button = cfg.get('mail_button');
+  // the button takes the site theme's main-button color (RM-49.2)
+  let btn = '#111111', onBtn = '#ffffff';
+  try { const th = require('./theme'), c = await th.colors(); btn = c.acc; onBtn = c.onacc; } catch (e) { /* keep the plain button */ }
   const text = [...lines, url ? `\n${button}: ${url}` : '', '\n--\n' + foot].join('\n');
   const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#1d1d1d">${lines.map(l => `<p style="margin:0 0 10px">${escH(l)}</p>`).join('')}`
-    + (url ? `<p style="margin:16px 0"><a href="${escH(url)}" style="background:#285952;color:#fff;padding:8px 14px;border-radius:6px;text-decoration:none">${escH(button)}</a></p>` : '')
+    + (url ? `<p style="margin:16px 0"><a href="${escH(url)}" style="background:${btn};color:${onBtn};padding:8px 14px;border-radius:6px;text-decoration:none">${escH(button)}</a></p>` : '')
     + `<p style="margin-top:24px;font-size:12px;color:#666">${escH(foot)}</p></div>`;
   const t = await transport();
   await t.sendMail({ from: m.from || m.user, to, subject: `${cfg.get('mail_subject_prefix')}${subject}`, text, html });

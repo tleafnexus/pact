@@ -23,7 +23,7 @@ who: everyone
 
 ## Department-only parts
 
-Some parts are only for the department that owns the document. If you're not in it, you see a numbered placeholder instead ("6.3 Restricted to BCECC staff"), so the numbering still matches. If you need to read them (a union steward, say), use **Request read access** beside that department on the Documents page. The department's admin decides, with an end date.
+Some parts are only for the department that owns the document. If you're not in it, you see a numbered placeholder instead ("6.3 Restricted to DISP staff"), so the numbering still matches. If you need to read them (a union steward, say), use **Request read access** beside that department on the Documents page. The department's admin decides, with an end date.
 
 ## Confirming you've read a change
 

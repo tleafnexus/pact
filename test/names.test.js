@@ -18,10 +18,10 @@ const client = () => { let cookie = ''; return async (method, url, body) => {
 const A = client(), M = client();
 
 test('splitting one name: at the last space, with the odd ones flagged', () => {
-  assert.deepEqual(NM.split('Tyler Leaf'), { first: 'Tyler', last: 'Leaf', check: '' });
+  assert.deepEqual(NM.split('Sam Ortiz'), { first: 'Sam', last: 'Ortiz', check: '' });
   assert.equal(NM.split('Mary Jane Cordova').first, 'Mary Jane'); assert.match(NM.split('Mary Jane Cordova').check, /More than two words/);
   assert.match(NM.split('Sam Smith Jr.').check, /suffix/);
-  assert.deepEqual(NM.split('Leaf, Tyler'), { first: 'Tyler', last: 'Leaf', check: '' });
+  assert.deepEqual(NM.split('Ortiz, Sam'), { first: 'Sam', last: 'Ortiz', check: '' });
   assert.match(NM.split('Cher').check, /Only one word/);
   assert.equal(NM.shown({ name: 'Mary Jane Cordova', preferred_name: 'MJ', last_name: 'Cordova' }), 'MJ Cordova');
   assert.equal(NM.greet({ name: 'Mary Jane Cordova', first_name: 'Mary Jane' }), 'Mary Jane');

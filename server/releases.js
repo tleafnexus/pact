@@ -174,7 +174,7 @@ function mount(app, H) {
     const label = row.edition ? `Edition ${row.edition}${row.change_no ? `, Change ${row.change_no}` : ''}` : `Version ${row.version}`;
     const title = `${doc.title} (${label}), release copy${b.request_no ? ` for ${str(b.request_no, 80)}` : ''}`;
     const raw = await H.renderPDF(req.user.id, doc.id, row.version, title, req.socket.localPort, job);
-    const pdf = await H.toPDFA(raw, { title, author: 'Bernalillo County', subject: `Release copy of ${doc.title}${ids.length ? `, ${ids.length} part${ids.length === 1 ? '' : 's'} withheld` : ''}` });
+    const pdf = await H.toPDFA(raw, { title, author: require('./cfg').get('org_name') || 'PACT', subject: `Release copy of ${doc.title}${ids.length ? `, ${ids.length} part${ids.length === 1 ? '' : 's'} withheld` : ''}` });
     const stored = crypto.randomUUID() + '.pdf';
     fs.writeFileSync(path.join(REL_DIR, stored), pdf);
     const byId = new Map(outl.map(n => [n.id, n]));

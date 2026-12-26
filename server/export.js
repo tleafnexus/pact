@@ -144,7 +144,7 @@ function mount(app, H) {
 
   async function versionPDFA(req, doc, v) {
     const t = `${doc.title} (${edLabel(v)})`, raw = await renderPDF(req.user.id, doc.id, v.version, t, req.socket.localPort);
-    return toPDFA(raw, { title: t, author: 'Bernalillo County', subject: `PACT record: ${doc.title}, version ${v.version}${v.effective_on ? `, in effect ${v.effective_on}` : ''}` });
+    return toPDFA(raw, { title: t, author: require('./cfg').get('org_name') || 'PACT', subject: `PACT record: ${doc.title}, version ${v.version}${v.effective_on ? `, in effect ${v.effective_on}` : ''}` });
   }
 
   // Who can export the records package: the records people (site admins, the Records Manager and

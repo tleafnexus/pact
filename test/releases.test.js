@@ -9,7 +9,7 @@ const { db } = require('../server/db.js');
 const { redact, outline, tidy } = require('../server/releases.js');
 const X = require('../server/export.js');
 let server, base;
-before(async () => { await migrate(); server = app.listen(0); base = `http://127.0.0.1:${server.address().port}`; });
+before(async () => { await migrate(); await require('./fixtures').seed(); server = app.listen(0); base = `http://127.0.0.1:${server.address().port}`; });
 after(async () => { server.closeAllConnections(); server.close(); await db.destroy(); });
 const client = () => { let cookie = ''; return async (method, url, body, raw) => {
   const r = await fetch(base + url, { method, headers: { 'X-PACT': '1', cookie, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });

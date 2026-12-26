@@ -9,7 +9,7 @@ const { app, migrate } = require('../server/index.js');
 const { db } = require('../server/db.js');
 const { parseReopened } = require('../server/agrversions.js');
 let server, base;
-before(async () => { await migrate(); server = app.listen(0); base = `http://127.0.0.1:${server.address().port}`; });
+before(async () => { await migrate(); await require('./fixtures').seed(); server = app.listen(0); base = `http://127.0.0.1:${server.address().port}`; });
 after(async () => { server.closeAllConnections(); server.close(); await db.destroy(); });
 const client = () => { let cookie = ''; return async (method, url, body) => {
   const r = await fetch(base + url, { method, headers: { 'X-PACT': '1', cookie, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
@@ -39,7 +39,7 @@ test('a full agreement: every article compared; decisions build the new version'
   await db('users').where({ id: hid }).update({ is_admin: true }); // a second corrector
   await Hk('POST', '/api/login', { username: 'hank', password: 'password123' });
   const mdc = (await A('GET', '/api/unions')).body[0].id;
-  id = (await A('POST', '/api/agreements', { dept_id: hr, title: 'MDC CBA', union_id: mdc, term_start: '2025-07-01', term_end: '2028-06-30', content: V1() })).body.id;
+  id = (await A('POST', '/api/agreements', { dept_id: hr, title: 'DOA CBA', union_id: mdc, term_start: '2025-07-01', term_end: '2028-06-30', content: V1() })).body.id;
   for (const s of ['a1', 'a2', 'a3']) await A('POST', `/api/agreements/${id}/articles/${s}/proofread`, { page: 1 });
   // the file: 2.2 changed and a new 2.3; Article 3 missing (an import gap?); a new Article 4; curly quotes in 1.1 don't count
   const file = { secs: [
@@ -130,7 +130,7 @@ test('amendments: tagged to articles, permanent, corrected like articles; a new 
   assert.equal((await A('DELETE', `/api/agreements/${id}/amendments/${m.body.id}`, {})).status, 400, 'a reason');
   // a successor agreement replaces this one: the old one is archived and each points to the other
   const mdc = (await A('GET', '/api/unions')).body[0].id;
-  const nu = await A('POST', '/api/agreements', { dept_id: hr, title: 'MDC CBA 2029', union_id: mdc, replaces: id, content: V1() });
+  const nu = await A('POST', '/api/agreements', { dept_id: hr, title: 'DOA CBA 2029', union_id: mdc, replaces: id, content: V1() });
   assert.equal(nu.status, 200);
   const old = (await A('GET', `/api/docs/${id}`)).body;
   assert.ok(old.doc.archived_at || old.records && old.records.archived_at || (await db('docs').where({ id }).first()).archived_at, 'archived');

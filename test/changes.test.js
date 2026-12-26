@@ -218,7 +218,7 @@ test('RM-14: the header is a setting: no version, no change number, applies ever
   const before = (await A('GET', `/api/docs/${docId}/versions`)).body;
   const pub = (await A('GET', `/api/docs/${docId}?view=published`)).body;
   assert.equal(pub.content.meta.start, 3, 'start stays content');
-  const h = { ...pub.content.meta, accent: '#0e5a8a', org: 'Bernalillo County Emergency Communications', layout: 'modern' }; delete h.start;
+  const h = { ...pub.content.meta, accent: '#0e5a8a', org: 'Example County Emergency Communications', layout: 'modern' }; delete h.start;
   const O2 = O; // a reader can't change it
   assert.equal((await O2('PUT', `/api/docs/${docId}/header`, { header: h })).status, 403);
   const r = await A('PUT', `/api/docs/${docId}/header`, { header: { ...h, start: 9 } });

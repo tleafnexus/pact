@@ -50,7 +50,7 @@ test('each person sees the guides their permissions allow', async () => {
 test('a local contact, set by a site admin, is public so the sign-in page and errors can show it', async () => {
   const s = (await A('GET', '/api/admin/settings')).body;
   assert.ok(JSON.stringify(s).includes('help_contact'));
-  assert.equal((await A('PUT', '/api/admin/settings', { changes: { help_contact: 'Tyler Leaf, BCECC, ext. 1234' } })).status, 200);
+  assert.equal((await A('PUT', '/api/admin/settings', { changes: { help_contact: 'Sam Ortiz, Dispatch, ext. 1234' } })).status, 200);
   const t = (await client()('GET', '/api/site-text')).body;
-  assert.equal(t.help_contact, 'Tyler Leaf, BCECC, ext. 1234');
+  assert.equal(t.help_contact, 'Sam Ortiz, Dispatch, ext. 1234');
 });

@@ -485,9 +485,7 @@ const migrations = [
       t.boolean('retired').notNullable().defaultTo(false);
       t.string('created_at', 30).notNullable();
     });
-    const at = new Date().toISOString();
-    await k('unions').insert([['Blue Collar Foreman', '3908'], ['White Collar', '2260'], ['IAFF Fire Rescue', '244'], ['Bernalillo County Deputy Sheriff’s Association', 'BCDSA'],
-      ['MDC', '2499'], ['YSC', '1536'], ['Bernalillo County Court Deputies Association', 'BCCDA']].map(([name, code]) => ({ name, code, retired: false, created_at: at })));
+    // RM-49.2: no unions are built in; a site adds its own, or imports them in a starter pack
     await k.schema.alterTable('departments', t => {
       t.boolean('union_shop').notNullable().defaultTo(false);
       t.text('union_ids').nullable();
@@ -622,10 +620,8 @@ const migrations = [
       t.string('trigger', 20).notNullable(); t.string('action', 20).notNullable(); t.integer('after_years').nullable();
       t.text('note').nullable(); t.boolean('retired').notNullable().defaultTo(false); t.string('created_at', 30);
     });
-    const [rid] = await k('retention_rules').insert({ name: 'Policies and procedures', ref: '1.21.2.511 NMAC, Policies and Procedures', permanent: true, years: null, trigger: 'obsolete', action: 'transfer', after_years: 1,
-      note: 'Starting rule from RM10 and 1.21.2.511 NMAC; confirm with the county Records Manager.', retired: false, created_at: new Date().toISOString() });
+    // RM-49.2: no retention rules are built in; a site adds its own (its state's schedule) or imports a starter pack
     await k.schema.alterTable('doc_types', t => { t.integer('retention_rule_id').nullable(); });
-    await k('doc_types').update({ retention_rule_id: rid });
     await k.schema.alterTable('docs', t => {
       t.boolean('non_record').notNullable().defaultTo(false); t.text('non_record_reason').nullable(); t.integer('non_record_by').nullable(); t.string('non_record_at', 30).nullable();
       t.string('archived_at', 30).nullable(); t.string('archived_on', 10).nullable(); t.integer('archived_by').nullable(); t.text('archive_reason').nullable();
@@ -636,7 +632,7 @@ const migrations = [
       t.increments('id'); t.integer('doc_id').notNullable().index(); t.string('ref', 120).notNullable(); t.text('reason').nullable();
       t.integer('placed_by').nullable(); t.string('placed_at', 30); t.integer('lifted_by').nullable(); t.string('lifted_at', 30).nullable(); t.text('lift_note').nullable();
     });
-    await k('settings').insert({ key: 'records', value: JSON.stringify({ memo_rule_id: rid }), updated_at: new Date().toISOString() });
+    await k('settings').insert({ key: 'records', value: JSON.stringify({ memo_rule_id: null }), updated_at: new Date().toISOString() });
   },
   // RM-47: first and last name (split from the one name at the last space; odd ones are listed for a
   // site admin to check), and an optional preferred name. users.name stays the legal full name.
