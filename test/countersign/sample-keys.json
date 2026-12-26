@@ -1,0 +1,125 @@
+{
+  "about": "Sample keys for testing a program against docs/connection-standard.md. Never ship these public keys.",
+  "prefix": "PACT1",
+  "product": "pact",
+  "public_keys": {
+    "t1": "weew4ZlAC7NDorfN-HqTNn5utlUtEar4Qg1W5PPAzcU",
+    "t2": "_piLE33PNaEWlQZO99-jVQSzDBWEwCs3jRhO8dumMpQ"
+  },
+  "samples": [
+    {
+      "name": "registered",
+      "key": "PACT1.eyJ2IjoxLCJwcm9kdWN0IjoicGFjdCIsImtpZCI6InQxIiwiaWQiOiJSLTAwMDEiLCJlbnRpdHkiOiJFeGFtcGxlIENvdW50eSIsImNvbnRhY3QiOiJBLiBTYW1wbGUiLCJraW5kIjoicmVnaXN0ZXJlZCIsImlzc3VlZCI6IjIwMjctMDItMDEifQ.F9WbfqFvfuB39lQ1Vihr2uaI-fcGhoj-u4Xb1HWYtg4htCB_szhjwF2QeKFICN96A8cTTg80I8E5w-e4SBnRAw",
+      "valid": true,
+      "expired": false
+    },
+    {
+      "name": "supporter",
+      "key": "PACT1.eyJ2IjoxLCJwcm9kdWN0IjoicGFjdCIsImtpZCI6InQxIiwiaWQiOiJSLTAwMDEiLCJlbnRpdHkiOiJFeGFtcGxlIENvdW50eSIsImNvbnRhY3QiOiJBLiBTYW1wbGUiLCJraW5kIjoic3VwcG9ydGVyIiwiaXNzdWVkIjoiMjAyNy0wMi0wMSJ9.HApNxVRBJnOwK1xgb4wTuyGek7zbqbi_bzUJeJdBHCqMvyDBcomRH-VVttJVXol2Up1UGtxu7ity524YF74CAw",
+      "valid": true,
+      "expired": false
+    },
+    {
+      "name": "lifetime, with accented letters",
+      "key": "PACT1.eyJ2IjoxLCJwcm9kdWN0IjoicGFjdCIsImtpZCI6InQxIiwiaWQiOiJSLTAwMDEiLCJlbnRpdHkiOiJEb8OxYSBBbmEgQ291bnR5IiwiY29udGFjdCI6Ikpvc8OpIE11w7FveiIsImtpbmQiOiJsaWZldGltZSIsImlzc3VlZCI6IjIwMjctMDItMDEifQ.St2tfGmbS7vu52CEFeaGiwpisltn-aetMCzdxGx2sToQWkQyuJQC4SfL5iJK5hhUkkINIHMVqdECYC8fSI1YCg",
+      "valid": true,
+      "expired": false
+    },
+    {
+      "name": "split across lines with extra spaces",
+      "key": "  PACT1.eyJ2IjoxLCJwcm9kdWN0IjoicGFjdCIsImtpZCI6InQxIiwiaWQiOiJSLTAwMDEiLCJlbn\r\nRpdHkiOiJFeGFtcGxlIENvdW50eSIsImNvbnRhY3QiOiJBLiBTYW1wbGUiLCJraW5kIjoicmVnaX \n\tN0ZXJlZCIsImlzc3VlZCI6IjIwMjctMDItMDEifQ.F9WbfqFvfuB39lQ1Vihr2uaI-fcGhoj-u4Xb1HWYtg4htCB_szhjwF2QeKFICN96A8cTTg80I8E5w-e4SBnRAw\n",
+      "valid": true,
+      "expired": false
+    },
+    {
+      "name": "a field no program knows",
+      "key": "PACT1.eyJ2IjoxLCJwcm9kdWN0IjoicGFjdCIsImtpZCI6InQxIiwiaWQiOiJSLTAwMDEiLCJlbnRpdHkiOiJFeGFtcGxlIENvdW50eSIsImNvbnRhY3QiOiJBLiBTYW1wbGUiLCJraW5kIjoicmVnaXN0ZXJlZCIsImlzc3VlZCI6IjIwMjctMDItMDEiLCJzZWF0cyI6NX0.i1q10pLlk56pN5GvvUXAQsa4eW2Yj-D1F94HuZ7wehcKvPXiVPz_-VF3F8LqzwuqlCjbckW2SBkASUClGGuxDg",
+      "valid": true,
+      "expired": false
+    },
+    {
+      "name": "a kind no program knows",
+      "key": "PACT1.eyJ2IjoxLCJwcm9kdWN0IjoicGFjdCIsImtpZCI6InQxIiwiaWQiOiJSLTAwMDEiLCJlbnRpdHkiOiJFeGFtcGxlIENvdW50eSIsImNvbnRhY3QiOiJBLiBTYW1wbGUiLCJraW5kIjoiZm91bmRlciIsImlzc3VlZCI6IjIwMjctMDItMDEifQ._5KYt-yjiqB2onsq1Ik_TaBnqV7ZB2i1E6jTIECQOPPw-4OQHQaHFcYR983W3A5HTjZqeeh4BOWsv9J6LmFPAQ",
+      "valid": true,
+      "expired": false
+    },
+    {
+      "name": "signed with the spare key",
+      "key": "PACT1.eyJ2IjoxLCJwcm9kdWN0IjoicGFjdCIsImtpZCI6InQyIiwiaWQiOiJSLTAwMDEiLCJlbnRpdHkiOiJFeGFtcGxlIENvdW50eSIsImNvbnRhY3QiOiJBLiBTYW1wbGUiLCJraW5kIjoicmVnaXN0ZXJlZCIsImlzc3VlZCI6IjIwMjctMDItMDEifQ.I6rs0ToGqrkqgqInpyvbRA1HloOPEYr0hLPLHoSYstqd5NL2GUcZmmWifBqFCKFAVz1BE5tKt0jFJBLuoGyoAg",
+      "valid": true,
+      "expired": false
+    },
+    {
+      "name": "end date far ahead",
+      "key": "PACT1.eyJ2IjoxLCJwcm9kdWN0IjoicGFjdCIsImtpZCI6InQxIiwiaWQiOiJSLTAwMDEiLCJlbnRpdHkiOiJFeGFtcGxlIENvdW50eSIsImNvbnRhY3QiOiJBLiBTYW1wbGUiLCJraW5kIjoidGVybSIsImlzc3VlZCI6IjIwMjctMDItMDEiLCJleHBpcmVzIjoiMjk5OS0xMi0zMSJ9.w8h0Bh2FDwl0CUY21Xf1fwHR0nK5OVToA2fW3HWhK58zp24ZVbi4iyrol_HnL9xFpeapPXX1Pt6w-J5y-OXWAA",
+      "valid": true,
+      "expired": false
+    },
+    {
+      "name": "end date passed",
+      "key": "PACT1.eyJ2IjoxLCJwcm9kdWN0IjoicGFjdCIsImtpZCI6InQxIiwiaWQiOiJSLTAwMDEiLCJlbnRpdHkiOiJFeGFtcGxlIENvdW50eSIsImNvbnRhY3QiOiJBLiBTYW1wbGUiLCJraW5kIjoidGVybSIsImlzc3VlZCI6IjIwMjAtMDEtMDEiLCJleHBpcmVzIjoiMjAyMC0xMi0zMSJ9.kVZ63ZQBEft7C0bqIvKsJ7JiX4Cwa9UVsmk3avPOaeHnGJUgrFAxS3OcT0wqMapuz_XRTesrW5-gpbU7tVTAAA",
+      "valid": true,
+      "expired": true
+    },
+    {
+      "name": "one character of the payload changed",
+      "key": "PACT1.eyJ2IjoxLCJwcm9kdWN0IjoicGFjdCIsImtpZCI6InQxIiwiaWQiOiJSLTAwADEiLCJlbnRpdHkiOiJFeGFtcGxlIENvdW50eSIsImNvbnRhY3QiOiJBLiBTYW1wbGUiLCJraW5kIjoicmVnaXN0ZXJlZCIsImlzc3VlZCI6IjIwMjctMDItMDEifQ.F9WbfqFvfuB39lQ1Vihr2uaI-fcGhoj-u4Xb1HWYtg4htCB_szhjwF2QeKFICN96A8cTTg80I8E5w-e4SBnRAw",
+      "valid": false,
+      "reason": "damaged"
+    },
+    {
+      "name": "one character of the signature changed",
+      "key": "PACT1.eyJ2IjoxLCJwcm9kdWN0IjoicGFjdCIsImtpZCI6InQxIiwiaWQiOiJSLTAwMDEiLCJlbnRpdHkiOiJFeGFtcGxlIENvdW50eSIsImNvbnRhY3QiOiJBLiBTYW1wbGUiLCJraW5kIjoicmVnaXN0ZXJlZCIsImlzc3VlZCI6IjIwMjctMDItMDEifQ.F9WbfqFvfuA39lQ1Vihr2uaI-fcGhoj-u4Xb1HWYtg4htCB_szhjwF2QeKFICN96A8cTTg80I8E5w-e4SBnRAw",
+      "valid": false,
+      "reason": "damaged"
+    },
+    {
+      "name": "details changed without signing again",
+      "key": "PACT1.eyJ2IjoxLCJwcm9kdWN0IjoicGFjdCIsImtpZCI6InQxIiwiaWQiOiJSLTAwMDEiLCJlbnRpdHkiOiJFeGFtcGxlIENvdW50eSIsImNvbnRhY3QiOiJBLiBTYW1wbGUiLCJraW5kIjoibGlmZXRpbWUiLCJpc3N1ZWQiOiIyMDI3LTAyLTAxIn0.F9WbfqFvfuB39lQ1Vihr2uaI-fcGhoj-u4Xb1HWYtg4htCB_szhjwF2QeKFICN96A8cTTg80I8E5w-e4SBnRAw",
+      "valid": false,
+      "reason": "damaged"
+    },
+    {
+      "name": "end cut off",
+      "key": "PACT1.eyJ2IjoxLCJwcm9kdWN0IjoicGFjdCIsImtpZCI6InQxIiwiaWQiOiJSLTAwMDEiLCJlbnRpdHkiOiJFeGFtcGxlIENvdW50eSIsImNvbnRhY3QiOiJBLiBTYW1wbGUiLCJraW5kIjoicmVnaXN0ZXJlZCIsImlzc3VlZCI6IjIwMjctMDItMDEifQ.F9WbfqFvfuB39lQ1Vihr2uaI-fcGhoj-u4Xb1HWYtg4htCB_szhjwF2QeKFICN96A8cTTg80I8E5",
+      "valid": false,
+      "reason": "damaged"
+    },
+    {
+      "name": "contact missing",
+      "key": "PACT1.eyJ2IjoxLCJwcm9kdWN0IjoicGFjdCIsImtpZCI6InQxIiwiaWQiOiJSLTAwMDEiLCJlbnRpdHkiOiJFeGFtcGxlIENvdW50eSIsImtpbmQiOiJyZWdpc3RlcmVkIiwiaXNzdWVkIjoiMjAyNy0wMi0wMSJ9.BTQF-bEUNk4Y_swKdKtDp3VIBxDv8t8PpEzd1nm8kbTD8Bnm-Kts1qv41qZjz4S_HXiMSDAG-cJEMd5Tz_TXDg",
+      "valid": false,
+      "reason": "damaged"
+    },
+    {
+      "name": "unknown format number",
+      "key": "PACT1.eyJ2IjoyLCJwcm9kdWN0IjoicGFjdCIsImtpZCI6InQxIiwiaWQiOiJSLTAwMDEiLCJlbnRpdHkiOiJFeGFtcGxlIENvdW50eSIsImNvbnRhY3QiOiJBLiBTYW1wbGUiLCJraW5kIjoicmVnaXN0ZXJlZCIsImlzc3VlZCI6IjIwMjctMDItMDEifQ.6Hd_CJCk8616vg496hMCGWs1_1Y3CbBfLqGVNWN6Fbms0qAPyypwLutdBVqh0-aJVi0dPL6D4pmWWnNv4xlGAA",
+      "valid": false,
+      "reason": "version"
+    },
+    {
+      "name": "unknown signing key",
+      "key": "PACT1.eyJ2IjoxLCJwcm9kdWN0IjoicGFjdCIsImtpZCI6InQzIiwiaWQiOiJSLTAwMDEiLCJlbnRpdHkiOiJFeGFtcGxlIENvdW50eSIsImNvbnRhY3QiOiJBLiBTYW1wbGUiLCJraW5kIjoicmVnaXN0ZXJlZCIsImlzc3VlZCI6IjIwMjctMDItMDEifQ.3JvNux1NBEAc-Nz2ToT8-_MzKCWRJWfdWrcQ7g0CUjYcpjJCVbuwBNm5n38ALDstY1Mkc_TOVsPCQK4nndcVAw",
+      "valid": false,
+      "reason": "version"
+    },
+    {
+      "name": "another program",
+      "key": "BARGAINFLOW1.eyJ2IjoxLCJwcm9kdWN0IjoiYmFyZ2FpbmZsb3ciLCJraWQiOiJ0MSIsImlkIjoiUi0wMDAxIiwiZW50aXR5IjoiRXhhbXBsZSBDb3VudHkiLCJjb250YWN0IjoiQS4gU2FtcGxlIiwia2luZCI6InJlZ2lzdGVyZWQiLCJpc3N1ZWQiOiIyMDI3LTAyLTAxIn0.5ugyCxQvc83j2IHqoFc3rWiBahjLO-g6Qhgi_Ov26yWyE_n3WVwrPQS2hdot0SU1ppcLaMcm-lYWV6YLrRtWCA",
+      "valid": false,
+      "reason": "product"
+    },
+    {
+      "name": "another program, with this prefix",
+      "key": "PACT1.eyJ2IjoxLCJwcm9kdWN0IjoiYmFyZ2FpbmZsb3ciLCJraWQiOiJ0MSIsImlkIjoiUi0wMDAxIiwiZW50aXR5IjoiRXhhbXBsZSBDb3VudHkiLCJjb250YWN0IjoiQS4gU2FtcGxlIiwia2luZCI6InJlZ2lzdGVyZWQiLCJpc3N1ZWQiOiIyMDI3LTAyLTAxIn0.kRWMCy-OGeiMVz9mrAKBuBCRgVcbn4Cx3yYgEuIX01wmYh7lcZifbv3oMxjmzha3Wid5vhaNTwcdUpe_uBzCCg",
+      "valid": false,
+      "reason": "product"
+    },
+    {
+      "name": "not a key at all",
+      "key": "hello",
+      "valid": false,
+      "reason": "damaged"
+    }
+  ]
+}

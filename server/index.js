@@ -304,6 +304,9 @@ app.post('/api/setup', wrap(async (req, res) => {
     await trx('member_roles').insert({ user_id: userId, dept_id: deptId, role_id: (await trx('roles').where({ key: 'admin' }).first()).id, added_at: now() });
     if (b.sample && b.sample.content) await createDoc(trx, { userId, deptId, title: str(b.sample.title) || 'Sample document', type: ['sop', 'policy', 'training', 'reference', 'other'].includes(b.sample.type) ? b.sample.type : 'other', visibility: 'all', content: b.sample.content });
   });
+  // RM-49.3: the organization's name, then the rest of first-run setup in PACT
+  if (str(b.org_name, 120)) await require('./cfg').save({ org_name: str(b.org_name, 120) });
+  await N.putSetting('first_run', { done: false, at: now() });
   req.user = { id: userId };
   await audit(req, null, 'setup', username);
   await auth.startSession(res, userId);
@@ -369,6 +372,8 @@ app.get('/api/me', wrap(async (req, res) => {
       logo_v: d.has_logo ? d.logo_at : null, union_ids: (() => { try { return JSON.parse(d.union_ids || '[]'); } catch (e) { return []; } })() }; }),
     requests_waiting: waiting.length, perms: PERMS, records: await H.recordsCan(u), cfg: cfg.pick(cfg.CLIENT),
     county_logo_v: county && county.value ? county.updated_at : null,
+    first_run: req.user.is_admin && H.firstRunPending ? await H.firstRunPending() : false, // RM-49.3
+    reg_note: req.user.is_admin && H.registration ? await H.registration.reminder() : null, // RM-49.8
     view_as: req.viewAs ? { ...req.viewAs, outside: await outsideCount(req, ctx) } : null,
     doc_types: H.docTypes ? await H.docTypes() : [],
   });
@@ -2339,6 +2344,7 @@ app.put('/api/admin/settings', wrap(async (req, res) => {
 
 /* ---------------- RM-21 people and access (server/people.js) ---------------- */
 const H = { purgeDoc, nameHist, namesAt, createDoc, localDay, wrap, need, fail, str, isDate, now, audit, ctxDoc, getDoc, names, docLink, docLinkC, target, versionContent, docDates, addDays, addMonths, reviewsOf, today, cidOf, adminDepts, mustAdmin, setDeptRole, uid, B, memosOf, chainView, versionState, enumLabel };
+H.pickHeaderDefault = pickDefault;
 require('./dashboard')(app, H);
 require('./people')(app, H);
 require('./roles')(app, H);
@@ -2352,6 +2358,8 @@ require('./records').mount(app, H);
 require('./export').mount(app, H);
 require('./releases').mount(app, H);
 require('./transfers').mount(app, H);
+require('./registration').mount(app, H);
+require('./starter').mount(app, H);
 require('./depts').mount(app, H);
 require('./xrefs').mount(app, H);
 require('./glossary').mount(app, H);
@@ -2364,6 +2372,7 @@ require('./agramend').mount(app, H);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
   if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
+  if (err && Array.isArray(err.fields) && err.status) return res.status(err.status).json({ error: err.message, fields: err.fields }); // a form with fields to fix
   if (err && err.type === 'entity.too.large') return res.status(413).json({ error: 'That document is too large to save.' });
   console.error(err);
   res.status(500).json({ error: 'Something went wrong on the server.' });
@@ -2386,5 +2395,5 @@ if (require.main === module) {
     .catch(e => { console.error(e); process.exit(1); });
 }
 // RM-21 scheduled work: delegation start and end notices; expert reviews coming due.
-async function peopleTick() { await H.delegationTick(); await H.shareTick(); if (H.expertTick) await H.expertTick(); if (H.ackTick) await H.ackTick(); if (H.transferTick) await H.transferTick(); }
+async function peopleTick() { await H.delegationTick(); await H.shareTick(); if (H.expertTick) await H.expertTick(); if (H.ackTick) await H.ackTick(); if (H.transferTick) await H.transferTick(); if (H.registrationTick) await H.registrationTick(); }
 module.exports = { app, migrate, purgeOld, peopleTick, H };

@@ -140,6 +140,9 @@ body.relmode #pages .relw>*{opacity:.45}body.relmode #pages .relw::after{content
 body.relmode #pages :is(li,.pp,.pt,.ph)[id^="r-"]{cursor:pointer}body.relmode #pages :is(li,.pp,.pt,.ph)[id^="r-"]:hover{box-shadow:inset 3px 0 0 var(--badt)}
 body.relmode #pages .relnew{box-shadow:inset 4px 0 0 var(--att)}body.relmode .cp,body.relmode .sgb{display:none}
 .relt{float:right;font-size:13px;min-height:28px;padding:2px 10px;margin:0 0 6px 8px;position:relative;z-index:2;opacity:1!important}
+/* RM-49.3 first-run setup */
+.frun{max-width:820px;margin:0 auto}.frun section{border:1px solid var(--line);border-radius:var(--rad);padding:12px 16px;margin:12px 0;background:var(--card)}.frun section h3{margin:0 0 6px;display:flex;gap:8px;align-items:center}
+a.btn{display:inline-flex;align-items:center;min-height:36px;padding:4px 14px;border:1px solid var(--line);border-radius:var(--rad);background:var(--raised);color:var(--ink);text-decoration:none}a.btn:hover{background:var(--conc)}
 /* Grouped document menus: Review, Document, History and More (···) */
 .dm{position:relative;display:inline-block}.dm>.dmb{min-height:32px;padding:4px 12px;white-space:nowrap}.dm>.dmb .car{font-size:10px;margin-left:5px;opacity:.7}
 .dml{position:absolute;right:0;top:calc(100% + 4px);z-index:55;min-width:220px;display:flex;flex-direction:column;padding:4px;background:var(--raised);color:var(--ink);border:1px solid var(--line);border-radius:var(--rad);box-shadow:0 12px 32px rgba(0,0,0,.22)}
@@ -952,6 +955,7 @@ function header(si,s,ui,u){
 }
 /* ----- marking changes: word-level shading, whole paragraph past a cut-off, margin bars ----- */
 let REL=null,RELSW=false; // RM-31 release mode
+document.addEventListener('click',async e=>{if(e.target.id==='regLater'){try{await api('POST','/api/admin/registration/dismiss');ME.reg_note=null;const n=$('#regNote');if(n)n.remove()}catch(x){alert2(x)}}});
 let LEGACY_LOGO=''; // RM-49.1: the logo older documents fall back to, on a site that had it
 let CMP=null; // {idx:Map(id->{text,label}), base, title, notesFor(subId)->[text]}
 // Whole words (anything between spaces), so "24-hour" or "(see 6.2)" is marked as one word.
@@ -2675,15 +2679,15 @@ function forgotDialog(){
 
 /* ----- first-run setup and sign in ----- */
 function viewSetup(){
-  showShell(`${topBar()}<div class="auth"><h2>Set up PACT</h2><p class="lede">Create the first department and your administrator account. You can add people and departments afterwards.</p>
-  <form class="form" id="fSetup"><label>Department short code<input name="deptCode" placeholder="For example: HR" required maxlength="20"></label>
+  showShell(`${topBar()}<div class="auth"><h2>Set up PACT</h2><p class="lede">Create your administrator account and the first department. Next, PACT walks you through the rest of the setup.</p>
+  <form class="form" id="fSetup"><label>Your organization’s name<input name="org_name" placeholder="For example: Example County" maxlength="120" autocomplete="organization"></label><label>Department short code<input name="deptCode" placeholder="For example: HR" required maxlength="20"></label>
   <label>Department name<input name="deptName" placeholder="For example: Human Resources" required></label>
   <div class="row2"><label style="flex:1">First name<input name="first_name" required autocomplete="given-name"></label><label style="flex:1">Last name<input name="last_name" required autocomplete="family-name"></label></div><label>Username<input name="username" required autocomplete="username"></label>
   <label>Password (10 characters or more)<input name="password" type="password" required minlength="10" autocomplete="new-password"></label>
   <label class="chk"><input type="checkbox" name="sample" checked> Start with a sample document</label>
   <div class="err" id="eSetup"></div><button class="pri">Create and sign in</button></form></div>`);
   $('#fSetup').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));
-    try{await api('POST','/api/setup',{...f,sample:f.sample?{title:'Sample Policy: Public Records Requests',type:'other',content:sampleContent()}:null});location.hash='home';route()}catch(x){$('#eSetup').textContent=x.message}};
+    try{await api('POST','/api/setup',{...f,sample:f.sample?{title:'Sample Policy: Public Records Requests',type:'other',content:sampleContent()}:null});location.hash='setup-site';route()}catch(x){$('#eSetup').textContent=x.message}};
 }
 async function viewLogin(){
   if(!SITE_TEXT){try{SITE_TEXT=await api('GET','/api/site-text')}catch(x){SITE_TEXT={}}}
@@ -2813,6 +2817,8 @@ async function viewHome(){
     ${d.can.readDraft&&d.draft_state==='submitted'?'<span class="tag warn">Waiting for approval</span>':''}${d.open_memos?`<span class="tag">${d.open_memos} memo${d.open_memos>1?'s':''}</span>`:''}</div>`;
   showShell(`${topBar()}<div class="sh-main">
   <div class="hsearch"><input id="hq" type="search" placeholder="Search every document you can read: titles and text" aria-label="Search documents" autocomplete="off"><label class="chk harch"><input type="checkbox" id="hqA"> <span>Include archived documents</span></label><div id="hres" role="region" aria-live="polite"></div></div>
+  ${ME.first_run?`<p class="note2 setupn"><b>Finish setting up PACT:</b> your organization’s name and logo, colors, departments, unions, retention rules and registration. <a href="#setup-site">Continue setup</a></p>`:''}
+  ${ME.reg_note&&!ME.first_run?`<p class="note2 regn" id="regNote">PACT is free to use. If you haven’t yet, please <a href="#admin/site/status">register this copy</a>: it helps keep PACT going, and nothing changes or unlocks. <button type="button" class="linkbtn" id="regLater">Not now</button></p>`:''}
   ${DB.caught_up?`<p class="caught">You’re all caught up.${DB.cards.length?'':' Nothing is waiting for you.'}</p>`:''}
   ${DB.cards.length?`<div class="cards">${DB.cards.map(dashCard).join('')}</div>`:''}
   <div class="dtop"><h2>Documents</h2><span class="sp"></span><button type="button" class="mini" data-folds="1">Fold all</button><button type="button" class="mini" data-folds="0">Unfold all</button><a class="mini" href="#archived">Archived documents</a></div><p class="lede">Published documents that are open to everyone can be read by anyone with a PACT account. Drafts, department-only documents and department-only sections stay inside their department.</p>
@@ -3152,7 +3158,8 @@ async function deptRemoveDialog(id,DU){let S;try{S=await api('GET',`/api/admin/d
   if(f('#fUr'))f('#fUr').onsubmit=async e=>{e.preventDefault();try{await api('POST',`/api/admin/depts/${id}/unretire`,{reason:e.target.reason.value});done(`${esc(S.code)} is back.`)}catch(x){$('#eUr').textContent=x.message}};
   if(f('#fDd'))f('#fDd').onsubmit=async e=>{e.preventDefault();try{await api('DELETE',`/api/admin/depts/${id}`,{confirm:e.target.confirm.value});done(`${esc(S.code)} deleted.`)}catch(x){$('#eDd').textContent=x.message}}}
 /* ----- RM-43: Admin → Site → Settings: wording and periods, each with PACT's default and Reset ----- */
-async function siteSettings(el){const {defs}=await api('GET','/api/admin/settings');
+async function siteSettings(el){await siteSettings0(el);el.insertAdjacentHTML('beforeend',`<h3>Starter packs</h3><p class="mut13">A starter pack is one file holding an organization’s setup: its name, logo, colors, default header, unions, retention rules, document types and records settings. Import one to set PACT up the same way; export this site’s to start another.</p><p class="row2"><button type="button" id="spImp">Import a starter pack…</button><button type="button" id="spExp">Export this site’s setup</button></p>`);packButtons()}
+async function siteSettings0(el){const {defs}=await api('GET','/api/admin/settings');
   const G=[['periods','Time periods','How far ahead PACT reminds people, and how long things last.'],['wording','Wording','Names and fixed notes that appear in PACT and on printed pages.'],['email','Emails','Every email and notice only says what happened and links back to PACT; no document text goes out by email, whatever the wording here says.'],
     ['notices','Notices','The one-line wording of each kind of notice (and the subject of its email). Leave one blank to keep PACT’s wording. You can use {default} for PACT’s own wording, {doc} for the document’s title and {dept} for its department.']];
   const field=d=>d.type==='number'?`<input type="number" data-sk="${d.key}" min="${d.min}" max="${d.max}" value="${d.value}">`:d.type==='long'?`<textarea data-sk="${d.key}" rows="3" maxlength="${d.max}">${esc(d.value)}</textarea>`:`<input data-sk="${d.key}" maxlength="${d.max}" value="${esc(d.value)}"${d.type==='notice'?' placeholder="PACT’s wording"':''}>`;
@@ -3339,6 +3346,67 @@ async function ruleDialog(r,R){const T=R.triggers,A=R.actions,aff=r?await api('G
   const f=$('#fRr'),sy=()=>{$('#rrY').hidden=f.perm.value==='1'};f.perm.onchange=sy;sy();
   f.onsubmit=async e=>{e.preventDefault();const b={name:f.name.value,ref:f.ref.value,permanent:f.perm.value==='1',years:f.perm.value==='1'?null:+f.years.value,trigger:f.trigger.value,action:f.action.value,after_years:f.after.value===''?null:+f.after.value,note:f.note.value};
     try{await api(r?'PUT':'POST',r?`/api/records/rules/${r.id}`:'/api/records/rules',b);closeGen();viewAdmin()}catch(x){$('#eRr').textContent=x.message}}}
+const onq=(sel,fn)=>{const b=$(sel);if(b)b.onclick=fn};
+/* ----- RM-49.4 starter packs ----- */
+function packButtons(){onq('#spImp',()=>packImport());onq('#spExp',async()=>{try{await dlPost('/api/admin/starter-pack',null,'PACT setup.json')}catch(x){alert2(x)}})}
+function packImport(after){gen(`<h2>Import a starter pack</h2><p class="sub2">Choose the pack’s .json file. PACT shows what it would add or change first. It adds what’s new and never deletes or renames anything already here.</p>
+  <form class="form" id="fPk"><input type="file" name="f" accept=".json,application/json" required><div id="pkSay"></div><div class="err" id="ePk"></div><div class="dfoot"><button type="button" data-close>Cancel</button><button class="pri" id="pkGo" disabled>Import</button></div></form>`);
+  let pack=null;const f=$('#fPk');
+  f.f.onchange=async()=>{$('#ePk').textContent='';$('#pkSay').innerHTML='';$('#pkGo').disabled=true;try{pack=JSON.parse(await f.f.files[0].text())}catch(x){$('#ePk').textContent='That file isn’t a starter pack (it isn’t JSON).';return}
+    try{const r=await api('POST','/api/admin/starter-pack',{pack});$('#pkSay').innerHTML=r.changes.length?`<p><b>${esc(pack.name||'This pack')}</b> would:</p><ul>${r.changes.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:'<p>Everything in this pack is already here. Nothing would change.</p>';$('#pkGo').disabled=!r.changes.length}catch(x){$('#ePk').textContent=x.message}};
+  f.onsubmit=async e=>{e.preventDefault();try{const r=await api('POST','/api/admin/starter-pack',{pack,apply:true});SITE_TEXT=null;closeGen();try{const t=await api('GET','/api/theme');applySiteTheme(t.theme)}catch(x){}
+    ME=await api('GET','/api/me');alertBar(`Imported: ${r.changes.length} change${r.changes.length===1?'':'s'}.`);if(after)after();else viewAdmin()}catch(x){$('#ePk').textContent=x.message}}}
+
+/* ----- RM-49.3 first-run setup ----- */
+async function viewFirstRun(){let F;try{F=await api('GET','/api/admin/first-run')}catch(x){location.hash='home';return}
+  const done=b=>b?'<span class="tag good">Done</span>':'<span class="tag">To do</span>';
+  showShell(`${topBar()}<div class="sh-main"><div class="frun"><h2>Set up PACT</h2><p class="lede">A few things to make PACT yours. Each can be changed later under Admin, and none of it is required to start using PACT.</p>
+    <section><h3>Start from a starter pack ${''}</h3><p class="mut13">If your organization (or another one you’re modeled on) has a starter pack, import it first: it can fill in most of what’s below.</p><button type="button" id="frPack">Import a starter pack…</button></section>
+    <section><h3>1. Your organization ${done(F.org_name)}</h3><form class="form" id="frOrg"><label>Name, as people should see it<input name="org" maxlength="120" value="${esc(F.org_name||'')}" placeholder="Example County"></label>
+      <label>Logo (PNG, JPEG or WebP; used on printed headers when a department has none of its own)<input type="file" name="logo" accept="image/png,image/jpeg,image/webp"></label>${F.logo?'<p class="mut13">A logo is set.</p>':''}<button class="pri">Save</button> <span class="err" id="eFrO"></span></form></section>
+    <section><h3>2. Colors ${done(true)}</h3><p class="mut13">PACT starts with plain Neutral colors. Use your organization’s colors by making a theme from them; PACT checks people can read it.</p><p class="row2"><button type="button" id="frNeutral"${F.theme==='neutral'?' disabled':''}>Use Neutral</button><a class="btn" href="#admin/site/theme">Make a theme from your colors</a></p></section>
+    <section><h3>3. Departments ${done(F.depts.length>1)}</h3><p class="mut13">You have ${F.depts.length} department${F.depts.length===1?'':'s'}: ${F.depts.map(d=>esc(d.code)).join(', ')}. Add the others that will keep documents in PACT.</p><a class="btn" href="#admin/site/depts">Departments</a></section>
+    <section><h3>4. Unions (optional) ${done(F.unions)}</h3><p class="mut13">If documents must go through meet and confer with employee unions, list them; departments then choose theirs. Skip this if it doesn’t apply.</p><a class="btn" href="#admin/site/unions">Unions</a></section>
+    <section><h3>5. Retention rules ${done(F.rules||F.kept)}</h3><p class="mut13">Everything published is a record. Add a rule for each kind of document from your state’s retention schedule (or import them in a starter pack). You can set this up later: PACT reminds site admins under Needs attention until there’s a rule.</p><a class="btn" href="#admin/records/retention">Retention rules</a></section>
+    <section><h3>6. Register this copy (optional) ${done(F.registered&&F.registered.registered)}</h3><p class="mut13">PACT is free. Registering tells its maker who uses it; nothing changes or unlocks either way.</p><a class="btn" href="#admin/site/status">Register</a></section>
+    <p class="row2"><button class="pri" id="frDone">Finish setup</button><span class="mut13">You can come back to any of these under Admin.</span></p></div></div>`);
+  onq('#frPack',()=>packImport(viewFirstRun));
+  onq('#frNeutral',async()=>{try{await api('PUT','/api/admin/theme',{id:'neutral'});const t=await api('GET','/api/theme');applySiteTheme(t.theme);viewFirstRun()}catch(x){alert2(x)}});
+  $('#frOrg').onsubmit=async e=>{e.preventDefault();const f=e.target;$('#eFrO').textContent='';try{await api('PUT','/api/admin/settings',{changes:{org_name:f.org.value.trim()||null}});
+    if(f.logo.files[0]){const u=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(f.logo.files[0])});await api('PUT','/api/site/logo',{logo:u})}
+    SITE_TEXT=null;ME=await api('GET','/api/me');viewFirstRun()}catch(x){$('#eFrO').textContent=x.message}};
+  onq('#frDone',async()=>{try{await api('POST','/api/admin/first-run/done');ME=await api('GET','/api/me');location.hash='home'}catch(x){alert2(x)}})}
+
+/* ----- RM-49.8 Status and registration (Countersign connection standard, version 1) ----- */
+async function statusAdmin(el){let R;try{R=await api('GET','/api/admin/registration')}catch(x){el.innerHTML=`<p class="err">${esc(x.message)}</p>`;return}const g=R.registered;
+  const host=R.site.replace(/^https:\/\//,'');
+  el.innerHTML=`<h3>Registration</h3>${g?`<p class="lede"><b>Registered to ${esc(g.entity)}</b>${g.kind==='supporter'||g.kind==='lifetime'?` <span class="tag good">${esc(g.kind==='lifetime'?'Lifetime':'Supporter')}</span>`:g.kind!=='registered'?` <span class="tag">${esc(g.kind)}</span>`:''} · issued ${esc(fmtDate(g.issued))}${g.expires?` · ${g.expired?`<b class="warnt">expired ${esc(fmtDate(g.expires))}</b>`:`good through ${esc(fmtDate(g.expires))}`}`:''}<br><span class="mut13">Registration ${esc(g.id)} · contact ${esc(g.contact)}${R.installed_at?` · installed ${esc(fmtDate(R.installed_at.slice(0,10)))}`:''}</span></p>`
+      :`<p class="lede">This copy isn’t registered. PACT is free to use, and registering never unlocks or removes anything: it tells PACT’s maker who uses it. Register online below, or at <a href="${esc(R.page)}" target="_blank" rel="noopener">${esc(R.page.replace(/^https:\/\//,''))}</a> and paste the key here.</p>`}
+    <form class="form" id="fKey"><label>${g?'Replace the key':'Paste a registration key'}<textarea name="key" rows="3" spellcheck="false" placeholder="PACT1.…"></textarea></label><div class="row2"><button class="pri">Check and install</button>${R.has_prev?'<button type="button" id="kUndo">Go back to the previous key</button>':''}${g?'<button type="button" id="kRm">Remove the key</button>':''}</div><div class="err" id="eKey" role="alert"></div></form>
+    ${g?`<h3>Updates</h3><p class="mut13">Countersign can send an updated key (for example after a change to the registration). Pressing the button sends only the installed key to ${esc(host)}; nothing else about this site.${R.checked_at?` Last checked ${esc(fmtDate(R.checked_at.slice(0,10)))}.`:''}</p>
+      <p class="row2"><button type="button" id="kChk">Check for an updated key</button><label class="chk"><input type="checkbox" id="kDaily"${R.daily?' checked':''}> <span>Check once a day</span></label></p><p id="kSay" class="mut13" role="status"></p>`:''}
+    ${!g?`<h3>Register online</h3><p class="mut13">Pressing <b>Register</b> sends what’s in this form to ${esc(host)} (Countersign, PACT’s registration service), with a private code PACT uses to pick up the key. Countersign emails the contact a confirmation link; once it’s pressed, the key installs itself. Role, type of employer and use are optional and never go in the key.</p>
+      <form class="form" id="fReg"><div class="row2"><label>Organization<input name="entity" required maxlength="200" value="${esc(CF('org_name')||'')}"></label><label>Contact name<input name="contact" required maxlength="200" value="${esc(ME.user.name||'')}"></label></div>
+        <div class="row2"><label>Contact email<input name="email" type="email" required maxlength="200" value="${esc(ME.user.email||'')}"></label><label>Role (optional)<input name="role" maxlength="200"></label></div>
+        <div class="row2"><label>Type of employer (optional)<select name="employer_type"><option value="">Don’t say</option><option value="public">Public</option><option value="private">Private</option><option value="nonprofit">Non-profit</option></select></label><label>What you use PACT for (optional)<input name="use_case" maxlength="1000"></label></div>
+        <label class="chk"><input type="checkbox" name="news"> <span>Send me news about PACT</span></label>
+        <div class="row2"><button class="pri">Register</button>${R.pending?'<button type="button" id="rCancel">Stop waiting for the key</button>':''}</div><div class="err" id="eReg" role="alert"></div><p id="rSay" class="mut13" role="status">${R.pending?'Waiting for the confirmation link to be pressed. PACT checks every so often and installs the key when it’s ready.':''}</p></form>`:''}
+    <p class="mut13">How PACT and Countersign work together: <a href="${esc(R.standard)}" target="_blank" rel="noopener">the connection standard</a>.</p>`;
+  const again=()=>statusAdmin(el);
+  $('#fKey').onsubmit=async e=>{e.preventDefault();$('#eKey').textContent='';try{await api('POST','/api/admin/registration/key',{key:e.target.key.value});ME=await api('GET','/api/me');again()}catch(x){$('#eKey').textContent=x.message}};
+  onq('#kUndo',async()=>{try{await api('POST','/api/admin/registration/undo');again()}catch(x){$('#eKey').textContent=x.message}});
+  onq('#kRm',async()=>{if(!confirm('Remove the registration key? PACT keeps working exactly the same.'))return;try{await api('DELETE','/api/admin/registration');again()}catch(x){$('#eKey').textContent=x.message}});
+  onq('#kChk',async()=>{const say=$('#kSay');say.textContent='Asking Countersign…';try{const r=await api('POST','/api/admin/registration/check');
+    say.textContent={current:'This key is the latest.',updated:'An updated key was installed. The previous one is kept, so you can go back to it.',refused:'Countersign offered a key PACT won’t install (it would take something away). The installed key stays.',not_found:'Countersign didn’t find this key. The installed key stays.',busy:'Countersign is busy. Try again in a little while.',unreachable:`Countersign can’t be reached right now. You can paste an updated key here instead.`}[r.status]||'';if(r.status==='updated')setTimeout(again,1500)}catch(x){say.textContent=x.message}});
+  if($('#kDaily'))$('#kDaily').onchange=async e=>{try{await api('PUT','/api/admin/registration/settings',{daily:e.target.checked})}catch(x){alert2(x)}};
+  const poll=()=>{let n=0;clearInterval(window.__regPoll);window.__regPoll=setInterval(async()=>{if(++n>60||adminTab!=='status'||!document.getElementById('rSay')){clearInterval(window.__regPoll);return}
+    try{const r=await api('POST','/api/admin/registration/pickup');if(r.status==='installed'){clearInterval(window.__regPoll);ME=await api('GET','/api/me');again()}else if(['invalid','not_found','expired','none'].includes(r.status)){clearInterval(window.__regPoll);$('#rSay').textContent=r.status==='invalid'?r.message:'The registration wasn’t found or has expired. Register again, or paste a key.'}}catch(x){}},10000)};
+  if($('#fReg')){if(R.pending)poll();
+    $('#fReg').onsubmit=async e=>{e.preventDefault();const f=e.target;$('#eReg').textContent='';f.querySelectorAll('[aria-invalid]').forEach(x=>x.removeAttribute('aria-invalid'));
+      try{const r=await api('POST','/api/admin/registration/register',{entity:f.entity.value,contact:f.contact.value,email:f.email.value,role:f.role.value,employer_type:f.employer_type.value,use_case:f.use_case.value,news:f.news.checked});
+        $('#rSay').textContent=`Sent. Countersign emailed a confirmation link to ${r.email}. Once it’s pressed (within 72 hours), the key installs itself: keep this page open, or come back later.`;poll()}
+      catch(x){$('#eReg').textContent=x.message;(x.data&&x.data.fields||[]).forEach(k=>{if(f[k])f[k].setAttribute('aria-invalid','true')})}};
+    onq('#rCancel',async()=>{try{await api('DELETE','/api/admin/registration/pickup');again()}catch(x){alert2(x)}})}}
 // RM-32.5 / 32.6: everything coming due, waiting on someone, or done
 async function transfersAdmin(el){let O;try{O=await api('GET','/api/records/transfers')}catch(x){el.innerHTML=`<p class="err">${esc(x.message)}</p>`;return}
   const row=(x,extra)=>`<a class="drow" href="#doc-${x.id}"><span class="t">${esc(x.title)}</span><span class="tag">${esc(x.dept)}</span>${x.held?'<span class="tag warn">Legal hold</span>':''}<span class="mut13">${extra}</span></a>`;
@@ -3425,7 +3493,7 @@ function adminSections(){if(!ME)return[];const site=ME.user.is_admin,adm=isAdmin
     ['documents','experts','Subject-matter experts',any&&ME.depts.some(d=>['edit','approve','reviews','people'].some(p=>hasP(d,p))),true],['documents','bin','Recycle bin',anyP('delete'),true],['documents','union','Union shop',adm,true],['documents','types','Document types',adm||site,true],['documents','glossary','Definitions and acronyms',site||anyP('settings'),true],
     ['branding','headers','Default header',hdr,true],['branding','logos','Logos',hdr,true],
     ['records','retention','Retention and holds',!!(ME.records&&(ME.records.records||ME.records.holds)),false],['records','transfers','Transfers and disposal',!!(ME.records&&(ME.records.records||ME.records.holds||ME.records.liaison)),false],['records','log','Activity log',adm,true],['records','csv','Access list (CSV)',adm,true],
-    ['site','depts','Departments',site,false],['site','county','County header and logo',site,false],['site','mail','Email',site,false],['site','backups','Backups',site,false],['site','theme','Color theme',site,false],['site','unions','Unions',site,false],['site','settings','Settings',site,false]].filter(x=>x[3])}
+    ['site','depts','Departments',site,false],['site','county','Organization header and logo',site,false],['site','status','Status and registration',site,false],['site','mail','Email',site,false],['site','backups','Backups',site,false],['site','theme','Color theme',site,false],['site','unions','Unions',site,false],['site','settings','Settings',site,false]].filter(x=>x[3])}
 const adminHash=k=>{const x=adminSections().find(y=>y[1]===k);return x?`admin/${x[0]}/${x[1]}`:'admin'};
 // RM-24.2: one department picker for every per-department section, remembered between visits.
 let admDept=(()=>{try{const v=localStorage.getItem('pact.admDept');return v==='all'?'all':v?+v:null}catch(e){return null}})();
@@ -3467,6 +3535,7 @@ async function viewAdmin(section){
   if(adminTab==='retention'){await recordsAdmin(el)}
   if(adminTab==='transfers'){await transfersAdmin(el)}
   if(adminTab==='settings'){await siteSettings(el)}
+  if(adminTab==='status'){await statusAdmin(el)}
   if(adminTab==='unions'){const [L,DU]=await Promise.all([api('GET','/api/unions'),api('GET','/api/admin/dept-unions')]);const dOf=u=>DU.filter(d=>d.union_ids.includes(u.id));
     el.innerHTML=`<p class="lede">The unions PACT knows, spelled one way everywhere. Departments pick theirs in Documents → Union shop. A union in use can be renamed (records keep the name as it was when answered) or retired (no longer offered, kept on old records), not deleted.</p>
       <form class="row2" id="fUn" style="margin:0 0 14px"><input name="name" placeholder="Name" required maxlength="120"><input name="code" placeholder="Local number or short code" maxlength="30"><button class="pri">Add union</button><span class="err" id="eUn"></span></form>
@@ -4735,6 +4804,7 @@ async function route(){
       setMode('prev');const r=await buildPaged();if(!r){window.__pactRender='error: The printed pages couldn’t be laid out.';return}
       document.body.classList.add('paging');$('#paged').hidden=false;$('#pages').hidden=true;window.__pactRender='ok:'+r.total}catch(x){window.__pactRender='error: '+(x.message||x)}return}
     if(ME.user.must_change)return viewAccount(true);
+    if(h==='setup-site'&&ME.user.is_admin)return viewFirstRun();
     // Links from notifications: #doc-ID-report opens your review report, #doc-ID-reviews the approver's reviews.
     const sgm=/^doc-(\d+)-(suggestions|mysuggestions)$/.exec(h);
     if(sgm){await openDoc(+sgm[1],sgm[2]==='suggestions'?{}:{view:'published'});history.replaceState(null,'','#doc-'+sgm[1]);if(SRV&&SRV.doc.id===+sgm[1])(sgm[2]==='suggestions'&&SRV.can.edit?suggestionsDialog:mySuggestionsDialog)();return}
