@@ -16,7 +16,7 @@ proofreading in PACT is only a check against the signed PDF.
   "produced_by": "BargainFlow 0.3",
   "agreement": {
     "title": "MDC Collective Bargaining Agreement 2025–2028",
-    "union_code": "2499",
+    "union_code": "303",
     "term": { "start": "2025-07-01", "end": "2028-06-30" },
     "version_name": "Signed agreement",
     "signed_on": "2025-06-20",
@@ -52,7 +52,7 @@ proofreading in PACT is only a check against the signed PDF.
 | `format_version` | yes | `1`. PACT refuses a file with a higher version than it knows. |
 | `produced_by` | no | Free text naming the program or person that made the file. |
 | `agreement.title` | no | Title shown in PACT. The person bringing it in can change it. |
-| `agreement.union_code` | no | The union's local number or short code from PACT's site-wide list (Admin → Site → Unions), such as `"2499"` or `"BCDSA"`. PACT picks the union by this code, and the person can change it. |
+| `agreement.union_code` | no | The union's local number or short code from PACT's site-wide list (Admin → Site → Unions), such as `"303"` or `"DOA"`. PACT picks the union by this code, and the person can change it. |
 | `agreement.term.start`, `.end` | no | The term, as `YYYY-MM-DD`. |
 | `agreement.version_name` | no | For example `"Signed agreement"` or `"2026 reopener"`; from BargainFlow also `"Current contract (no TAs yet)"`, `"Tentative agreements so far"` or `"Tentative agreement"`. PACT shows it as sent. |
 | `agreement.signed_on` | no | Signing date, as `YYYY-MM-DD`. |

@@ -25,7 +25,7 @@ const DEFS = [
   { key: 'app_subtitle', group: 'wording', type: 'text', def: 'Policy Approval & Creation Tracker', max: 120, label: 'Name shown beside PACT', help: 'In the top bar and on the sign-in page.' },
   { key: 'signin_note', group: 'wording', type: 'long', def: '', max: 1000, label: 'Note on the sign-in page', help: 'For example an authorized-use notice. Leave blank for none.' },
   { key: 'agreement_banner', group: 'wording', type: 'text', def: 'Searchable copy. The signed agreement governs.', max: 300, label: 'Note at the top of each article of an agreement', help: 'A link to the signed PDF follows it.' },
-  { key: 'help_contact', group: 'wording', type: 'text', def: '', max: 300, label: 'Who to contact with questions about PACT', help: 'Shown on the Help page and with error messages as “Questions? Contact …”. For example: Tyler Leaf, BCECC, ext. 1234. Leave blank for none.' },
+  { key: 'help_contact', group: 'wording', type: 'text', def: '', max: 300, label: 'Who to contact with questions about PACT', help: 'Shown on the Help page and with error messages as “Questions? Contact …”. For example: Sam Ortiz, Dispatch, ext. 1234. Leave blank for none.' },
   { key: 'blank_page', group: 'wording', type: 'text', def: 'This page intentionally left blank', max: 120, label: 'Note printed on blank pages', help: 'On the blank pages PACT adds for double-sided printing, when the header has it turned on.' },
   // Email
   { key: 'mail_subject_prefix', group: 'email', type: 'text', def: 'PACT: ', max: 40, label: 'Start of every email subject', help: 'The notice itself follows. Include a space at the end if you want one.', raw: true },

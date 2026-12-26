@@ -2551,7 +2551,7 @@ async function themeAdmin(el,editing){
   el.querySelectorAll('[data-th-edit]').forEach(b=>b.onclick=()=>themeAdmin(el,T.find(t=>t.id===b.dataset.thEdit)));
   el.querySelectorAll('[data-th-copy]').forEach(b=>b.onclick=()=>{const t=T.find(y=>y.id===b.dataset.thCopy);themeAdmin(el,{name:`${t.name} (copy)`,base:{...t.base},over:JSON.parse(JSON.stringify(t.over||{light:{},dark:{}}))})});
   el.querySelectorAll('[data-th-use]').forEach(b=>b.onclick=async()=>{try{await api('PUT','/api/admin/theme',{id:b.dataset.thUse});applySiteTheme(T.find(t=>t.id===b.dataset.thUse));themeAdmin(el)}catch(e){err(e.message)}});
-  el.querySelectorAll('[data-th-del]').forEach(b=>b.onclick=async()=>{const t=T.find(y=>y.id===b.dataset.thDel);if(!confirm(`Delete the “${t.name}” theme?${t.id===act?' Everyone goes back to BernCo.':''}`))return;
+  el.querySelectorAll('[data-th-del]').forEach(b=>b.onclick=async()=>{const t=T.find(y=>y.id===b.dataset.thDel);if(!confirm(`Delete the “${t.name}” theme?${t.id===act?' Everyone goes back to Neutral.':''}`))return;
     try{const r=await api('DELETE',`/api/admin/themes/${t.id}`);if(t.id===act)applySiteTheme(PT.BUILTIN[0]);themeAdmin(el)}catch(e){err(e.message)}});
   el.querySelectorAll('[data-th-exp]').forEach(b=>b.onclick=()=>{const t=T.find(y=>y.id===b.dataset.thExp);
     const blob=new Blob([JSON.stringify({pact_theme:1,name:t.name,base:t.base,over:t.over||{light:{},dark:{}}},null,2)],{type:'application/json'});
